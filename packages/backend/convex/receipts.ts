@@ -197,6 +197,7 @@ export const forExpense = query({
         amountCents: expense.amountCents,
         currency: expense.currency,
         category: expense.category,
+        customCategory: expense.customCategory ?? null,
         date: expense.date,
       },
     }

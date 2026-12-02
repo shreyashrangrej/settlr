@@ -86,7 +86,7 @@ export function SharedGroupView({ token }: { token: string }) {
         <ul className="m-0 list-none p-0">
           {data.expenses.map((e) => (
             <li key={e.id} className="flex items-center gap-3 border-t border-divider px-3.5 py-2.5">
-              <CategoryIcon category={e.category} />
+              <CategoryIcon category={e.category} customCategory={e.customCategory} />
               <span className="grid min-w-0 flex-1">
                 <span className="truncate font-medium">{e.description}</span>
                 <span className="truncate text-xs text-faint">

@@ -6,16 +6,99 @@ import { z } from 'zod'
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD'] as const
 export type Currency = (typeof CURRENCIES)[number]
 
+// The built-in categories, in the order pickers list them ('other' last).
+// Clients must cope with a category they don't know (an older Android app
+// meeting a newer one): show it as 'other'.
 export const CATEGORIES = [
   'food',
   'groceries',
   'transport',
   'lodging',
+  'rent',
   'utilities',
+  'subscriptions',
+  'shopping',
+  'health',
+  'education',
   'entertainment',
+  'gifts',
   'other',
 ] as const
 export type Category = (typeof CATEGORIES)[number]
+
+/** Whether `value` is one of the built-in categories. */
+export function isCategory(value: string): value is Category {
+  return (CATEGORIES as ReadonlyArray<string>).includes(value)
+}
+
+// Your own categories (the `categories` table): a name, an icon and a
+// label hue. An expense in one keeps the built-in `category` 'other' (what
+// clients that don't know it show) plus a copy of it, `customCategory`.
+export const CATEGORY_HUES = [
+  'green',
+  'blue',
+  'violet',
+  'rose',
+  'orange',
+  'amber',
+  'teal',
+  'red',
+  'gray',
+] as const
+export type CategoryHue = (typeof CATEGORY_HUES)[number]
+
+// Lucide icon names; each client maps them to its own icon components and
+// falls back to 'tag' for one it doesn't have.
+export const CATEGORY_ICONS = [
+  'tag',
+  'house',
+  'repeat',
+  'shirt',
+  'heart-pulse',
+  'pill',
+  'graduation-cap',
+  'book-open',
+  'gift',
+  'plane',
+  'car',
+  'fuel',
+  'coffee',
+  'utensils',
+  'paw-print',
+  'baby',
+  'dumbbell',
+  'briefcase',
+  'wrench',
+  'smartphone',
+  'wifi',
+  'music',
+  'gamepad',
+  'sparkles',
+] as const
+export type CategoryIcon = (typeof CATEGORY_ICONS)[number]
+
+export const CATEGORY_NAME_MAX = 30
+export const MAX_CUSTOM_CATEGORIES = 40
+
+/** A custom category as expenses carry it. */
+export type CustomCategory = { id: string; name: string; icon: string; hue: string }
+
+export const customCategoryForm = z.object({
+  name: z.string().trim().min(1, 'Give it a name.').max(CATEGORY_NAME_MAX),
+  icon: z.enum(CATEGORY_ICONS),
+  hue: z.enum(CATEGORY_HUES),
+})
+
+/**
+ * What an expense is grouped and filtered by: its custom category's id, or
+ * its built-in category.
+ */
+export function categoryKey(expense: {
+  category: string
+  customCategory?: { id: string } | null
+}): string {
+  return expense.customCategory?.id ?? expense.category
+}
 
 export const EXPENSE_SORTS = ['date', 'amount'] as const
 export const SORT_ORDERS = ['desc', 'asc'] as const
@@ -53,8 +136,10 @@ const limit = z.coerce
 // / 'friend' on a friend's page; empty means anyone.
 const expenseFilterFields = {
   q: z.string().trim().max(100).default('').catch(''),
+  // 'all', a built-in category, or the id of one of your own.
   category: z
-    .enum(['all', ...CATEGORIES])
+    .string()
+    .regex(/^[a-z0-9]{1,64}$/)
     .default('all')
     .catch('all'),
   paidBy: z.string().max(64).default('').catch(''),

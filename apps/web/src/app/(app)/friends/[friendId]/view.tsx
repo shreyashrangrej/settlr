@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { CategoryIcon, IconTile } from '#/components/category'
+import { CategoryIcon, IconTile, categoryName } from '#/components/category'
 import { ConfirmAction } from '#/components/confirm-action'
 import { ExpenseFilters, useListSearch } from '#/components/expense-filters'
 import {
@@ -76,7 +76,6 @@ import { Input } from '#/components/ui/input'
 import { Separator } from '#/components/ui/separator'
 import { Spinner } from '#/components/ui/spinner'
 import {
-  categoryLabel,
   formatDate,
   formatMoney,
   parseAmountToCents,
@@ -337,7 +336,7 @@ function EntryRow({ entry, friend }: { entry: FriendEntry; friend: Friend }) {
     <ExpenseRow
       icon={
         entry.kind === 'expense' ? (
-          <CategoryIcon category={entry.category} />
+          <CategoryIcon category={entry.category} customCategory={entry.customCategory} />
         ) : (
           <IconTile className="text-primary">
             <HandCoins />
@@ -352,7 +351,7 @@ function EntryRow({ entry, friend }: { entry: FriendEntry; friend: Friend }) {
       }
       subtitle={
         entry.kind === 'expense' ? (
-          categoryLabel(entry.category)
+          categoryName(entry)
         ) : entry.unconfirmed ? (
           <PaymentStatus entry={entry} />
         ) : (

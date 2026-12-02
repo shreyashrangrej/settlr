@@ -184,7 +184,7 @@ function ExpenseLine({ expense }: { expense: ExpenseView }) {
   const today = localIsoDate()
   return (
     <View style={styles.expense}>
-      <CategoryTile category={expense.category} size={38} />
+      <CategoryTile category={expense.category} customCategory={expense.customCategory} size={38} />
       <View style={styles.flex}>
         <Text weight={700} size={15} numberOfLines={1}>
           {expense.description}

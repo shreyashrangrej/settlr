@@ -5,7 +5,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { PiggyBank, Plus, Receipt, Tag, TrendingUp, Wallet } from 'lucide-react'
 
-import { CategoryIcon } from '#/components/category'
+import { CategoryIcon, categoryName } from '#/components/category'
 import { ExpenseFilters, useListSearch } from '#/components/expense-filters'
 import {
   ExpenseRow,
@@ -29,7 +29,7 @@ import {
   CardTitle,
 } from '#/components/ui/card'
 import { Progress, ProgressLabel, ProgressValue } from '#/components/ui/progress'
-import { categoryLabel, formatMoney, formatMonth } from '@settlr/shared/format'
+import { formatMoney, formatMonth } from '@settlr/shared/format'
 import {
   isFiltered,
   personalSearchDefaults,
@@ -146,7 +146,7 @@ function MonthStats({ data }: { data: PersonalMonth }) {
       <StatCard
         label="Top category"
         icon={<Tag />}
-        value={top ? categoryLabel(top.category) : ''}
+        value={top ? categoryName(top) : ''}
         hint={top && formatMoney(top.cents, top.currency)}
       />
       <StatCard
@@ -173,7 +173,7 @@ function ByCategory({ data }: { data: PersonalMonth }) {
         ) : (
           data.byCategory.map((row) => (
             <Progress key={`${row.currency}:${row.category}`} value={(row.cents / max) * 100}>
-              <ProgressLabel className="text-sm">{categoryLabel(row.category)}</ProgressLabel>
+              <ProgressLabel className="text-sm">{categoryName(row)}</ProgressLabel>
               <ProgressValue className="ml-auto text-sm font-medium tabular-nums">
                 {() => formatMoney(row.cents, row.currency)}
               </ProgressValue>
@@ -209,11 +209,11 @@ function PersonalExpenseRow({ expense }: { expense: PersonalExpense }) {
 
   return (
     <ExpenseRow
-      icon={<CategoryIcon category={expense.category} />}
+      icon={<CategoryIcon category={expense.category} customCategory={expense.customCategory} />}
       title={expense.description}
       tags={expense.tags}
       receipt={expense.receiptId && <ReceiptLink source="personal" expenseId={expense.id} />}
-      subtitle={`${categoryLabel(expense.category)}${expense.recurring ? ' · Repeats' : ''}`}
+      subtitle={`${categoryName(expense)}${expense.recurring ? ' · Repeats' : ''}`}
       date={expense.date}
       // The same columns as every expense list; it's always yours, so
       // nothing folds into the second line on narrow screens.

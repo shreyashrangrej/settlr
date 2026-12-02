@@ -1,10 +1,9 @@
-import type { Category } from '@settlr/shared/schemas'
 import type { ReactNode } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 
-import { CATEGORY_ICON, Icons, type IconComponent } from '@/components/icons'
+import { categoryIcon, type IconComponent } from '@/components/icons'
 import { Text } from '@/components/text'
-import { CATEGORY_HUE } from '@/lib/category'
+import { categoryLook, type CategoryRef } from '@/lib/category'
 import { initials, toneFor } from '@/lib/format'
 import { useMe } from '@/lib/me'
 import { useColors, type Hue } from '@/theme'
@@ -131,8 +130,18 @@ export function GroupTile({ id, name, size = 44, radius }: { id: string; name: s
   return <Tile hue={toneFor(id)} size={size} radius={radius} letter={name.trim().charAt(0).toUpperCase() || '·'} />
 }
 
-export function CategoryTile({ category, size = 44 }: { category: Category; size?: number }) {
-  return <Tile hue={CATEGORY_HUE[category]} size={size} icon={Icons[CATEGORY_ICON[category]]} />
+/** A category's icon tile: a built-in one, or someone's own (`customCategory`). */
+export function CategoryTile({
+  category,
+  customCategory,
+  size = 44,
+  radius,
+  iconSize,
+}: CategoryRef & { size?: number; radius?: number; iconSize?: number }) {
+  const look = categoryLook({ category, customCategory })
+  return (
+    <Tile hue={look.hue} size={size} radius={radius} iconSize={iconSize} icon={categoryIcon(look.icon)} />
+  )
 }
 
 export type BadgeTone = 'owed' | 'owe' | 'accent' | 'neutral' | 'warn'

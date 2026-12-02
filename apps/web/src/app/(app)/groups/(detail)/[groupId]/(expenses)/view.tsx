@@ -5,7 +5,7 @@ import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { MessageSquare, Receipt } from 'lucide-react'
 
-import { CategoryIcon } from '#/components/category'
+import { CategoryIcon, categoryName } from '#/components/category'
 import { ExpenseDialog } from '#/components/expense-dialog'
 import { ExpenseFilters, useListSearch } from '#/components/expense-filters'
 import {
@@ -20,7 +20,7 @@ import { UNDO_DESCRIPTION, useDeleteWithUndo } from '#/components/undo'
 import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import { ReceiptLink } from '#/components/receipts'
 import { useGroup } from '#/components/use-group'
-import { categoryLabel, formatMoney, memberName } from '@settlr/shared/format'
+import { formatMoney, memberName } from '@settlr/shared/format'
 import {
   LIST_STEP,
   expenseSearchDefaults,
@@ -101,13 +101,13 @@ function GroupExpenseRow({ group, expense }: { group: Group; expense: GroupExpen
 
   return (
     <ExpenseRow
-      icon={<CategoryIcon category={expense.category} />}
+      icon={<CategoryIcon category={expense.category} customCategory={expense.customCategory} />}
       title={expense.description}
       receipt={expense.receiptId && <ReceiptLink source="group" expenseId={expense.id} />}
       tags={expense.tags}
       subtitle={
         <>
-          {categoryLabel(expense.category)}
+          {categoryName(expense)}
           {expense.original &&
             ` · ${formatMoney(expense.original.amountCents, expense.original.currency)} paid`}
           {expense.recurring && ' · Repeats'}

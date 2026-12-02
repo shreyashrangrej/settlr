@@ -19,10 +19,26 @@ export const category = v.union(
   v.literal('groceries'),
   v.literal('transport'),
   v.literal('lodging'),
+  v.literal('rent'),
   v.literal('utilities'),
+  v.literal('subscriptions'),
+  v.literal('shopping'),
+  v.literal('health'),
+  v.literal('education'),
   v.literal('entertainment'),
+  v.literal('gifts'),
   v.literal('other'),
 )
+
+// A copy of one of the user's own categories, kept on each expense in it
+// (see categories.ts, which keeps the copies current).
+export const customCategory = v.object({
+  id: v.id('categories'),
+  name: v.string(),
+  icon: v.string(),
+  hue: v.string(),
+})
+export type CustomCategorySnapshot = Infer<typeof customCategory>
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const currenciesMatch: Same<Infer<typeof currency>, Currency> = true

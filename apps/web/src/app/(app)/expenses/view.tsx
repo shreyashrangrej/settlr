@@ -13,7 +13,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Ellipsis, Plus, Receipt, User, Users, Wallet } from 'lucide-react'
 
 import { AddMenu } from '#/components/add-menu'
-import { CategoryIcon, groupColor, labelTint } from '#/components/category'
+import { CategoryIcon, groupColor, labelTint, categoryName } from '#/components/category'
 import { ExpenseFilters, toolbarSelect, useListSearch } from '#/components/expense-filters'
 import {
   ExpenseRow,
@@ -38,7 +38,7 @@ import {
 } from '#/components/ui/dropdown-menu'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { Progress, ProgressLabel, ProgressValue } from '#/components/ui/progress'
-import { categoryLabel, formatMoney, formatMonth, plural } from '@settlr/shared/format'
+import { formatMoney, formatMonth, plural } from '@settlr/shared/format'
 import {
   LIST_STEP,
   allExpensesSearchDefaults,
@@ -227,12 +227,12 @@ function AllExpenseRow({ item, month }: { item: Item; month: string }) {
 
   return (
     <ExpenseRow
-      icon={<CategoryIcon category={item.category} />}
+      icon={<CategoryIcon category={item.category} customCategory={item.customCategory} />}
       title={item.description}
       tags={item.tags}
       href={whereHref(item, month)}
       receipt={item.hasReceipt && <ReceiptLink source={item.source} expenseId={item.id} />}
-      subtitle={categoryLabel(item.category)}
+      subtitle={categoryName(item)}
       date={item.date}
       cells={[
         { value: where, folded: whereText },
@@ -311,7 +311,7 @@ function ByCategory({ data }: { data: MonthExpenses }) {
         ) : (
           data.byCategory.map((row) => (
             <Progress key={`${row.currency}:${row.category}`} value={(row.cents / max) * 100}>
-              <ProgressLabel className="text-sm">{categoryLabel(row.category)}</ProgressLabel>
+              <ProgressLabel className="text-sm">{categoryName(row)}</ProgressLabel>
               <ProgressValue className="ml-auto text-sm font-medium tabular-nums">
                 {() => formatMoney(row.cents, row.currency)}
               </ProgressValue>

@@ -1,4 +1,4 @@
-import type { Category } from '@settlr/shared/schemas'
+import type { Category, CategoryIcon as CategoryIconName } from '@settlr/shared/schemas'
 import {
   Archive,
   ArrowDownLeft,
@@ -60,6 +60,23 @@ import {
   Wallet,
   X,
   Zap,
+  Baby,
+  BookOpen,
+  Briefcase,
+  Coffee,
+  Dumbbell,
+  Fuel,
+  Gamepad2,
+  Gift,
+  GraduationCap,
+  HeartPulse,
+  Music,
+  PawPrint,
+  Pill,
+  Plane,
+  Shirt,
+  Wifi,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react-native'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
@@ -140,14 +157,55 @@ export const Icons = {
 
 export type IconName = keyof typeof Icons
 
-export const CATEGORY_ICON: Record<Category, IconName> = {
-  food: 'food',
-  groceries: 'cart',
-  transport: 'car',
-  lodging: 'bed',
-  utilities: 'zap',
-  entertainment: 'ticket',
-  other: 'tag',
+export const CATEGORY_ICON: Record<Category, IconComponent> = {
+  food: Icons.food,
+  groceries: Icons.cart,
+  transport: Icons.car,
+  lodging: Icons.bed,
+  rent: Icons.home,
+  utilities: Icons.zap,
+  subscriptions: Icons.repeat,
+  shopping: lucide(Shirt),
+  health: lucide(HeartPulse),
+  education: lucide(GraduationCap),
+  entertainment: Icons.ticket,
+  gifts: lucide(Gift),
+  other: Icons.tag,
+}
+
+// The icons a custom category can have (CATEGORY_ICONS); 'tag' for one
+// this version doesn't know.
+export const CUSTOM_CATEGORY_ICON: Record<CategoryIconName, IconComponent> = {
+  tag: Icons.tag,
+  house: Icons.home,
+  repeat: Icons.repeat,
+  shirt: lucide(Shirt),
+  'heart-pulse': lucide(HeartPulse),
+  pill: lucide(Pill),
+  'graduation-cap': lucide(GraduationCap),
+  'book-open': lucide(BookOpen),
+  gift: lucide(Gift),
+  plane: lucide(Plane),
+  car: Icons.car,
+  fuel: lucide(Fuel),
+  coffee: lucide(Coffee),
+  utensils: Icons.food,
+  'paw-print': lucide(PawPrint),
+  baby: lucide(Baby),
+  dumbbell: lucide(Dumbbell),
+  briefcase: lucide(Briefcase),
+  wrench: lucide(Wrench),
+  smartphone: Icons.phone,
+  wifi: lucide(Wifi),
+  music: lucide(Music),
+  gamepad: lucide(Gamepad2),
+  sparkles: Icons.spark,
+}
+
+/** The icon for a category look (see `categoryLook` in lib/category.ts). */
+export function categoryIcon(icon: { builtIn: Category } | { custom: string }): IconComponent {
+  if ('builtIn' in icon) return CATEGORY_ICON[icon.builtIn]
+  return CUSTOM_CATEGORY_ICON[icon.custom as CategoryIconName] ?? Icons.tag
 }
 
 /** The Settlr mark: a violet tile with the settle stroke (or bare, on violet). */

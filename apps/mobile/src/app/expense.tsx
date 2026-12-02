@@ -1,7 +1,6 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
-import { categoryLabel } from '@settlr/shared/format'
-import type { Category, Currency } from '@settlr/shared/schemas'
+import type { Currency, CustomCategory } from '@settlr/shared/schemas'
 import { equalSplit } from '@settlr/shared/split'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -11,14 +10,14 @@ import { StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, IconButton } from '@/components/button'
-import { CATEGORY_ICON, Icons } from '@/components/icons'
+import { Icons } from '@/components/icons'
 import { confirm, toast } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
 import { Card, Empty, Rise, Row, RowEnd, Rows, Section, Skeleton } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
-import { Avatar, Badge, Tile } from '@/components/tiles'
+import { Avatar, Badge, CategoryTile } from '@/components/tiles'
 import { errorText, useRun } from '@/lib/actions'
-import { CATEGORY_HUE } from '@/lib/category'
+import { categoryLook } from '@/lib/category'
 import { friendOwed } from '@/lib/expense-form'
 import { dateChip, firstName, localIsoDate, money, timeAgo } from '@/lib/format'
 import { fonts, useColors } from '@/theme'
@@ -31,7 +30,8 @@ type Detail = {
   description: string
   amountCents: number
   currency: Currency
-  category: Category
+  category: string
+  customCategory: CustomCategory | null
   date: string
   tags: Array<string>
   where: { kind: 'group' | 'friend'; id: string; name: string } | null
@@ -141,7 +141,7 @@ export default function ExpenseScreen() {
       ) : (
         <>
           <Rise index={1} style={styles.center}>
-            <Tile hue={CATEGORY_HUE[detail.category]} size={64} radius={22} icon={Icons[CATEGORY_ICON[detail.category]]} iconSize={34} />
+            <CategoryTile category={detail.category} customCategory={detail.customCategory} size={64} radius={22} iconSize={34} />
             <Text accessibilityRole="header" display weight={700} size={26} lineHeight={32} tracking={-0.025} align="center" style={{ marginTop: 14 }}>
               {detail.description}
             </Text>
@@ -162,7 +162,7 @@ export default function ExpenseScreen() {
                 {dateChip(detail.date, today)}
               </Badge>
               <Badge size="md" icon={Icons.tag}>
-                {categoryLabel(detail.category)}
+                {categoryLook(detail).name}
               </Badge>
               {detail.tags.map((t) => (
                 <Badge key={t} size="md" icon={Icons.hash}>
@@ -361,6 +361,7 @@ function useDetail(params: Params): Detail | null | undefined {
       amountCents: groupExpense.amountCents,
       currency: group.currency,
       category: groupExpense.category,
+      customCategory: groupExpense.customCategory,
       date: groupExpense.date,
       tags: groupExpense.tags,
       where: { kind: 'group', id: group.id, name: group.name },
@@ -388,6 +389,7 @@ function useDetail(params: Params): Detail | null | undefined {
       amountCents: e.amountCents,
       currency: e.currency,
       category: e.category,
+      customCategory: e.customCategory ?? null,
       date: e.date,
       tags: e.tags ?? [],
       where: { kind: 'friend', id: friend.id, name: friend.name },
@@ -405,6 +407,7 @@ function useDetail(params: Params): Detail | null | undefined {
     amountCents: e.amountCents,
     currency: e.currency,
     category: e.category,
+    customCategory: e.customCategory,
     date: e.date,
     tags: e.tags,
     where: null,

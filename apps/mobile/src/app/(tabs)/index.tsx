@@ -169,7 +169,7 @@ export default function HomeScreen() {
                   <Row
                     key={bill.id}
                     minHeight={60}
-                    leading={<CategoryTile category={bill.category} size={40} />}
+                    leading={<CategoryTile category={bill.category} customCategory={bill.customCategory} size={40} />}
                     title={bill.description}
                     titleSize={15}
                     subtitle={`${bill.frequency[0]!.toUpperCase()}${bill.frequency.slice(1)} · ${shortDate(bill.nextDate, today)}`}

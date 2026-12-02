@@ -4,6 +4,7 @@ import { v } from 'convex/values'
 import {
   category,
   currency,
+  customCategory,
   frequency,
   groupSplit,
   original,
@@ -59,6 +60,7 @@ export default defineSchema({
         amountCents: v.number(),
         currency,
         category,
+        customCategory: v.optional(customCategory),
         paidBy: v.union(v.literal('me'), v.literal('friend')),
         // 'equal': each owes half. 'full': the other person owes all of it.
         // 'exact': the other person owes `owedCents`.
@@ -98,6 +100,8 @@ export default defineSchema({
     .index('by_friendId_and_category_and_date', ['friendId', 'category', 'date'])
     .index('by_friendId_and_paidBy_and_date', ['friendId', 'paidBy', 'date'])
     .index('by_userId_and_date', ['userId', 'date'])
+    // Every expense in one of your categories, to update when you rename it.
+    .index('by_customCategory_id', ['customCategory.id'])
     // Only expenses have a description, so a text search finds no payments.
     .searchIndex('search_description', {
       searchField: 'description',
@@ -212,6 +216,7 @@ export default defineSchema({
     paidBy: v.string(),
     splitAmong: v.array(v.string()),
     category,
+    customCategory: v.optional(customCategory),
     date: v.string(),
     receiptId: v.optional(v.id('receipts')),
     // Absent: split equally between `splitAmong`. Otherwise who owes what
@@ -226,6 +231,7 @@ export default defineSchema({
     // The list's category and "paid by" filters, newest first.
     .index('by_groupId_and_category_and_date', ['groupId', 'category', 'date'])
     .index('by_groupId_and_paidBy_and_date', ['groupId', 'paidBy', 'date'])
+    .index('by_customCategory_id', ['customCategory.id'])
     .searchIndex('search_description', {
       searchField: 'description',
       filterFields: ['groupId', 'category', 'paidBy'],
@@ -260,6 +266,15 @@ export default defineSchema({
     attached: v.boolean(),
   }).index('by_storageId', ['storageId']),
 
+  // Your own categories, on top of the built-in ones (see categories.ts).
+  categories: defineTable({
+    userId: v.string(),
+    name: v.string(),
+    // A Lucide icon name and a label hue (CATEGORY_ICONS, CATEGORY_HUES).
+    icon: v.string(),
+    hue: v.string(),
+  }).index('by_userId', ['userId']),
+
   // Monthly budget for your personal spending, one per currency. It applies
   // to every month.
   budgets: defineTable({
@@ -276,11 +291,14 @@ export default defineSchema({
     amountCents: v.number(),
     currency,
     category,
+    customCategory: v.optional(customCategory),
     date: v.string(),
     receiptId: v.optional(v.id('receipts')),
     tags,
     recurringId: v.optional(v.id('recurring')),
-  }).index('by_userId_and_date', ['userId', 'date']),
+  })
+    .index('by_userId_and_date', ['userId', 'date'])
+    .index('by_customCategory_id', ['customCategory.id']),
 
   // Per-user settings that other people (or the server) need, unlike the
   // browser-only preferences: UPI id, the weekly digest, the email inbox.
@@ -348,6 +366,7 @@ export default defineSchema({
           amountCents: v.number(),
           currency,
           category,
+          customCategory: v.optional(customCategory),
           date: v.string(),
           receiptId: v.optional(v.id('receipts')),
           tags,
@@ -363,6 +382,7 @@ export default defineSchema({
           paidBy: v.string(),
           splitAmong: v.array(v.string()),
           category,
+          customCategory: v.optional(customCategory),
           date: v.string(),
           receiptId: v.optional(v.id('receipts')),
           split: v.optional(groupSplit),
@@ -379,6 +399,7 @@ export default defineSchema({
           amountCents: v.number(),
           currency,
           category,
+          customCategory: v.optional(customCategory),
           paidBy: v.union(v.literal('me'), v.literal('friend')),
           split: v.union(v.literal('equal'), v.literal('full'), v.literal('exact')),
           owedCents: v.optional(v.number()),
@@ -405,6 +426,7 @@ export default defineSchema({
     amountCents: v.number(),
     currency,
     category,
+    customCategory: v.optional(customCategory),
     // Friend: 'me' | 'friend'. Group: a member id.
     paidBy: v.optional(v.string()),
     split: v.optional(v.union(v.literal('equal'), v.literal('full'))),
@@ -415,6 +437,7 @@ export default defineSchema({
     nextDate: v.string(),
     paused: v.boolean(),
   })
+    .index('by_customCategory_id', ['customCategory.id'])
     .index('by_userId', ['userId'])
     .index('by_paused_and_nextDate', ['paused', 'nextDate']),
 

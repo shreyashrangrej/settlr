@@ -1,10 +1,12 @@
 import { ConvexError, v } from 'convex/values'
 
 import { shiftMonth } from '@settlr/shared/format'
+import { categoryKey } from '@settlr/shared/schemas'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
+import { categoryFields, customCategoryArg } from './lib/categories'
 import { attachReceipt } from './lib/receipts'
 import { category, currency } from './lib/validators'
 
@@ -20,6 +22,7 @@ function expenseView(e: Doc<'personalExpenses'>) {
     amountCents: e.amountCents,
     currency: e.currency,
     category: e.category,
+    customCategory: e.customCategory ?? null,
     date: e.date,
     receiptId: e.receiptId ?? null,
     tags: e.tags ?? [],
@@ -59,15 +62,20 @@ export const month = query({
     const items = rows.slice(0, MAX_PER_MONTH)
 
     type Row = Pick<Doc<'personalExpenses'>, 'category' | 'currency'> & {
+      key: string
+      customCategory: Doc<'personalExpenses'>['customCategory'] | null
       cents: number
     }
     const totals = new Map<Doc<'personalExpenses'>['currency'], number>()
     const byCategory = new Map<string, Row>()
     for (const e of items) {
       totals.set(e.currency, (totals.get(e.currency) ?? 0) + e.amountCents)
-      const key = `${e.currency}:${e.category}`
+      const category = categoryKey(e)
+      const key = `${e.currency}:${category}`
       const row: Row = byCategory.get(key) ?? {
+        key: category,
         category: e.category,
+        customCategory: e.customCategory ?? null,
         currency: e.currency,
         cents: 0,
       }
@@ -92,6 +100,9 @@ const fields = {
   amountCents: v.number(),
   currency,
   category,
+  // One of your own categories (null for none); left out, the expense
+  // keeps the one it has (see lib/categories.ts).
+  customCategoryId: customCategoryArg,
   date: v.string(),
   tags: v.optional(v.array(v.string())),
 }
@@ -113,7 +124,7 @@ export const add = mutation({
       description: input.text(args.description, 'Description', 80),
       amountCents: input.amount(args.amountCents),
       currency: args.currency,
-      category: args.category,
+      ...(await categoryFields(ctx, userId, args)),
       date: input.isoDate(args.date),
       receiptId: await attachReceipt(ctx, userId, args.receiptId),
       tags: input.tags(args.tags),
@@ -135,7 +146,7 @@ export const update = mutation({
       description: input.text(args.description, 'Description', 80),
       amountCents: input.amount(args.amountCents),
       currency: args.currency,
-      category: args.category,
+      ...(await categoryFields(ctx, userId, args, expense)),
       date: input.isoDate(args.date),
       receiptId: await attachReceipt(ctx, userId, args.receiptId, expense.receiptId),
       tags: input.tags(args.tags),
@@ -163,6 +174,7 @@ export const remove = mutation({
           amountCents: expense.amountCents,
           currency: expense.currency,
           category: expense.category,
+          customCategory: expense.customCategory,
           date: expense.date,
           receiptId: expense.receiptId,
           tags: expense.tags,

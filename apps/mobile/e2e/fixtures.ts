@@ -1,6 +1,7 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import { signInCode } from '../../web/e2e/admin'
+import { E2E } from '../../web/e2e/state.mjs'
 
 export { expect }
 
@@ -89,4 +90,41 @@ export function seen(page: Page, text: string | RegExp, exact = false) {
 /** A button on the screen in front, by its exact name. */
 export function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true }).and(live(page)).filter({ visible: true }).first()
+}
+
+/**
+ * Calls a Convex mutation as the account `email` (signed in afresh over
+ * Better Auth's HTTP API), for setting up things this app can't make
+ * itself, like custom categories (made on the web).
+ */
+export async function mutationAs(
+  request: APIRequestContext,
+  email: string,
+  path: string,
+  args: Record<string, unknown>,
+) {
+  const origin = 'http://localhost:3200'
+  const headers = { origin, 'content-type': 'application/json' }
+  const sent = await request.post(`${origin}/api/auth/email-otp/send-verification-otp`, {
+    headers,
+    data: { email, type: 'sign-in' },
+  })
+  expect(sent.ok()).toBe(true)
+  let code: string | null = null
+  await expect.poll(() => (code = signInCode(email))).not.toBeNull()
+  const signedIn = await request.post(`${origin}/api/auth/sign-in/email-otp`, {
+    headers,
+    data: { email, otp: code },
+  })
+  expect(signedIn.ok()).toBe(true)
+  const { token } = (await (
+    await request.get(`${origin}/api/auth/convex/token`, { headers: { origin } })
+  ).json()) as { token: string }
+  const result = await request.post(`${E2E.convexUrl}/api/mutation`, {
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    data: { path, args, format: 'json' },
+  })
+  const body = (await result.json()) as { status: string; value?: unknown; errorMessage?: string }
+  expect(body.errorMessage ?? null).toBeNull()
+  return body.value
 }

@@ -203,7 +203,7 @@ export default function GroupScreen() {
                         return (
                           <Row
                             key={e.id}
-                            leading={<CategoryTile category={e.category} />}
+                            leading={<CategoryTile category={e.category} customCategory={e.customCategory} />}
                             title={e.description}
                             subtitle={`${youPaid ? 'You' : firstName(name(e.paidBy))} paid ${money(e.amountCents, group.currency)}${people > 1 ? ` · ${people} people` : ''}`}
                             end={

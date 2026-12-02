@@ -16,6 +16,8 @@ import { addToBalance, friendDelta, myFriendShare, settleUp } from './lib/ledger
 import { REMIND_EVERY_MS, notify } from './lib/notify'
 import { profileOf } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
+import { categoryFields, customCategoryArg } from './lib/categories'
+import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency } from './lib/validators'
 import { findGroup, insertGroupPayment, myGroups, viewerMemberId } from './groups'
 import {
@@ -188,7 +190,8 @@ export const entries = query({
   args: {
     friendId: v.string(),
     q: v.string(),
-    category: v.union(v.literal('all'), category),
+    // 'all', a built-in category, or the id of one of your own.
+    category: categoryFilterArg,
     paidBy: v.union(v.literal(''), paidBy),
     sort: v.union(v.literal('date'), v.literal('amount')),
     order: v.union(v.literal('desc'), v.literal('asc')),
@@ -200,6 +203,7 @@ export const entries = query({
     if (!friend) return { items: [], hasMore: false }
     const limit = input.listLimit(args.limit)
     const q = args.q.trim().slice(0, 100)
+    const { builtIn, custom } = splitCategoryFilter(args.category)
 
     let rows: Array<Doc<'friendEntries'>>
     if (q) {
@@ -209,11 +213,12 @@ export const entries = query({
         .query('friendEntries')
         .withSearchIndex('search_description', (s) => {
           let search = s.search('description', q).eq('friendId', friend._id)
-          if (args.category !== 'all') search = search.eq('category', args.category)
+          if (builtIn) search = search.eq('category', builtIn)
           if (args.paidBy) search = search.eq('paidBy', args.paidBy)
           return search
         })
         .take(limit + 1)
+      if (custom) rows = rows.filter((e) => e.kind === 'expense' && e.customCategory?.id === custom)
       const dir = args.order === 'asc' ? 1 : -1
       rows.sort((a, b) =>
         args.sort === 'amount'
@@ -225,14 +230,13 @@ export const entries = query({
       // doesn't read the whole ledger to fill the page. (Sorting by amount
       // with a filter still filters after the index.)
       const table = ctx.db.query('friendEntries')
-      const categoryFilter = args.category
       const paidByFilter = args.paidBy
       const indexed =
         args.sort === 'amount'
           ? table.withIndex('by_friendId_and_amountCents', (i) => i.eq('friendId', friend._id))
-          : categoryFilter !== 'all'
+          : builtIn
             ? table.withIndex('by_friendId_and_category_and_date', (i) =>
-                i.eq('friendId', friend._id).eq('category', categoryFilter),
+                i.eq('friendId', friend._id).eq('category', builtIn),
               )
             : paidByFilter
               ? table.withIndex('by_friendId_and_paidBy_and_date', (i) =>
@@ -243,9 +247,8 @@ export const entries = query({
         .order(args.order)
         .filter((f) =>
           f.and(
-            args.category === 'all'
-              ? true
-              : f.eq(f.field('category'), args.category),
+            builtIn ? f.eq(f.field('category'), builtIn) : true,
+            custom ? f.eq(f.field('customCategory.id'), custom) : true,
             args.paidBy ? f.eq(f.field('paidBy'), args.paidBy) : true,
           ),
         )
@@ -528,6 +531,7 @@ export const addExpense = mutation({
     amountCents: v.number(),
     currency,
     category,
+    customCategoryId: customCategoryArg,
     paidBy,
     split,
     // With split 'exact': what the person who didn't pay owes.
@@ -547,7 +551,7 @@ export const addExpense = mutation({
       description: input.text(args.description, 'Description', 80),
       ...checkSplit(args),
       currency: args.currency,
-      category: args.category,
+      ...(await categoryFields(ctx, me.userId, args)),
       paidBy: args.paidBy,
       date: input.isoDate(args.date),
       receiptId,
@@ -647,6 +651,7 @@ export const updateExpense = mutation({
     amountCents: v.number(),
     currency,
     category,
+    customCategoryId: customCategoryArg,
     paidBy,
     split,
     owedCents: v.optional(v.number()),
@@ -665,7 +670,7 @@ export const updateExpense = mutation({
       description: input.text(args.description, 'Description', 80),
       ...checkSplit(args),
       currency: args.currency,
-      category: args.category,
+      ...(await categoryFields(ctx, me.userId, args, entry)),
       paidBy: args.paidBy,
       date: input.isoDate(args.date),
       mirrorId: entry.mirrorId,
@@ -765,6 +770,7 @@ export const removeEntry = mutation({
           amountCents: entry.amountCents,
           currency: entry.currency,
           category: entry.category,
+          customCategory: entry.customCategory,
           paidBy: entry.paidBy,
           split: entry.split,
           owedCents: entry.owedCents,

@@ -45,8 +45,8 @@ test('a month’s spending is your share from every source, like the Expenses pa
 
   const month = today().slice(0, 7)
   expect(await alice.query(api.budgets.monthSpending, { month })).toEqual([
-    { currency: 'INR', personal: 5000, friends: 0, groups: 30_000, byCategory: { food: 35_000 }, total: 35_000 },
-    { currency: 'USD', personal: 0, friends: 501, groups: 0, byCategory: { food: 501 }, total: 501 },
+    { currency: 'INR', personal: 5000, friends: 0, groups: 30_000, byCategory: { food: 35_000 }, customCategories: {}, total: 35_000 },
+    { currency: 'USD', personal: 0, friends: 501, groups: 0, byCategory: { food: 501 }, customCategories: {}, total: 501 },
   ])
   const list = await alice.query(api.expenses.month, {
     month,

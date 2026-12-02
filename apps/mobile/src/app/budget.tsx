@@ -1,5 +1,4 @@
 import { api } from '@settlr/backend/convex/_generated/api'
-import { categoryLabel } from '@settlr/shared/format'
 import { CATEGORIES, CURRENCIES, type Category, type Currency } from '@settlr/shared/schemas'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams } from 'expo-router'
@@ -15,13 +14,14 @@ import { Bar, Card, Rise } from '@/components/surfaces'
 import { Label, Sub, Text, Title } from '@/components/text'
 import { Badge, CategoryTile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
-import { CATEGORY_HUE } from '@/lib/category'
+import { categoryLook } from '@/lib/category'
 import { currencySymbol, localIsoDate, money, monthName } from '@/lib/format'
 import { amountCents, centsToAmount, cleanAmount } from '@/lib/keypad'
 import { usePrefs } from '@/lib/prefs'
 import { useColors } from '@/theme'
 
-type Editing = { kind: 'budget' } | { kind: 'category'; category: Category } | null
+// A category limit is kept under the built-in category or a custom one's id.
+type Editing = { kind: 'budget' } | { kind: 'category'; key: string; name: string } | null
 
 /** The monthly budget for a currency, and optional limits per category. */
 export default function BudgetScreen() {
@@ -32,6 +32,8 @@ export default function BudgetScreen() {
   const month = today.slice(0, 7)
   const budgets = useQuery(api.budgets.list)
   const spending = useQuery(api.budgets.monthSpending, { month })
+  // Yours, made on the web (Budget → Edit categories).
+  const ownCategories = useQuery(api.categories.list)
   const setBudget = useMutation(api.budgets.set)
   const removeBudget = useMutation(api.budgets.remove)
   const setCategory = useMutation(api.budgets.setCategory)
@@ -127,17 +129,21 @@ export default function BudgetScreen() {
                 <Label>optional, within {money(budget.amountCents, currency)}</Label>
               </View>
               <View style={{ marginTop: 14, gap: 14 }}>
-                {CATEGORIES.map((category) => {
-                  const limit = budget.byCategory[category]
-                  const used = row?.byCategory[category] ?? 0
+                {[
+                  ...CATEGORIES.map((c) => ({ key: c as string, category: c, customCategory: null })),
+                  ...(ownCategories ?? []).map((c) => ({ key: c.id, category: 'other' as Category, customCategory: c })),
+                ].map(({ key, ...category }) => {
+                  const limit = budget.byCategory[key]
+                  const used = row?.byCategory[key] ?? 0
                   const over = limit !== undefined && used > limit
+                  const look = categoryLook(category)
                   return (
-                    <View key={category} style={styles.catRow}>
-                      <CategoryTile category={category} size={36} />
+                    <View key={key} style={styles.catRow}>
+                      <CategoryTile {...category} size={36} />
                       <View style={styles.grow}>
                         <View style={styles.between}>
-                          <Text weight={700} size={14.5}>
-                            {categoryLabel(category)}
+                          <Text weight={700} size={14.5} numberOfLines={1} style={{ flexShrink: 1 }}>
+                            {look.name}
                           </Text>
                           <Text weight={700} size={14.5} tabular color={over ? colors.owe : colors.muted}>
                             {money(used, currency)}
@@ -151,7 +157,7 @@ export default function BudgetScreen() {
                         </View>
                         {limit !== undefined ? (
                           <View style={{ marginTop: 6 }}>
-                            <Bar value={limit ? used / limit : 1} height={6} color={over ? colors.owe : colors.hues[CATEGORY_HUE[category]].fg} />
+                            <Bar value={limit ? used / limit : 1} height={6} color={over ? colors.owe : colors.hues[look.hue].fg} />
                             {over ? (
                               <Text weight={700} size={12} color={colors.owe} style={{ marginTop: 4 }}>
                                 {money(used - limit, currency)} over
@@ -166,8 +172,8 @@ export default function BudgetScreen() {
                         icon={limit !== undefined ? Icons.pen : Icons.plus}
                         size={34}
                         iconSize={16}
-                        label={`${limit !== undefined ? 'Change' : 'Set'} ${categoryLabel(category)} limit`}
-                        onPress={() => setEditing({ kind: 'category', category })}
+                        label={`${limit !== undefined ? 'Change' : 'Set'} ${look.name} limit`}
+                        onPress={() => setEditing({ kind: 'category', key, name: look.name })}
                       />
                     </View>
                   )
@@ -194,21 +200,21 @@ export default function BudgetScreen() {
       <AmountSheet
         open={editing !== null}
         onClose={() => setEditing(null)}
-        title={editing?.kind === 'category' ? `${categoryLabel(editing.category)} limit` : `Monthly ${currency} budget`}
+        title={editing?.kind === 'category' ? `${editing.name} limit` : `Monthly ${currency} budget`}
         currency={currency}
-        initial={editing?.kind === 'category' ? budget?.byCategory[editing.category] : budget?.amountCents}
-        canRemove={editing?.kind === 'category' && budget?.byCategory[editing.category] !== undefined}
+        initial={editing?.kind === 'category' ? budget?.byCategory[editing.key] : budget?.amountCents}
+        canRemove={editing?.kind === 'category' && budget?.byCategory[editing.key] !== undefined}
         onSave={async (cents) => {
           if (!editing) return
           const done =
             editing.kind === 'budget'
               ? await run(() => setBudget({ currency, amountCents: cents }), 'Budget saved')
-              : await run(() => setCategory({ currency, category: editing.category, amountCents: cents }), 'Limit saved')
+              : await run(() => setCategory({ currency, category: editing.key as Category, amountCents: cents }), 'Limit saved')
           if (done !== undefined) setEditing(null)
         }}
         onRemove={async () => {
           if (editing?.kind !== 'category') return
-          const done = await run(() => setCategory({ currency, category: editing.category, amountCents: null }), 'Limit removed')
+          const done = await run(() => setCategory({ currency, category: editing.key as Category, amountCents: null }), 'Limit removed')
           if (done !== undefined) setEditing(null)
         }}
       />

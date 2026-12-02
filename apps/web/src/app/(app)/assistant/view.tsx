@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { CategoryIcon } from '#/components/category'
+import { CategoryIcon, categoryName } from '#/components/category'
 import { RobotIcon } from '#/components/robot-icon'
 import { useAction } from '#/components/ledger'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
@@ -33,7 +33,7 @@ import {
 } from '#/components/ui/dropdown-menu'
 import { Spinner } from '#/components/ui/spinner'
 import { errorMessage } from '#/lib/errors'
-import { categoryLabel, formatDate, formatMoney, plural } from '@settlr/shared/format'
+import { formatDate, formatMoney, plural } from '@settlr/shared/format'
 import { readPreferences } from '#/lib/preferences'
 import type { AssistantExpense, ChatEvent } from '#/lib/types'
 import { cn } from '#/lib/utils'
@@ -468,11 +468,11 @@ const quietLink = 'text-xs font-medium text-muted-foreground no-underline hover:
 function ExpenseRow({ expense, className }: { expense: AssistantExpense; className?: string }) {
   return (
     <div className={cn('flex items-center gap-3 px-4 py-3.5', className)}>
-      <CategoryIcon category={expense.category} className="size-9.5 rounded-lg [&_svg]:size-4.5" />
+      <CategoryIcon category={expense.category} customCategory={expense.customCategory} className="size-9.5 rounded-lg [&_svg]:size-4.5" />
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="truncate font-medium">{expense.description}</span>
         <span className="truncate text-xs text-muted-foreground">
-          {categoryLabel(expense.category)} · {where(expense)} · {formatDate(expense.date)}
+          {categoryName(expense)} · {where(expense)} · {formatDate(expense.date)}
           {expense.detail && ` · ${expense.detail}`}
         </span>
       </span>
@@ -614,7 +614,7 @@ function changes(before: AssistantExpense, after: AssistantExpense) {
     formatMoney(before.amountCents, before.currency),
     formatMoney(after.amountCents, after.currency),
   )
-  diff('Category', categoryLabel(before.category), categoryLabel(after.category))
+  diff('Category', categoryName(before), categoryName(after))
   diff('Date', formatDate(before.date), formatDate(after.date))
   diff('Split', before.detail, after.detail)
   return list

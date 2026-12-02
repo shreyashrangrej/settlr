@@ -227,7 +227,7 @@ export const search = internalQuery({
       totals: [...totals]
         .map(([currency, row]) => ({ currency, ...row }))
         .sort((a, b) => b.cents - a.cents),
-      byCategory: breakdown((e) => e.category),
+      byCategory: breakdown((e) => e.categoryName),
       byMonth: breakdown((e) => e.date.slice(0, 7)),
       capped,
     }
@@ -368,7 +368,7 @@ Kinds of expense:
 
 Adding:
 - Never guess an amount. If the amount is missing, or it's unclear who the expense is with, ask one short question instead of calling a tool.
-- Pick the closest category: food (meals, snacks, tea, coffee, restaurants), groceries, transport (taxi, fuel, parking, trains, flights), lodging (hotels, rent), utilities (bills, phone, internet), entertainment (movies, events, subscriptions), other.
+- Pick the closest category: food (meals, snacks, tea, coffee, restaurants), groceries, transport (taxi, fuel, parking, trains, flights), lodging (hotels, stays), rent (rent, deposits), utilities (bills, phone, internet), subscriptions (Netflix, Spotify, software, memberships), shopping (clothes, gadgets, things), health (doctor, medicine, gym), education (courses, books, fees), entertainment (movies, events), gifts, other.
 - One message can describe several expenses; add each of them.
 
 Creating groups and friends:

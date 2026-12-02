@@ -11,6 +11,7 @@
 import type * as assistant from "../assistant.js";
 import type * as auth from "../auth.js";
 import type * as budgets from "../budgets.js";
+import type * as categories from "../categories.js";
 import type * as chats from "../chats.js";
 import type * as crons from "../crons.js";
 import type * as digest from "../digest.js";
@@ -26,6 +27,8 @@ import type * as inbox from "../inbox.js";
 import type * as lib_activity from "../lib/activity.js";
 import type * as lib_assistantTools from "../lib/assistantTools.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_categories from "../lib/categories.js";
+import type * as lib_categoryFilter from "../lib/categoryFilter.js";
 import type * as lib_expenseView from "../lib/expenseView.js";
 import type * as lib_extract from "../lib/extract.js";
 import type * as lib_friendship from "../lib/friendship.js";
@@ -61,6 +64,7 @@ declare const fullApi: ApiFromModules<{
   assistant: typeof assistant;
   auth: typeof auth;
   budgets: typeof budgets;
+  categories: typeof categories;
   chats: typeof chats;
   crons: typeof crons;
   digest: typeof digest;
@@ -76,6 +80,8 @@ declare const fullApi: ApiFromModules<{
   "lib/activity": typeof lib_activity;
   "lib/assistantTools": typeof lib_assistantTools;
   "lib/auth": typeof lib_auth;
+  "lib/categories": typeof lib_categories;
+  "lib/categoryFilter": typeof lib_categoryFilter;
   "lib/expenseView": typeof lib_expenseView;
   "lib/extract": typeof lib_extract;
   "lib/friendship": typeof lib_friendship;

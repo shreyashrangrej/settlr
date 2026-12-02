@@ -7,6 +7,7 @@ import { record, requireFriend, checkSplit } from './friends'
 import { checkExpense, insertGroupExpense, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
+import { categoryFields, customCategoryArg } from './lib/categories'
 import { category, currency, frequency } from './lib/validators'
 
 // Recurring expenses (rent, subscriptions): a template that a daily cron
@@ -66,6 +67,7 @@ export const list = query({
         amountCents: r.amountCents,
         currency: r.currency,
         category: r.category,
+        customCategory: r.customCategory ?? null,
         frequency: r.frequency,
         nextDate: r.nextDate,
         paused: r.paused,
@@ -99,6 +101,7 @@ export const upcoming = query({
         amountCents: r.amountCents,
         currency: r.currency,
         category: r.category,
+        customCategory: r.customCategory ?? null,
         nextDate: r.nextDate,
         frequency: r.frequency,
       }))
@@ -114,6 +117,7 @@ export const create = mutation({
     amountCents: v.number(),
     currency,
     category,
+    customCategoryId: customCategoryArg,
     paidBy: v.optional(v.string()),
     split: v.optional(v.union(v.literal('equal'), v.literal('full'))),
     splitAmong: v.optional(v.array(v.string())),
@@ -137,7 +141,7 @@ export const create = mutation({
       description: input.text(args.description, 'Description', 80),
       amountCents: input.amount(args.amountCents),
       currency: args.currency,
-      category: args.category,
+      ...(await categoryFields(ctx, me.userId, args)),
       frequency: args.frequency,
       anchorDay: Number(startDate.slice(8, 10)),
       nextDate: startDate,
@@ -219,11 +223,13 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
     date,
     recurringId: row._id,
   }
+  const customCategory = row.customCategory
   if (row.kind === 'personal') {
     await ctx.db.insert('personalExpenses', {
       userId: row.userId,
       currency: row.currency,
       ...common,
+      customCategory,
     })
     return true
   }
@@ -239,6 +245,7 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
       currency: row.currency,
       paidBy: row.paidBy === 'friend' ? 'friend' : 'me',
       ...common,
+      customCategory,
       ...checkSplit({ amountCents: row.amountCents, split: row.split ?? 'equal' }),
     })
     return true
@@ -251,7 +258,7 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
   const splitAmong = (row.splitAmong ?? []).filter((id) => ids.has(id))
   if (!row.paidBy || !ids.has(row.paidBy) || splitAmong.length === 0) return false
   const checked = checkExpense(group, { ...common, paidBy: row.paidBy, splitAmong })
-  await insertGroupExpense(ctx, me, group, { ...checked, recurringId: row._id })
+  await insertGroupExpense(ctx, me, group, { ...checked, customCategory, recurringId: row._id })
   return true
 }
 

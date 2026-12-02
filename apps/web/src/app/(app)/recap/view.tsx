@@ -4,13 +4,13 @@ import { convexQuery } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { ChartPie, Receipt, TrendingDown, TrendingUp, Trophy, Wallet } from 'lucide-react'
 
-import { CategoryIcon } from '#/components/category'
+import { CategoryIcon, categoryName } from '#/components/category'
 import { MonthNav } from '#/components/month-nav'
 import { PageHeader, SplitLayout } from '#/components/page-header'
 import { StatCard, StatGrid } from '#/components/stat-card'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { Progress } from '#/components/ui/progress'
-import { categoryLabel, formatDate, formatMoney, formatMonth, shiftMonth } from '@settlr/shared/format'
+import { formatDate, formatMoney, formatMonth, shiftMonth } from '@settlr/shared/format'
 import type { Currency } from '@settlr/shared/schemas'
 import { api } from '@settlr/backend/convex/_generated/api'
 import { recapArgs } from './args'
@@ -57,7 +57,7 @@ export function RecapView({ month, thisMonth }: { month: string; thisMonth: stri
                 <ol className="m-0 grid list-none gap-2.5 p-0">
                   {now.items.map((item) => (
                     <li key={item.key} className="flex items-center gap-2.5 text-sm">
-                      <CategoryIcon category={item.category} />
+                      <CategoryIcon category={item.category} customCategory={item.customCategory} />
                       <span className="grid min-w-0 flex-1">
                         <span className="truncate font-medium">{item.description}</span>
                         <span className="truncate text-xs text-faint">
@@ -87,7 +87,7 @@ export function RecapView({ month, thisMonth }: { month: string; thisMonth: stri
             <StatCard
               label="Top category"
               icon={<ChartPie />}
-              value={categories[0] ? categoryLabel(categories[0].category) : '—'}
+              value={categories[0] ? categoryName(categories[0]) : '—'}
               hint={categories[0] && formatMoney(categories[0].cents, currency)}
             />
           </StatGrid>
@@ -105,14 +105,14 @@ export function RecapView({ month, thisMonth }: { month: string; thisMonth: stri
                 return (
                   <div key={c.category} className="grid gap-1.5">
                     <div className="flex items-center gap-2.5 text-sm">
-                      <CategoryIcon category={c.category} />
-                      <span className="flex-1 font-medium">{categoryLabel(c.category)}</span>
+                      <CategoryIcon category={c.category} customCategory={c.customCategory} />
+                      <span className="flex-1 font-medium">{categoryName(c)}</span>
                       <span className="text-muted-foreground tabular-nums">{pct}%</span>
                       <span className="w-28 text-right font-medium tabular-nums">
                         {formatMoney(c.cents, currency)}
                       </span>
                     </div>
-                    <Progress value={pct} aria-label={`${categoryLabel(c.category)} share`} />
+                    <Progress value={pct} aria-label={`${categoryName(c)} share`} />
                   </div>
                 )
               })}

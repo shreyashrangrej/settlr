@@ -6,6 +6,7 @@ import { internalMutation, mutation, query, type QueryCtx } from './_generated/s
 import { record, requireFriend } from './friends'
 import { MAX_GROUPS, insertGroupExpense, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
+import { freshSnapshot } from './lib/categories'
 import { deleteReceipt } from './lib/receipts'
 
 // Deleted expenses wait here for 30 days (see `trash` in schema.ts). A
@@ -71,6 +72,7 @@ export const list = query({
       where: row.where ?? null,
       date: row.item.expense.date,
       category: row.item.expense.category,
+      customCategory: row.item.expense.customCategory ?? null,
       // Someone else deleted it (from a group you own).
       deletedBy: row.userId === userId ? null : (row.deletedByName ?? 'A member'),
     }))
@@ -87,6 +89,8 @@ export const restore = mutation({
       throw new ConvexError('That expense is no longer in your trash.')
     }
     const item = row.item
+    // The category may have been renamed or deleted since.
+    item.expense.customCategory = await freshSnapshot(ctx, item.expense.customCategory)
     if (item.kind === 'personal') {
       await ctx.db.insert('personalExpenses', { userId: me.userId, ...item.expense })
     } else if (item.kind === 'friend') {

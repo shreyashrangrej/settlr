@@ -1,13 +1,15 @@
 import { v } from 'convex/values'
 
 import { shiftMonth } from '@settlr/shared/format'
+import { categoryKey } from '@settlr/shared/schemas'
 import type { Doc } from './_generated/dataModel'
 import { query, type QueryCtx } from './_generated/server'
 import { myGroups, viewerMemberId } from './groups'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
 import { myFriendShare, shares } from './lib/ledger'
-import { category } from './lib/validators'
+import { categoryFilterArg } from './lib/categoryFilter'
+import type { CustomCategorySnapshot } from './lib/validators'
 
 // Every expense you're part of in one list (the /expenses page): your
 // personal expenses, expenses with friends and expenses in your groups,
@@ -31,6 +33,7 @@ export type MonthItem = {
   id: string
   description: string
   category: Category
+  customCategory: CustomCategorySnapshot | null
   date: string
   currency: Currency
   amountCents: number
@@ -66,6 +69,7 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
       id: e._id,
       description: e.description,
       category: e.category,
+      customCategory: e.customCategory ?? null,
       date: e.date,
       currency: e.currency,
       amountCents: e.amountCents,
@@ -101,6 +105,7 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
       id: e._id,
       description: e.description,
       category: e.category,
+      customCategory: e.customCategory ?? null,
       date: e.date,
       currency: e.currency,
       amountCents: e.amountCents,
@@ -132,6 +137,7 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
         id: e._id,
         description: e.description,
         category: e.category,
+        customCategory: e.customCategory ?? null,
         date: e.date,
         currency: group.currency,
         amountCents: e.amountCents,
@@ -156,13 +162,30 @@ export function spendingOf(items: Array<MonthItem>) {
   const field = { personal: 'personal', friend: 'friends', group: 'groups' } as const
   const totals = new Map<
     Currency,
-    { personal: number; friends: number; groups: number; byCategory: Record<string, number> }
+    {
+      personal: number
+      friends: number
+      groups: number
+      // Keyed by `categoryKey`: a built-in category or a custom one's id.
+      byCategory: Record<string, number>
+      // The custom categories among those keys (anyone's: a group member
+      // may have filed an expense under theirs).
+      customCategories: Record<string, CustomCategorySnapshot>
+    }
   >()
   for (const item of items) {
     if (!item.shareCents) continue
-    const row = totals.get(item.currency) ?? { personal: 0, friends: 0, groups: 0, byCategory: {} }
+    const row = totals.get(item.currency) ?? {
+      personal: 0,
+      friends: 0,
+      groups: 0,
+      byCategory: {},
+      customCategories: {},
+    }
     row[field[item.source]] += item.shareCents
-    row.byCategory[item.category] = (row.byCategory[item.category] ?? 0) + item.shareCents
+    const key = categoryKey(item)
+    row.byCategory[key] = (row.byCategory[key] ?? 0) + item.shareCents
+    if (item.customCategory) row.customCategories[key] = item.customCategory
     totals.set(item.currency, row)
   }
   return [...totals]
@@ -184,7 +207,8 @@ export const month = query({
   args: {
     month: v.string(),
     q: v.string(),
-    category: v.union(v.literal('all'), category),
+    // 'all', a built-in category, or the id of one of your own.
+    category: categoryFilterArg,
     source: v.union(
       v.literal('all'),
       v.literal('group'),
@@ -208,7 +232,16 @@ export const month = query({
       Currency,
       { share: number; group: number; friend: number; personal: number; count: number }
     >()
-    const byCategory = new Map<string, { currency: Currency; category: Category; cents: number }>()
+    const byCategory = new Map<
+      string,
+      {
+        currency: Currency
+        key: string
+        category: Category
+        customCategory: CustomCategorySnapshot | null
+        cents: number
+      }
+    >()
     for (const item of all) {
       const row = totals.get(item.currency) ?? {
         share: 0,
@@ -222,10 +255,13 @@ export const month = query({
       row.count += 1
       totals.set(item.currency, row)
       if (item.shareCents > 0) {
-        const key = `${item.currency}:${item.category}`
+        const category = categoryKey(item)
+        const key = `${item.currency}:${category}`
         const cat = byCategory.get(key) ?? {
           currency: item.currency,
+          key: category,
           category: item.category,
+          customCategory: item.customCategory,
           cents: 0,
         }
         cat.cents += item.shareCents
@@ -240,7 +276,7 @@ export const month = query({
       .filter(
         (item) =>
           (args.source === 'all' || item.source === args.source) &&
-          (args.category === 'all' || item.category === args.category) &&
+          (args.category === 'all' || categoryKey(item) === args.category) &&
           (!tag || item.tags.includes(tag)) &&
           (!q ||
             item.description.toLowerCase().includes(q) ||

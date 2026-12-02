@@ -78,7 +78,7 @@ export function RecurringView({ today }: { today: string }) {
           <ul className="m-0 list-none p-0">
             {rows.map((r) => (
               <li key={r.id} className="flex items-center gap-3 border-t border-divider px-3.5 py-3 first:border-t-0">
-                <CategoryIcon category={r.category} />
+                <CategoryIcon category={r.category} customCategory={r.customCategory} />
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <span className="flex items-center gap-2 font-medium">
                     <span className="truncate">{r.description}</span>

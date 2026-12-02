@@ -30,7 +30,7 @@ export function UpcomingBills({ today, className }: { today: string; className?:
       <ul className="m-0 grid list-none border-t border-divider p-0 pb-1">
         {data.slice(0, 5).map((bill) => (
           <li key={bill.id} className="flex items-center gap-2.5 px-3.5 py-2">
-            <CategoryIcon category={bill.category} />
+            <CategoryIcon category={bill.category} customCategory={bill.customCategory} />
             <span className="grid min-w-0 flex-1">
               <span className="truncate text-sm font-medium">{bill.description}</span>
               <span className="flex items-center gap-1 text-xs text-faint">

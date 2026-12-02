@@ -1,5 +1,6 @@
 'use client'
 
+import { categoryName } from '#/components/category'
 import { convexQuery } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { ExternalLink, FileText } from 'lucide-react'
@@ -15,7 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '#/components/ui/empty'
-import { categoryLabel, formatDate, formatMoney } from '@settlr/shared/format'
+import { formatDate, formatMoney } from '@settlr/shared/format'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
 
@@ -68,7 +69,7 @@ export function ReceiptView({ source, expenseId }: { source: string; expenseId: 
               {formatMoney(expense.amountCents, expense.currency)}
             </span>
             · {formatDate(expense.date)}
-            <Badge variant="secondary">{categoryLabel(expense.category)}</Badge>
+            <Badge variant="secondary">{categoryName(expense)}</Badge>
           </span>
         }
         actions={

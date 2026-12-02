@@ -132,14 +132,42 @@ Comments on a group expense, oldest first: `groupId`, `expenseId`,
 ### `personalExpenses`
 
 `userId`, `description`, `amountCents`, `currency`, `category`, `date`,
-optional `tags`, `receiptId` and `recurringId`. Index:
-`by_userId_and_date`.
+optional `customCategory`, `tags`, `receiptId` and `recurringId`. Indexes:
+`by_userId_and_date`, `by_customCategory_id`.
+
+### `categories`
+
+A user's own categories (`categories.ts`): `userId`, `name`, `icon` (a
+Lucide name from `CATEGORY_ICONS`) and `hue` (a label hue from
+`CATEGORY_HUES`). Index: `by_userId`.
+
+An expense filed under one keeps the built-in `category` `'other'`, which
+is what older Android apps show, plus `customCategory`, a copy of the
+category (`id`, `name`, `icon`, `hue`). The copy means lists, exports, the
+trash and the other people in a group or linked friendship see it without a
+lookup. `personalExpenses`, `friendEntries`, `groupExpenses` and
+`recurring` carry it, each with a `by_customCategory_id` index.
+`categories.update` and `categories.remove` schedule `categories.sync`,
+which pages through those indexes to refresh the copies, or removes them
+once the category is deleted. Trash rows aren't indexed; `trash.restore`
+refreshes their copy instead.
+
+Expense mutations take an optional `customCategoryId`: an id (one of
+yours, or the one the expense already has), `null` for none, or left out,
+as older clients do, to keep the current one unless the built-in
+`category` changed (`lib/categories.ts`). Totals and filters key on
+`categoryKey` (`@settlr/shared/schemas`): the custom category's id, or the
+built-in category. `budgets.monthSpending` returns those keys in
+`byCategory`, with the custom ones' copies in `customCategories`; list
+queries' `category` filter takes either. A group's own `byCategory`
+totals stay built-in, so they count custom ones as `other`.
 
 ### `budgets`
 
 One per user and currency, applying to every month: `userId`, `currency`,
-`amountCents`, and optional `byCategory` (category → cents) for the
-category limits. Index: `by_userId_and_currency`.
+`amountCents`, and optional `byCategory` (a built-in category or one of
+your own's id → cents) for the category limits. Deleting a category drops
+its limit. Index: `by_userId_and_currency`.
 
 ### `recurring`
 

@@ -5,6 +5,7 @@ import { useConvexAction, useConvexMutation } from '@convex-dev/react-query'
 import {
   ArrowRight,
   ChevronDown,
+  Pencil,
   Plus,
   Repeat as RepeatIcon,
   Trash2,
@@ -12,7 +13,14 @@ import {
   Wallet,
 } from 'lucide-react'
 
-import { CATEGORY_STYLE, groupColor, labelTint } from '#/components/category'
+import { CategoriesDialog, useCustomCategories } from '#/components/categories-dialog'
+import {
+  CATEGORY_STYLE,
+  categoryName,
+  categoryStyle,
+  groupColor,
+  labelTint,
+} from '#/components/category'
 import { DatePicker, SelectField } from '#/components/form-fields'
 import { PersonAvatar, SignedAmount, useAction } from '#/components/ledger'
 import {
@@ -36,8 +44,10 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import { FieldError } from '#/components/ui/field'
@@ -62,9 +72,11 @@ import {
   CURRENCIES,
   addExpenseInput,
   friendExpenseInput,
+  isCategory,
   personalExpenseInput,
   type Category,
   type Currency,
+  type CustomCategory,
 } from '@settlr/shared/schemas'
 import {
   MAX_ITEMS,
@@ -76,6 +88,7 @@ import {
   type FriendSplit as FriendSplitMode,
   type SplitMode,
 } from '@settlr/shared/split'
+import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { api } from '@settlr/backend/convex/_generated/api'
 
 export type PersonalExpense = PersonalMonth['items'][number]
@@ -239,6 +252,11 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
   const [description, setDescription] = useState(expense?.description ?? '')
   const [amount, setAmount] = useState(expense ? (expense.amountCents / 100).toFixed(2) : '')
   const [category, setCategory] = useState<Category>(expense?.category ?? 'food')
+  // One of your own categories (or, editing, whoever's the expense has).
+  const [customCategory, setCustomCategory] = useState<CustomCategory | null>(
+    expense?.customCategory ?? null,
+  )
+  const customCategoryId = (customCategory?.id ?? null) as Id<'categories'> | null
   const [date, setDate] = useState(expense?.date ?? todayIsoDate)
   const [receipt, setReceipt] = useState<ReceiptValue>(() => existingReceipt(expense?.receiptId))
   const [tags, setTags] = useState((expense?.tags ?? []).join(', '))
@@ -346,7 +364,12 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
           tags: tagList,
         })
         if (target.expense) {
-          return updatePersonal({ expenseId: target.expense.id, ...input, receiptId: receiptId ?? null })
+          return updatePersonal({
+            expenseId: target.expense.id,
+            ...input,
+            customCategoryId,
+            receiptId: receiptId ?? null,
+          })
         }
         if (repeat !== 'never') {
           // The first one is added on its date (today's right away).
@@ -356,11 +379,12 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
             amountCents: input.amountCents,
             currency: input.currency,
             category: input.category,
+            customCategoryId,
             frequency: repeat,
             startDate: input.date,
           })
         }
-        return addPersonal({ ...input, receiptId })
+        return addPersonal({ ...input, customCategoryId, receiptId })
       }
       if (target.kind === 'friend') {
         const input = friendExpenseInput.parse({
@@ -375,7 +399,12 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
           tags: tagList,
         })
         if (target.expense) {
-          return updateFriend({ entryId: target.expense.id, ...input, receiptId: receiptId ?? null })
+          return updateFriend({
+            entryId: target.expense.id,
+            ...input,
+            customCategoryId,
+            receiptId: receiptId ?? null,
+          })
         }
         if (repeat !== 'never') {
           return createRecurring({
@@ -385,13 +414,14 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
             amountCents: input.amountCents,
             currency: input.currency,
             category: input.category,
+            customCategoryId,
             paidBy: input.paidBy,
             split: input.split === 'full' ? 'full' : 'equal',
             frequency: repeat,
             startDate: input.date,
           })
         }
-        return addFriend({ friendId: target.friend.id, ...input, receiptId })
+        return addFriend({ friendId: target.friend.id, ...input, customCategoryId, receiptId })
       }
       const base = {
         description,
@@ -399,6 +429,7 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
         paidBy: groupPaidBy,
         splitAmong: mode === 'equal' ? splitAmong : participants,
         category,
+        customCategoryId,
         date,
         tags: tagList,
       }
@@ -436,6 +467,7 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
           amountCents: base.amountCents,
           currency: target.group.currency,
           category,
+          customCategoryId,
           paidBy: groupPaidBy,
           splitAmong: base.splitAmong,
           frequency: repeat,
@@ -467,7 +499,10 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
 
   function fillFromReceipt(scanned: ScannedReceipt) {
     if (scanned.description && !description) setDescription(scanned.description)
-    if (scanned.category) setCategory(scanned.category)
+    if (scanned.category) {
+      setCategory(scanned.category)
+      setCustomCategory(null)
+    }
     if (scanned.date) setDate(scanned.date)
     if (!scanned.amountCents) return
     const typed = (scanned.amountCents / 100).toFixed(2)
@@ -689,7 +724,14 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
         {/* Gr8r's property chips. */}
         <div className="grid gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <CategoryChip value={category} onChange={setCategory} />
+            <CategoryChip
+              category={category}
+              customCategory={customCategory}
+              onChange={(next, custom) => {
+                setCategory(next)
+                setCustomCategory(custom)
+              }}
+            />
             <DatePicker aria-label="Date" value={date} onChange={setDate} variant="chip" />
             {!editing && <RepeatChip value={repeat} onChange={setRepeat} />}
           </div>
@@ -827,44 +869,82 @@ function TargetLine({ target }: { target: ExpenseTarget }) {
 const chip =
   'h-7.5 gap-1.5 px-2 font-medium sm:h-6.5 sm:px-2 [&_svg:not([class*=size-])]:size-3.5'
 
-/** The category as a chip that opens a menu of them. */
-function CategoryChip({ value, onChange }: { value: Category; onChange: (value: Category) => void }) {
-  const { icon: Icon, color } = CATEGORY_STYLE[value]
+/**
+ * The category as a chip that opens a menu of them: the built-in ones, then
+ * your own (and the expense's, if it's someone else's), and a way to edit
+ * yours. Picking one of yours keeps 'other' as the built-in category.
+ */
+function CategoryChip({
+  category,
+  customCategory,
+  onChange,
+}: {
+  category: Category
+  customCategory: CustomCategory | null
+  onChange: (category: Category, customCategory: CustomCategory | null) => void
+}) {
+  const own = useCustomCategories()
+  const [managing, setManaging] = useState(false)
+  const custom =
+    customCategory && !own.some((c) => c.id === customCategory.id) ? [customCategory, ...own] : own
+  const { icon: Icon, color } = categoryStyle({ category, customCategory })
+  const swatch = (style: { icon: React.ComponentType; color: string }) => (
+    <span
+      aria-hidden="true"
+      className="grid size-5 place-items-center rounded-md [&_svg]:size-3!"
+      style={labelTint(style.color)}
+    >
+      <style.icon />
+    </span>
+  )
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button type="button" variant="outline" size="sm" className={chip} aria-label="Category" />}
-      >
-        <span
-          aria-hidden="true"
-          className="grid size-4.5 place-items-center rounded-sm [&_svg]:size-3"
-          style={labelTint(color)}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button type="button" variant="outline" size="sm" className={chip} aria-label="Category" />}
         >
-          <Icon />
-        </span>
-        {categoryLabel(value)}
-        <ChevronDown className="text-faint" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuRadioGroup value={value} onValueChange={(next: Category) => onChange(next)}>
-          {CATEGORIES.map((category) => {
-            const style = CATEGORY_STYLE[category]
-            return (
-              <DropdownMenuRadioItem key={category} value={category}>
-                <span
-                  aria-hidden="true"
-                  className="grid size-5 place-items-center rounded-md [&_svg]:size-3!"
-                  style={labelTint(style.color)}
-                >
-                  <style.icon />
-                </span>
-                {categoryLabel(category)}
+          <span
+            aria-hidden="true"
+            className="grid size-4.5 place-items-center rounded-sm [&_svg]:size-3"
+            style={labelTint(color)}
+          >
+            <Icon />
+          </span>
+          {categoryName({ category, customCategory })}
+          <ChevronDown className="text-faint" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-80 w-52">
+          <DropdownMenuRadioGroup
+            value={customCategory?.id ?? category}
+            onValueChange={(next: string) => {
+              const picked = custom.find((c) => c.id === next)
+              if (picked) onChange('other', picked)
+              else if (isCategory(next)) onChange(next, null)
+            }}
+          >
+            {CATEGORIES.map((key) => (
+              <DropdownMenuRadioItem key={key} value={key}>
+                {swatch(CATEGORY_STYLE[key])}
+                {categoryLabel(key)}
               </DropdownMenuRadioItem>
-            )
-          })}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+            ))}
+            {custom.length > 0 && <DropdownMenuSeparator />}
+            {custom.map((c) => (
+              <DropdownMenuRadioItem key={c.id} value={c.id}>
+                {swatch(categoryStyle({ category: 'other', customCategory: c }))}
+                <span className="truncate">{c.name}</span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setManaging(true)}>
+            <Pencil />
+            Edit categories…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <CategoriesDialog open={managing} onOpenChange={setManaging} />
+    </>
   )
 }
 

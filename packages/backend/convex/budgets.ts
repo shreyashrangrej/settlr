@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values'
 
+import { isCategory } from '@settlr/shared/schemas'
 import { mutation, query } from './_generated/server'
 import { monthItems, spendingOf } from './expenses'
 import { requireUser } from './lib/auth'
@@ -83,9 +84,18 @@ export const remove = mutation({
  * budget. The monthly budget must exist first.
  */
 export const setCategory = mutation({
-  args: { currency, category, amountCents: v.union(v.number(), v.null()) },
+  args: {
+    currency,
+    // A built-in category or one of your own.
+    category: v.union(category, v.id('categories')),
+    amountCents: v.union(v.number(), v.null()),
+  },
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
+    if (!isCategory(args.category) && args.amountCents !== null) {
+      const own = await ctx.db.get('categories', args.category)
+      if (!own || own.userId !== userId) throw new ConvexError('That category doesn’t exist.')
+    }
     const existing = await ctx.db
       .query('budgets')
       .withIndex('by_userId_and_currency', (q) =>

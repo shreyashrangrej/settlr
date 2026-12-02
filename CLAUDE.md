@@ -92,7 +92,11 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (500 in all), 5 sign-in codes an hour per address, 100 uploads a day, 60
   comments an hour, 30 friend requests a day), `retention.ts` (daily purge
   of old notifications, handled inbox items and ended usage windows),
-  `profiles.ts` (UPI id, weekly digest, inbox address), `imports.ts`
+  `profiles.ts` (UPI id, weekly digest, inbox address), `categories.ts`
+  (your own categories on top of the 13 built-in ones; each expense in one
+  keeps `category: 'other'` plus a `customCategory` copy, which `sync`
+  refreshes on rename and removes on delete; expense mutations take an
+  optional `customCategoryId`, see `lib/categories.ts`), `imports.ts`
   (Splitwise), `exports.ts` (CSV rows), `chats.ts` (saved assistant chats),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
@@ -239,6 +243,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (`FormDialog`: a header button that opens a form, e.g. Settle up) and
   `expense-filters.tsx` (`ExpenseFilters`, the shared search/category/
   who-paid/sort bar, and `useListSearch` for its URL),
+  `categories-dialog.tsx` (`CategoriesDialog`, "Your categories": add,
+  rename, recolour and delete your own; opened from the expense dialog's
+  category menu and the budget card; `useCustomCategories()`),
   `expense-dialog.tsx` (`ExpenseDialog`: adding or editing any expense,
   personal, friend or group, in one Gr8r-style modal with a balance
   preview; `RowActions` opens it with `edit={{ dialog }}`; it also holds the
@@ -269,7 +276,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   list of sections), `add-menu.tsx` ("Add expense" menu), `brand.tsx`
   (`LogoMark`, the `Wordmark` "Settlr by EntApex" with the maker's name
   smaller, `Logo` both together, `GitHubMark`), `robot-icon.ts` (`RobotIcon`, the AI Assistant's icon: a Lucide
-  icon made with `createLucideIcon`, whose `.robot-eye`s can blink), `category.tsx` (category icons and colours, `groupColor`),
+  icon made with `createLucideIcon`, whose `.robot-eye`s can blink), `category.tsx` (category icons and colours, `categoryStyle`/`categoryName`/`CategoryIcon`
+  take a built-in category plus an optional `customCategory`, `groupColor`),
   `group-tile.tsx`, `stat-card.tsx`. Framework glue:
   `providers.tsx` (Convex + TanStack Query clients, `useSession()`),
   `prefetched.tsx` (`<Prefetched>`), `client-only.tsx` (`<ClientOnly>`),

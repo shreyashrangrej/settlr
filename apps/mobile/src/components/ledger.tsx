@@ -1,4 +1,4 @@
-import type { Category, Currency } from '@settlr/shared/schemas'
+import type { Category, Currency, CustomCategory } from '@settlr/shared/schemas'
 import { useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 
@@ -18,6 +18,7 @@ export type MonthItem = {
   id: string
   description: string
   category: Category
+  customCategory?: CustomCategory | null
   date: string
   currency: Currency
   amountCents: number
@@ -82,7 +83,7 @@ export function MonthItemRow({ item, today, mode = 'effect' }: { item: MonthItem
   }
   return (
     <Row
-      leading={<CategoryTile category={item.category} />}
+      leading={<CategoryTile category={item.category} customCategory={item.customCategory} />}
       title={item.description}
       subtitle={sub}
       end={end}

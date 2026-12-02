@@ -1,6 +1,7 @@
 import type { Category, Currency } from '@settlr/shared/schemas'
 import type { Doc } from '../_generated/dataModel'
 import { myFriendShare, shares } from './ledger'
+import type { CustomCategorySnapshot } from './validators'
 
 // Personal, friend and group expenses in one shape, for the assistant: the
 // model reads them as tool results and the chat shows them as cards.
@@ -16,6 +17,9 @@ export type ExpenseView = {
   amountCents: number
   currency: Currency
   category: Category
+  // The custom category's name if it has one, otherwise `category`.
+  categoryName: string
+  customCategory: CustomCategorySnapshot | null
   date: string
   // The friend's or group's name.
   with: string | null
@@ -42,6 +46,8 @@ export function personalView(e: Doc<'personalExpenses'>): ExpenseView {
     amountCents: e.amountCents,
     currency: e.currency,
     category: e.category,
+    categoryName: e.customCategory?.name ?? e.category,
+    customCategory: e.customCategory ?? null,
     date: e.date,
     with: null,
     detail: null,
@@ -59,6 +65,8 @@ export function friendView(e: FriendExpense, friend: Pick<Doc<'friends'>, 'name'
     amountCents: e.amountCents,
     currency: e.currency,
     category: e.category,
+    categoryName: e.customCategory?.name ?? e.category,
+    customCategory: e.customCategory ?? null,
     date: e.date,
     with: friend.name,
     detail: `${e.paidBy === 'me' ? 'You' : friend.name} paid, ${
@@ -86,6 +94,8 @@ export function groupView(
     amountCents: e.amountCents,
     currency: group.currency,
     category: e.category,
+    categoryName: e.customCategory?.name ?? e.category,
+    customCategory: e.customCategory ?? null,
     date: e.date,
     with: group.name,
     detail: `${payer.charAt(0).toUpperCase()}${payer.slice(1)} paid, split ${

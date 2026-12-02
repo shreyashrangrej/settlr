@@ -1,15 +1,43 @@
 import {
+  Baby,
   BedDouble,
+  BookOpen,
+  Briefcase,
   Car,
+  Coffee,
+  Dumbbell,
+  Fuel,
+  Gamepad2,
+  Gift,
+  GraduationCap,
+  HeartPulse,
+  House,
+  Music,
+  PawPrint,
+  Pill,
+  Plane,
   Receipt,
+  Repeat,
+  Shirt,
   ShoppingBag,
+  Smartphone,
+  Sparkles,
+  Tag,
   Ticket,
   Utensils,
+  Wifi,
+  Wrench,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
 
-import type { Category } from '@settlr/shared/schemas'
+import { categoryLabel } from '@settlr/shared/format'
+import {
+  isCategory,
+  type Category,
+  type CategoryIcon as CategoryIconName,
+  type CustomCategory,
+} from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
 
 // Each category's icon and colour, the same wherever an expense is shown.
@@ -20,9 +48,62 @@ export const CATEGORY_STYLE: Record<Category, { icon: LucideIcon; color: string 
   groceries: { icon: ShoppingBag, color: 'var(--rose)' },
   transport: { icon: Car, color: 'var(--blue)' },
   lodging: { icon: BedDouble, color: 'var(--teal)' },
+  rent: { icon: House, color: 'var(--green)' },
   utilities: { icon: Zap, color: 'var(--amber)' },
+  subscriptions: { icon: Repeat, color: 'var(--blue)' },
+  shopping: { icon: Shirt, color: 'var(--violet)' },
+  health: { icon: HeartPulse, color: 'var(--red)' },
+  education: { icon: GraduationCap, color: 'var(--teal)' },
   entertainment: { icon: Ticket, color: 'var(--violet)' },
+  gifts: { icon: Gift, color: 'var(--rose)' },
   other: { icon: Receipt, color: 'var(--gray)' },
+}
+
+// The icons a custom category can have (CATEGORY_ICONS).
+export const CUSTOM_ICONS: Record<CategoryIconName, LucideIcon> = {
+  tag: Tag,
+  house: House,
+  repeat: Repeat,
+  shirt: Shirt,
+  'heart-pulse': HeartPulse,
+  pill: Pill,
+  'graduation-cap': GraduationCap,
+  'book-open': BookOpen,
+  gift: Gift,
+  plane: Plane,
+  car: Car,
+  fuel: Fuel,
+  coffee: Coffee,
+  utensils: Utensils,
+  'paw-print': PawPrint,
+  baby: Baby,
+  dumbbell: Dumbbell,
+  briefcase: Briefcase,
+  wrench: Wrench,
+  smartphone: Smartphone,
+  wifi: Wifi,
+  music: Music,
+  gamepad: Gamepad2,
+  sparkles: Sparkles,
+}
+
+/** An expense's category: a built-in one, and maybe one of someone's own. */
+export type CategoryRef = { category: string; customCategory?: CustomCategory | null }
+
+/** The icon and colour to draw a category with. */
+export function categoryStyle({ category, customCategory }: CategoryRef) {
+  if (customCategory) {
+    return {
+      icon: CUSTOM_ICONS[customCategory.icon as CategoryIconName] ?? Tag,
+      color: `var(--${customCategory.hue})`,
+    }
+  }
+  return CATEGORY_STYLE[isCategory(category) ? category : 'other']
+}
+
+/** A category's name: a custom one's, or the built-in one's label. */
+export function categoryName({ category, customCategory }: CategoryRef) {
+  return customCategory?.name ?? categoryLabel(category)
 }
 
 /**
@@ -72,12 +153,10 @@ export function IconTile({
 /** A category's icon in a small tile. */
 export function CategoryIcon({
   category,
+  customCategory,
   className,
-}: {
-  category: Category
-  className?: string
-}) {
-  const { icon: Icon, color } = CATEGORY_STYLE[category]
+}: CategoryRef & { className?: string }) {
+  const { icon: Icon, color } = categoryStyle({ category, customCategory })
   return (
     <IconTile className={className} style={labelTint(color)}>
       <Icon />

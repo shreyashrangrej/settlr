@@ -19,7 +19,7 @@ import {
 
 import { AddMenu } from '#/components/add-menu'
 import { budgetStatus, type Spending } from '#/components/budget'
-import { CategoryIcon, groupColor, labelTint } from '#/components/category'
+import { CategoryIcon, groupColor, labelTint, categoryName } from '#/components/category'
 import {
   ExpenseRow,
   ExpenseTable,
@@ -45,7 +45,6 @@ import {
 } from '#/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import {
-  categoryLabel,
   formatLongDate,
   formatMoney,
   formatMonth,
@@ -857,7 +856,7 @@ function RecentExpenses({ month, className }: { month: string; className?: strin
           {data.items.map((item) => (
             <ExpenseRow
               key={item.key}
-              icon={<CategoryIcon category={item.category} />}
+              icon={<CategoryIcon category={item.category} customCategory={item.customCategory} />}
               title={item.description}
               href={
                 item.source === 'group'
@@ -866,7 +865,7 @@ function RecentExpenses({ month, className }: { month: string; className?: strin
                     ? `/friends/${item.where?.id}`
                     : '/personal'
               }
-              subtitle={categoryLabel(item.category)}
+              subtitle={categoryName(item)}
               date={item.date}
               cells={[
                 item.source === 'personal' ? 'Personal' : (item.where?.name ?? ''),

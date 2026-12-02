@@ -24,6 +24,8 @@ import { REMIND_EVERY_MS, notify } from './lib/notify'
 import { upiIds } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
 import { newToken } from './lib/tokens'
+import { categoryFields, customCategoryArg } from './lib/categories'
+import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, groupSplitInput, original } from './lib/validators'
 import { COMMENTS_PER_HOUR, HOUR, withinLimit } from './usage'
 
@@ -224,7 +226,8 @@ export const expenses = query({
   args: {
     groupId: v.string(),
     q: v.string(),
-    category: v.union(v.literal('all'), category),
+    // 'all', a built-in category, or the id of one of your own.
+    category: categoryFilterArg,
     paidBy: v.string(),
     sort: v.union(v.literal('date'), v.literal('amount')),
     order: v.union(v.literal('desc'), v.literal('asc')),
@@ -236,6 +239,7 @@ export const expenses = query({
     if (!group) return { items: [], hasMore: false }
     const limit = input.listLimit(args.limit)
     const q = args.q.trim().slice(0, 100)
+    const { builtIn, custom } = splitCategoryFilter(args.category)
 
     let rows: Array<Doc<'groupExpenses'>>
     if (q) {
@@ -245,11 +249,12 @@ export const expenses = query({
         .query('groupExpenses')
         .withSearchIndex('search_description', (s) => {
           let search = s.search('description', q).eq('groupId', group._id)
-          if (args.category !== 'all') search = search.eq('category', args.category)
+          if (builtIn) search = search.eq('category', builtIn)
           if (args.paidBy) search = search.eq('paidBy', args.paidBy)
           return search
         })
         .take(limit + 1)
+      if (custom) rows = rows.filter((e) => e.customCategory?.id === custom)
       const dir = args.order === 'asc' ? 1 : -1
       rows.sort((a, b) =>
         args.sort === 'amount'
@@ -261,14 +266,13 @@ export const expenses = query({
       // doesn't read the whole group to fill the page. (Sorting by amount
       // with a filter still filters after the index.)
       const table = ctx.db.query('groupExpenses')
-      const categoryFilter = args.category
       const paidByFilter = args.paidBy
       const indexed =
         args.sort === 'amount'
           ? table.withIndex('by_groupId_and_amountCents', (i) => i.eq('groupId', group._id))
-          : categoryFilter !== 'all'
+          : builtIn
             ? table.withIndex('by_groupId_and_category_and_date', (i) =>
-                i.eq('groupId', group._id).eq('category', categoryFilter),
+                i.eq('groupId', group._id).eq('category', builtIn),
               )
             : args.paidBy
               ? table.withIndex('by_groupId_and_paidBy_and_date', (i) =>
@@ -279,9 +283,8 @@ export const expenses = query({
         .order(args.order)
         .filter((f) =>
           f.and(
-            args.category === 'all'
-              ? true
-              : f.eq(f.field('category'), args.category),
+            builtIn ? f.eq(f.field('category'), builtIn) : true,
+            custom ? f.eq(f.field('customCategory.id'), custom) : true,
             args.paidBy ? f.eq(f.field('paidBy'), args.paidBy) : true,
           ),
         )
@@ -303,6 +306,7 @@ export const expenses = query({
         tags: e.tags ?? [],
         recurring: e.recurringId !== undefined,
         category: e.category,
+        customCategory: e.customCategory ?? null,
         date: e.date,
         receiptId: e.receiptId ?? null,
       })),
@@ -330,6 +334,7 @@ export const expense = query({
       original: expense.original ?? null,
       tags: expense.tags ?? [],
       category: expense.category,
+      customCategory: expense.customCategory ?? null,
       date: expense.date,
       receiptId: expense.receiptId ?? null,
     }
@@ -656,6 +661,9 @@ const expenseFields = {
   paidBy: v.string(),
   splitAmong: v.array(v.string()),
   category,
+  // One of your own categories (null for none); left out, the expense
+  // keeps the one it has (see lib/categories.ts).
+  customCategoryId: customCategoryArg,
   date: v.string(),
   // Absent: split equally between `splitAmong`.
   split: v.optional(groupSplitInput),
@@ -789,6 +797,7 @@ export const addExpense = mutation({
     const group = await requireGroup(ctx, me.userId, args.groupId)
     const expense = {
       ...checkExpense(group, args),
+      ...(await categoryFields(ctx, me.userId, args)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId),
     }
     return await insertGroupExpense(ctx, me, group, expense)
@@ -812,6 +821,7 @@ export const updateExpense = mutation({
     if (!old || !group) throw new ConvexError('That expense doesn’t exist.')
     const next = {
       ...checkExpense(group, args),
+      ...(await categoryFields(ctx, me.userId, args, old)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, old.receiptId),
       recurringId: old.recurringId,
     }
@@ -909,6 +919,7 @@ export const removeExpense = mutation({
           paidBy: expense.paidBy,
           splitAmong: expense.splitAmong,
           category: expense.category,
+          customCategory: expense.customCategory,
           date: expense.date,
           receiptId: expense.receiptId,
           split: expense.split,
@@ -1319,6 +1330,7 @@ export const shared = query({
         amountCents: e.amountCents,
         paidBy: e.paidBy,
         category: e.category,
+        customCategory: e.customCategory ?? null,
         date: e.date,
         owed: Object.fromEntries(shares(e, order)),
       })),

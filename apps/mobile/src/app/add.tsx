@@ -1,8 +1,7 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
-import { categoryLabel } from '@settlr/shared/format'
-import { CATEGORIES, CURRENCIES, type Category, type Currency } from '@settlr/shared/schemas'
+import { CATEGORIES, CURRENCIES, type Category, type Currency, type CustomCategory } from '@settlr/shared/schemas'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
@@ -19,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button } from '@/components/button'
 import { Checkbox, Chip, Segmented, StepButton } from '@/components/controls'
-import { CATEGORY_ICON, Icons } from '@/components/icons'
+import { Icons } from '@/components/icons'
 import { ripple } from '@/components/ripple'
 import { Keypad } from '@/components/keypad'
 import { Sheet, SheetPage, SheetTitle, toast } from '@/components/overlay'
@@ -28,7 +27,7 @@ import { Row } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles'
 import { errorText } from '@/lib/actions'
-import { guessCategory, CATEGORY_HUE } from '@/lib/category'
+import { categoryLook, guessCategory } from '@/lib/category'
 import {
   defaultGroupSplit,
   effectFor,
@@ -107,6 +106,9 @@ function AddExpenseScreenForm() {
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState<Category>('other')
+  // One of your own categories (or, editing, whoever's the expense has).
+  const [customCategory, setCustomCategory] = useState<CustomCategory | null>(null)
+  const ownCategories = useQuery(api.categories.list)
   const [categoryPicked, setCategoryPicked] = useState(false)
   const [date, setDate] = useState(today)
   const [currency, setCurrency] = useState<Currency>(prefs.currency)
@@ -154,6 +156,7 @@ function AddExpenseScreenForm() {
     setAmount(centsToAmount(existing.amountCents))
     setDescription(existing.description)
     setCategory(existing.category)
+    setCustomCategory(existing.customCategory ?? null)
     setCategoryPicked(true)
     setDate(existing.date)
     setCurrency(existing.currency ?? group?.currency ?? prefs.currency)
@@ -247,27 +250,28 @@ function AddExpenseScreenForm() {
     if (target.kind === 'group' && !groupSplit) return setError('Still loading the group. Try again in a moment.')
     if (editing && !existing) return setError('This expense isn’t there any more. It may have been deleted.')
     const common = { description: desc, amountCents: cents, category, date }
+    const customCategoryId = (customCategory?.id ?? null) as Id<'categories'> | null
     setPending(true)
     try {
       if (target.kind === 'personal') {
         if (editing && existing?.kind === 'personal') {
-          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, currency, receiptId: existing.receiptId as Id<'receipts'> | null })
+          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, customCategoryId, currency, receiptId: existing.receiptId as Id<'receipts'> | null })
         } else {
-          await addPersonal({ ...common, currency })
+          await addPersonal({ ...common, customCategoryId, currency })
         }
       } else if (target.kind === 'friend') {
         const args = friendArgs({ ...common, currency }, friendSplit)
         if (editing && existing?.kind === 'friend') {
-          await updateFriend({ entryId: existing.id as Id<'friendEntries'>, ...args, receiptId: existing.receiptId as Id<'receipts'> | null })
+          await updateFriend({ entryId: existing.id as Id<'friendEntries'>, ...args, customCategoryId, receiptId: existing.receiptId as Id<'receipts'> | null })
         } else {
-          await addFriend({ friendId: target.id as Id<'friends'>, ...args })
+          await addFriend({ friendId: target.id as Id<'friends'>, ...args, customCategoryId })
         }
       } else if (groupSplit) {
         const args = groupArgs(common, groupSplit, order)
         if (editing && existing?.kind === 'group') {
-          await updateGroup({ expenseId: existing.id as Id<'groupExpenses'>, ...args, receiptId: existing.receiptId as Id<'receipts'> | null })
+          await updateGroup({ expenseId: existing.id as Id<'groupExpenses'>, ...args, customCategoryId, receiptId: existing.receiptId as Id<'receipts'> | null })
         } else {
-          await addGroup({ groupId: target.id as Id<'groups'>, ...args })
+          await addGroup({ groupId: target.id as Id<'groups'>, ...args, customCategoryId })
         }
       }
       thud()
@@ -283,6 +287,7 @@ function AddExpenseScreenForm() {
     }
   }
 
+  const look = categoryLook({ category, customCategory })
   const keyHeight = screen < 720 ? 46 : screen < 800 ? 52 : 58
   const amountSize = amount.length > 9 ? 52 : amount.length > 6 ? 62 : 76
   const indian = currency === 'INR'
@@ -343,11 +348,11 @@ function AddExpenseScreenForm() {
         <View style={[styles.descRow, { backgroundColor: colors.surface2 }]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Category: ${categoryLabel(category)}`}
+            accessibilityLabel={`Category: ${look.name}`}
             onPress={() => setSheet('category')}
             android_ripple={ripple(colors.text, { borderless: true, radius: 26 })}
           >
-            <CategoryTile category={category} />
+            <CategoryTile category={category} customCategory={customCategory} />
           </Pressable>
           <TextInput
             accessibilityLabel="Description"
@@ -368,7 +373,7 @@ function AddExpenseScreenForm() {
             hitSlop={6}
           >
             <Badge size="lg" bg={colors.surface} fg={colors.text} icon={categoryPicked ? undefined : Icons.spark}>
-              {categoryLabel(category)}
+              {look.name}
             </Badge>
           </Pressable>
         </View>
@@ -471,25 +476,37 @@ function AddExpenseScreenForm() {
       <Sheet open={sheet === 'category'} onClose={() => setSheet(null)} label="Category">
         <SheetTitle>Category</SheetTitle>
         <View style={styles.categoryGrid}>
-          {CATEGORIES.map((c) => (
-            <Pressable
-              key={c}
-              accessibilityRole="button"
-              accessibilityState={{ selected: c === category }}
-              onPress={() => {
-                setCategory(c)
-                setCategoryPicked(true)
-                setSheet(null)
-              }}
-              android_ripple={ripple(colors.accentInk)}
-              style={[styles.categoryCell, c === category && { backgroundColor: colors.accentSoft }]}
-            >
-              <Tile hue={CATEGORY_HUE[c]} size={50} radius={17} icon={Icons[CATEGORY_ICON[c]]} iconSize={24} />
-              <Text weight={700} size={13}>
-                {categoryLabel(c)}
-              </Text>
-            </Pressable>
-          ))}
+          {[
+            ...CATEGORIES.map((c) => ({ key: c as string, category: c, customCategory: null })),
+            // Yours (made on the web, under Budget → Edit categories), and
+            // the expense's own if it's someone else's.
+            ...[
+              ...(customCategory && !ownCategories?.some((c) => c.id === customCategory.id) ? [customCategory] : []),
+              ...(ownCategories ?? []),
+            ].map((c) => ({ key: c.id, category: 'other' as Category, customCategory: c })),
+          ].map((option) => {
+            const selected = option.key === (customCategory?.id ?? category)
+            return (
+              <Pressable
+                key={option.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  setCategory(option.category)
+                  setCustomCategory(option.customCategory)
+                  setCategoryPicked(true)
+                  setSheet(null)
+                }}
+                android_ripple={ripple(colors.accentInk)}
+                style={[styles.categoryCell, selected && { backgroundColor: colors.accentSoft }]}
+              >
+                <CategoryTile category={option.category} customCategory={option.customCategory} size={50} radius={17} iconSize={24} />
+                <Text weight={700} size={13} numberOfLines={1}>
+                  {categoryLook(option).name}
+                </Text>
+              </Pressable>
+            )
+          })}
         </View>
       </Sheet>
       <Sheet open={sheet === 'currency'} onClose={() => setSheet(null)} label="Currency">
@@ -515,14 +532,15 @@ function AddExpenseScreenForm() {
 }
 
 type Existing =
-  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; date: string; currency: Currency; receiptId: string | null }
-  | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; date: string; currency: Currency; receiptId: string | null; split: FriendSplit }
+  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null }
+  | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; split: FriendSplit }
   | {
       kind: 'group'
       id: string
       amountCents: number
       description: string
       category: Category
+      customCategory?: CustomCategory | null
       date: string
       currency?: undefined
       receiptId: string | null
@@ -557,6 +575,7 @@ function useEditing(params: Params, editing: boolean): Existing | null {
       amountCents: e.amountCents,
       description: e.description,
       category: e.category,
+      customCategory: e.customCategory ?? null,
       date: e.date,
       currency: e.currency,
       receiptId: e.receiptId ?? null,
@@ -570,6 +589,7 @@ function useEditing(params: Params, editing: boolean): Existing | null {
       amountCents: groupExpense.amountCents,
       description: groupExpense.description,
       category: groupExpense.category,
+      customCategory: groupExpense.customCategory,
       date: groupExpense.date,
       receiptId: groupExpense.receiptId,
       saved: {

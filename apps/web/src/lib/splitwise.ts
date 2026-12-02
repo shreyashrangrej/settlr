@@ -26,8 +26,14 @@ const CATEGORY_MAP: Array<[RegExp, Category]> = [
   [/dining|food|restaurant|liquor|drink/i, 'food'],
   [/grocer/i, 'groceries'],
   [/taxi|gas|fuel|parking|bus|train|plane|car|transport|bicycle/i, 'transport'],
-  [/hotel|rent|mortgage|home|household|furniture|maintenance/i, 'lodging'],
+  [/rent|mortgage/i, 'rent'],
+  [/hotel|home|household|furniture|maintenance/i, 'lodging'],
   [/electric|heat|water|tv|phone|internet|utilit|trash|cleaning/i, 'utilities'],
+  [/subscription/i, 'subscriptions'],
+  [/medical|health|insurance/i, 'health'],
+  [/education|tuition|childcare/i, 'education'],
+  [/gift/i, 'gifts'],
+  [/cloth|electronic|shopping/i, 'shopping'],
   [/entertain|movie|music|game|sport/i, 'entertainment'],
 ]
 

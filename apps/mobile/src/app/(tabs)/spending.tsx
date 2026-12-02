@@ -1,6 +1,6 @@
 import { api } from '@settlr/backend/convex/_generated/api'
-import { categoryLabel, shiftMonth } from '@settlr/shared/format'
-import type { Category, Currency } from '@settlr/shared/schemas'
+import { shiftMonth } from '@settlr/shared/format'
+import type { Currency } from '@settlr/shared/schemas'
 import { useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -15,7 +15,7 @@ import { Screen, TabHeader } from '@/components/screen'
 import { Bar, Card, Empty, Rise, Row, Rows, Section, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { CategoryTile } from '@/components/tiles'
-import { CATEGORY_HUE } from '@/lib/category'
+import { categoryLook } from '@/lib/category'
 import { localIsoDate, money, monthName } from '@/lib/format'
 import { usePrefs } from '@/lib/prefs'
 import { cardShadow, useColors, useIsDark } from '@/theme'
@@ -60,14 +60,21 @@ export default function SpendingScreen() {
   const left = budget ? budget.amountCents - (row?.total ?? 0) : 0
 
   // By category: the month's share in this currency (personal only when filtered).
+  // Keyed by `categoryKey`: a built-in category, or a custom one's id with
+  // its look in `customCategories` (an older backend sends neither).
   const categories = (
     source === 'personal'
-      ? (list?.byCategory ?? []).filter((c) => c.currency === currency).map((c) => [c.category, c.cents] as const)
-      : (Object.entries(row?.byCategory ?? {}) as Array<[Category, number]>)
+      ? (list?.byCategory ?? [])
+          .filter((c) => c.currency === currency)
+          .map((c) => ({ key: c.key ?? c.category, category: c.category, customCategory: c.customCategory ?? null, cents: c.cents }))
+      : Object.entries(row?.byCategory ?? {}).map(([key, cents]) => {
+          const customCategory = row?.customCategories?.[key] ?? null
+          return { key, category: customCategory ? 'other' : key, customCategory, cents }
+        })
   )
-    .filter(([, cents]) => cents > 0)
-    .sort((a, b) => b[1] - a[1])
-  const biggest = categories[0]?.[1] ?? 1
+    .filter((c) => c.cents > 0)
+    .sort((a, b) => b.cents - a.cents)
+  const biggest = categories[0]?.cents ?? 1
 
   function go(delta: number) {
     setMonth((m) => shiftMonth(m, delta))
@@ -209,24 +216,24 @@ export default function SpendingScreen() {
           <Section title="By category" right={<Label>{source === 'personal' ? 'personal' : 'your share'}</Label>} />
           <Rise index={4}>
             <Card style={[styles.gutter, { paddingVertical: 6 }]}>
-              {categories.map(([category, cents]) => (
+              {categories.map(({ key, cents, ...category }) => (
                 <Row
-                  key={category}
+                  key={key}
                   minHeight={58}
                   style={{ paddingVertical: 8 }}
-                  leading={<CategoryTile category={category} size={38} />}
+                  leading={<CategoryTile {...category} size={38} />}
                   title={
                     <View>
                       <View style={styles.catHead}>
                         <Text weight={700} size={14.5}>
-                          {categoryLabel(category)}
+                          {categoryLook(category).name}
                         </Text>
                         <Text weight={700} size={14.5} tabular>
                           {money(cents, currency)}
                         </Text>
                       </View>
                       <View style={{ marginTop: 6 }}>
-                        <Bar value={cents / biggest} color={colors.hues[CATEGORY_HUE[category]].fg} height={6} />
+                        <Bar value={cents / biggest} color={colors.hues[categoryLook(category).hue].fg} height={6} />
                       </View>
                     </View>
                   }

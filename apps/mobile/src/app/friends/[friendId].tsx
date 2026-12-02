@@ -252,7 +252,7 @@ export default function FriendScreen() {
                         return (
                           <Row
                             key={e.id}
-                            leading={<CategoryTile category={e.category} />}
+                            leading={<CategoryTile category={e.category} customCategory={e.customCategory} />}
                             title={e.description}
                             subtitle={`${shortDate(e.date, today)} · ${e.paidBy === 'me' ? 'you' : first} paid ${money(e.amountCents, e.currency)} · ${e.split === 'equal' ? 'split' : e.split === 'full' ? 'owed in full' : 'exact'}`}
                             end={

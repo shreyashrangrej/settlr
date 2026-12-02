@@ -324,7 +324,7 @@ export function forModel(e: ExpenseView) {
     description: e.description,
     amount: formatMoney(e.amountCents, e.currency),
     your_share: e.kind === 'personal' ? undefined : formatMoney(e.myShareCents, e.currency),
-    category: e.category,
+    category: e.categoryName,
     date: e.date,
     with: e.with ?? undefined,
     detail: e.detail ?? undefined,

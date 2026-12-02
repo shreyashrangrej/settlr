@@ -2,6 +2,7 @@
 
 import { Search } from 'lucide-react'
 
+import { useCustomCategories } from '#/components/categories-dialog'
 import { SelectField, type Option } from '#/components/form-fields'
 import { useAppRouter } from '#/components/navigation-progress'
 import {
@@ -24,10 +25,10 @@ import {
 // The values live in the URL, so a filtered list is shareable and renders
 // on the server.
 
-const categoryOptions = [
+const builtInOptions: Array<Option<string>> = [
   { value: 'all', label: 'All categories' },
   ...CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) })),
-] as Array<Option<ExpenseFilter['category']>>
+]
 
 // Base UI treats an empty value as "nothing selected", so "anyone" (an
 // empty `paidBy` in the URL) gets its own value here.
@@ -63,6 +64,12 @@ export function ExpenseFilters<P extends string>({
   extra?: React.ReactNode
   placeholder?: string
 }) {
+  // Your own categories after the built-in ones.
+  const custom = useCustomCategories()
+  const categoryOptions = [
+    ...builtInOptions,
+    ...custom.map((c) => ({ value: c.id, label: c.name })),
+  ]
   return (
     <form
       role="search"
