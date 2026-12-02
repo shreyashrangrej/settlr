@@ -625,7 +625,10 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
                   onChange={(e) =>
                     isForeign ? setOriginalAmount(e.target.value) : setAmount(e.target.value)
                   }
-                  className="h-11 min-w-0 flex-1 border-0 bg-transparent text-[1.875rem] leading-none font-semibold tracking-[-0.03em] tabular-nums outline-none placeholder:text-dim"
+                  // w-0: an input's default width is 20 characters, here
+                  // wider than a phone, which pushed the box out of the
+                  // dialog. flex-1 grows it to fill the row instead.
+                  className="h-11 w-0 min-w-0 flex-1 border-0 bg-transparent text-[1.875rem] leading-none font-semibold tracking-[-0.03em] tabular-nums outline-none placeholder:text-dim"
                 />
               )}
             </div>
