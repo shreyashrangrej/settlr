@@ -7,7 +7,10 @@ icon: Settings
 ## Convex deployment
 
 Declared and typed in `packages/backend/convex/convex.config.ts`; a deploy
-fails when a required one is missing. Set them from `packages/backend` with
+fails when a required one is missing. The dev and production deployments
+each have their own (see
+[Production and previews](/docs/development/deployment#production-and-previews));
+`convex env` acts on dev unless you pass `--prod`. Set them from `packages/backend` with
 the `NAME=value` form, and list them with `pnpm exec convex env list`:
 
 ```bash
@@ -18,7 +21,7 @@ pnpm exec convex env set SITE_URL=https://settlr.example.com
 | --- | --- | --- |
 | `SITE_URL` | Yes | Public origin of the web app. Better Auth's base URL and the OAuth issuer |
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions and tokens (`openssl rand -base64 32`) |
-| `TRUSTED_ORIGINS` | No | Other origins allowed to sign in, comma-separated. Add `exp://` on a dev deployment to sign in from the Android app in Expo Go |
+| `TRUSTED_ORIGINS` | No | Other origins allowed to sign in, comma-separated; `*` matches any characters but `/`. Add `exp://` on a dev deployment to sign in from the Android app in Expo Go |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Google sign-in, on when both are set |
 | `RESEND_API_KEY` | No | Emails sign-in codes; without it they're only logged |
 | `AUTH_EMAIL_FROM` | No | Sender for sign-in emails (default `Settlr <onboarding@resend.dev>`) |

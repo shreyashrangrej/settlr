@@ -145,9 +145,11 @@ old ones only once no release in use calls them.
 
 The app's URLs come from the repository's Actions variables
 `EXPO_PUBLIC_CONVEX_URL`, `EXPO_PUBLIC_CONVEX_SITE_URL` and
-`EXPO_PUBLIC_SITE_URL` (the same values as `.env.local`). The build is
-signed with the Expo template's debug key: fine for installing by hand,
-not for the Play Store. A signed build opens Google sign-in through the
+`EXPO_PUBLIC_SITE_URL`, which point at the production deployment and
+https://settlr.entapex.com (`.env.local` points at dev instead). The
+workflow signs the APK with the release key in the `ANDROID_KEYSTORE_*`
+Actions secrets; without them it keeps the Expo template's public debug
+key, which is unsafe to hand out. A signed build opens Google sign-in through the
 `settlr://` scheme, which the backend always trusts.
 
 ## Layout

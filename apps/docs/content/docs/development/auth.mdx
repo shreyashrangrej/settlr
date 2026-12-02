@@ -86,11 +86,13 @@ the `expo()` server plugin in `convex/auth.ts`, and `expoClient` in
 ## Allowed origins
 
 Better Auth's base URL is the deployment's `SITE_URL`. Other origins that may
-sign in go in `TRUSTED_ORIGINS` (comma-separated). On a dev deployment whose
-`SITE_URL` is a hosted site, adding `http://localhost:3000` there lets you
-sign in locally with email codes; Google always returns to `SITE_URL`. Add
-`exp://` to sign in from Expo Go (the dev deployment has
-`http://localhost:3000,exp://`).
+sign in go in `TRUSTED_ORIGINS` (comma-separated); an entry with `*` is a
+pattern (`*` stands for any characters but `/`). The dev deployment's
+`SITE_URL` is `http://localhost:3000`, and its `TRUSTED_ORIGINS` has
+`exp://` (to sign in from Expo Go) and
+`https://settlr-*-shreyashrangrejs-projects.vercel.app` (Vercel previews,
+email codes only, since Google always returns to `SITE_URL`). The
+production deployment's `SITE_URL` is `https://settlr.entapex.com`.
 
 <Callout type="warn">
 Don't trust `exp://` or `localhost` on a deployment real people sign in to.

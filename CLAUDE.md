@@ -434,13 +434,15 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 
 ## Gotchas
 
-- Convex deployment env vars (`pnpm exec convex env list`): `SITE_URL`
-  (the app origin: on the dev deployment, https://settlr.entapex.com, the
-  Vercel project's custom domain),
-  `TRUSTED_ORIGINS` (other origins allowed to sign in, comma-separated; the
-  dev deployment has `http://localhost:3000,exp://` and the old
-  `settlr-woad.vercel.app`, which APKs before the domain move still call: email codes work on
-  localhost but Google sign-in returns to `SITE_URL`, and `exp://` lets
+- Convex deployment env vars (`pnpm exec convex env list`, `--prod` for
+  production): `SITE_URL` (the app origin: https://settlr.entapex.com on
+  production, http://localhost:3000 on dev),
+  `TRUSTED_ORIGINS` (other origins allowed to sign in, comma-separated,
+  `*` patterns allowed; production has the old `settlr-woad.vercel.app`
+  alias, which APKs before the domain move still call; dev has `exp://`
+  and `https://settlr-*-shreyashrangrejs-projects.vercel.app` for Vercel
+  previews: email codes work there, but Google sign-in returns to
+  `SITE_URL`, and `exp://` lets
   Expo Go sign in), `BETTER_AUTH_SECRET`, and optional
   `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (Google sign-in is off until
   both are set) and `RESEND_API_KEY`/`AUTH_EMAIL_FROM`. Without a Resend
@@ -472,14 +474,17 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 - Pages with a `loading.tsx` stream: the status is sent before the page
   finishes, so a `notFound()` there still responds 200 (with the not-found
   UI and a `noindex` tag).
-- Deployment: the Vercel project `settlr` is the dev environment, with
-  Root Directory `apps/web`, served at https://settlr.entapex.com. It's connected to GitHub and deploys every
-  push to `main` (other branches are off in `apps/web/vercel.json`). Its
-  build (`buildCommand` in `apps/web/vercel.json`) runs `convex deploy` in
-  `packages/backend` with `CONVEX_DEPLOY_KEY`, a deploy key for the dev
-  Convex deployment, so `convex/` is pushed to it before `next build` runs
-  in `apps/web`; a push to `main` updates both. That overwrites whatever
-  `pnpm dev:convex` pushed from a local checkout. The docs deploy as the
+- Deployment: the Vercel project `settlr` (Root Directory `apps/web`) has
+  two environments, each with its own `CONVEX_DEPLOY_KEY` and
+  `NEXT_PUBLIC_CONVEX_SITE_URL`. **Production** (every push to `main`,
+  https://settlr.entapex.com) uses the production Convex deployment;
+  **Preview** (every other branch) and local dev use the dev deployment.
+  The build (`buildCommand` in `apps/web/vercel.json`) runs `convex deploy`
+  in `packages/backend` with that key, so `convex/` is pushed to the
+  matching deployment before `next build` runs in `apps/web`; a push to
+  `main` updates the production backend, and a preview build overwrites
+  whatever `pnpm dev:convex` pushed to dev. The Android release's
+  `EXPO_PUBLIC_*` Actions variables point at production. The docs deploy as the
   separate Vercel project `settlr-docs` (Root Directory `apps/docs`,
   https://settlr-docs.vercel.app), also on every push to `main`. The web
   app links to them through `DOCS_URL` in `src/lib/site.ts`
