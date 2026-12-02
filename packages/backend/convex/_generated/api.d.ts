@@ -10,6 +10,7 @@
 
 import type * as assistant from "../assistant.js";
 import type * as auth from "../auth.js";
+import type * as billing from "../billing.js";
 import type * as budgets from "../budgets.js";
 import type * as categories from "../categories.js";
 import type * as chats from "../chats.js";
@@ -37,6 +38,7 @@ import type * as lib_input from "../lib/input.js";
 import type * as lib_ledger from "../lib/ledger.js";
 import type * as lib_notify from "../lib/notify.js";
 import type * as lib_openrouter from "../lib/openrouter.js";
+import type * as lib_plan from "../lib/plan.js";
 import type * as lib_profile from "../lib/profile.js";
 import type * as lib_receipts from "../lib/receipts.js";
 import type * as lib_sign from "../lib/sign.js";
@@ -64,6 +66,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   assistant: typeof assistant;
   auth: typeof auth;
+  billing: typeof billing;
   budgets: typeof budgets;
   categories: typeof categories;
   chats: typeof chats;
@@ -91,6 +94,7 @@ declare const fullApi: ApiFromModules<{
   "lib/ledger": typeof lib_ledger;
   "lib/notify": typeof lib_notify;
   "lib/openrouter": typeof lib_openrouter;
+  "lib/plan": typeof lib_plan;
   "lib/profile": typeof lib_profile;
   "lib/receipts": typeof lib_receipts;
   "lib/sign": typeof lib_sign;

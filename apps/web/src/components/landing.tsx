@@ -10,6 +10,7 @@ import {
   QrCode,
   ReceiptText,
   ScanLine,
+  Sparkles,
   User,
   Users,
   Wallet,
@@ -18,6 +19,7 @@ import {
 import { GitHubMark, Logo, LogoMark, Wordmark } from '#/components/brand'
 import { CategoryIcon, avatarTint, labelTint } from '#/components/category'
 import { RobotIcon } from '#/components/robot-icon'
+import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES } from '#/lib/pro'
 import { DOCS_URL, REPO_URL } from '#/lib/site'
 import { cn } from '#/lib/utils'
 import { formatWholeMoney } from '@settlr/shared/format'
@@ -666,6 +668,56 @@ export function FeatureGrid() {
       >
         Settle up from any UPI app with the amount filled in, or scan the code on a computer.
       </Feature>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Pricing
+
+function PlanList({ items }: { items: ReadonlyArray<string> }) {
+  return (
+    <ul className="m-0 grid list-none gap-2.5 p-0">
+      {items.map((item) => (
+        <li key={item} className="flex gap-2 text-sm leading-snug">
+          <Check className="mt-0.5 size-4 shrink-0 text-positive" strokeWidth={2.2} />
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Free and Pro side by side (the in-app /pro page has checkout). */
+export function Pricing() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid content-start gap-4 rounded-xl border bg-card p-6">
+        <div className="grid gap-1">
+          <h3 className="m-0 text-base font-semibold">Free</h3>
+          <p className="m-0 text-sm text-muted-foreground">Everything you need to split with friends.</p>
+        </div>
+        <p className="m-0 text-3xl font-semibold tracking-[-0.03em] tabular-nums">
+          ₹0 <span className="text-sm font-normal tracking-normal text-muted-foreground">for ever</span>
+        </p>
+        <PlanList items={FREE_FEATURES} />
+      </div>
+      <div className="grid content-start gap-4 rounded-xl border border-primary/40 bg-card p-6">
+        <div className="grid gap-1">
+          <h3 className="m-0 flex items-center gap-1.5 text-base font-semibold">
+            <Sparkles className="size-4 text-primary" />
+            Pro
+          </h3>
+          <p className="m-0 text-sm text-muted-foreground">Everything in Free, plus:</p>
+        </div>
+        <p className="m-0 text-3xl font-semibold tracking-[-0.03em] tabular-nums">
+          {PRO_PRICES.month.label}{' '}
+          <span className="text-sm font-normal tracking-normal text-muted-foreground">
+            a month, or {PRO_PRICES.year.label} a year
+          </span>
+        </p>
+        <PlanList items={PRO_FEATURES} />
+      </div>
     </div>
   )
 }

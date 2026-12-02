@@ -15,12 +15,14 @@
     "@settlr/shared": "workspace:*",
     "better-auth": "1.6.15",
     "convex": "^1.46.0",
+    "dodopayments": "^2.63.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
     "@types/node": "^22.10.2",
     "convex-test": "^0.0.75",
+    "standardwebhooks": "1.0.0",
     "typescript": "^6.0.2",
     "vite": "^8.4.0",
     "vitest": "^4.1.12"

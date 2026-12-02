@@ -10,6 +10,7 @@ import {
   type QueryCtx,
 } from './_generated/server'
 import { requireUser } from './lib/auth'
+import { requirePro } from './lib/plan'
 import * as input from './lib/input'
 import {
   applyGroupExpense,
@@ -1186,6 +1187,7 @@ export const setBudget = mutation({
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
     const group = await requireOwnedGroup(ctx, userId, args.groupId)
+    if (args.budgetCents !== null) await requirePro(ctx, userId, 'Group budgets are')
     await ctx.db.patch('groups', group._id, {
       budgetCents: args.budgetCents === null ? undefined : input.amount(args.budgetCents),
     })

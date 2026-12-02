@@ -30,7 +30,7 @@ export function TrashView() {
     <>
       <PageHeader
         title="Trash"
-        description="Expenses you deleted, and ones members deleted from groups you own. They’re kept for 30 days, then deleted with their receipts."
+        description="Expenses you deleted, and ones members deleted from groups you own. They’re kept for 30 days, then deleted with their receipts. On Free you can restore them for the first 7 days; Settlr Pro restores for all 30."
       />
       {rows.length === 0 ? (
         <Empty className="rounded-xl border border-dashed">

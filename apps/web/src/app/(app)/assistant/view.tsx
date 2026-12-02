@@ -39,6 +39,8 @@ import type { AssistantExpense, ChatEvent } from '#/lib/types'
 import { cn } from '#/lib/utils'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { api } from '@settlr/backend/convex/_generated/api'
+import { UpgradeLink } from '#/components/pro'
+import { isProMessage } from '#/lib/pro'
 
 // The empty chat's suggestions: one per thing the assistant does. A click
 // puts the example in the message box to send or change.
@@ -410,6 +412,7 @@ function ChatMessage({
     return (
       <AssistantTurn>
         <p className="leading-normal text-destructive">{message.content}</p>
+        {isProMessage(message.content) && <UpgradeLink className="mt-2" />}
       </AssistantTurn>
     )
   }

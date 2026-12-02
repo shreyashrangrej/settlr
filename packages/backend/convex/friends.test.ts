@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { api } from './_generated/api'
-import { as, setup, today } from './test.setup'
+import { as, givePro, setup, today } from './test.setup'
 import { REMINDER_EMAILS_PER_DAY } from './usage'
 
 const dinner = {
@@ -193,9 +193,13 @@ describe('linked friends', () => {
 })
 
 describe('reminders', () => {
-  test('reminder emails to friends who aren’t on Settlr are capped per day', async () => {
+  test('reminder emails to friends who aren’t on Settlr are Pro, and capped per day', async () => {
     const t = setup()
     const alice = as(t, 'Alice')
+    const friendId = await alice.mutation(api.friends.create, { name: 'Sam', email: 'sam@example.com' })
+    await alice.mutation(api.friends.addExpense, { friendId, ...dinner, paidBy: 'me', split: 'full' })
+    await expect(alice.mutation(api.friends.remind, { friendId })).rejects.toThrow('Settlr Pro')
+    await givePro(t, 'Alice')
     const remind = async (n: number) => {
       const friendId = await alice.mutation(api.friends.create, {
         name: `Friend ${n}`,

@@ -10,6 +10,7 @@ import {
   type QueryCtx,
 } from './_generated/server'
 import { requireUser } from './lib/auth'
+import { requirePro } from './lib/plan'
 import { flip, linkedCounterpart, mirrorEntry, type NewEntry } from './lib/friendship'
 import * as input from './lib/input'
 import { addToBalance, friendDelta, myFriendShare, settleUp } from './lib/ledger'
@@ -846,6 +847,7 @@ export const remind = mutation({
         })
       }
     } else if (friend.email) {
+      await requirePro(ctx, me.userId, 'Email reminders to friends who aren’t on Settlr are')
       // The address is whatever you typed, so cap how many go out.
       if (!(await withinLimit(ctx, `reminder-email:${me.userId}`, REMINDER_EMAILS_PER_DAY, DAY))) {
         throw new ConvexError(`You can email up to ${REMINDER_EMAILS_PER_DAY} reminders a day.`)

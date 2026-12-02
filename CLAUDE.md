@@ -101,6 +101,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `search.ts` (`everything`: universal search over your friends, groups
   and expenses, through the `search_description` indexes; the web's Ctrl/⌘ K
   palette and the Android search screen read it),
+  `billing.ts` (Settlr Pro through Dodo Payments: `checkout` and `portal`
+  actions, the signed `/dodo/webhook` that alone turns Pro on and off,
+  `status`, and `grant` for complimentary Pro; `lib/plan.ts` has `isPro`,
+  `requirePro` and the free limits; docs `development/billing.mdx`),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
   `notifyEmail.ts` (emails; the digest's signed `/unsubscribe` link), `expenses.ts` (`month`: every expense you're part of in
@@ -262,6 +266,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (`CommentsDialog`, a group expense's thread from its "⋯" menu), `notifications.tsx`
   (rows shared by the bell dropdown and the page), `month-nav.tsx`,
   `confirm-action.tsx` (destructive actions behind an alert dialog),
+  `pro.tsx` (`usePlan()`, `ProBadge`, `UpgradeLink`, `ProAppearanceGuard`;
+  the plan copy and prices are in `src/lib/pro.ts`, the page is `(app)/pro`;
+  `useAction` toasts an Upgrade button for any "part of Settlr Pro" refusal),
   `account-menu.tsx` (account dropdown with the theme switch and sign-out),
   `app-shell.tsx` (the frame: the sidebar on wide screens, collapsible to
   an icon rail with Ctrl/⌘+B and remembered in the `settlr_sidebar` cookie
@@ -469,7 +476,12 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   key, sign-in codes are only logged: read them with
   `pnpm exec convex logs`. The assistant needs `OPENROUTER_API_KEY` and
   `OPENROUTER_MODEL` (an OpenRouter model slug that supports tool calling);
-  without them `/assistant` says it isn't set up. Receipt scanning uses
+  without them `/assistant` says it isn't set up. Settlr Pro checkout needs
+  `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`,
+  `DODO_PAYMENTS_ENVIRONMENT` (test_mode unless `live_mode`) and
+  `DODO_PRODUCT_PRO_MONTHLY`/`_YEARLY` (`packages/backend/scripts/dodo-setup.mjs`
+  makes the products and webhook); browser tests give Pro with `givePro(email)`
+  from `e2e/admin.ts`. Receipt scanning uses
   `OPENROUTER_VISION_MODEL` (falls back to `OPENROUTER_MODEL`); the email
   inbox needs `INBOUND_EMAIL_DOMAIN` and `INBOUND_EMAIL_SECRET`. Set values
   with the `NAME=value` form.

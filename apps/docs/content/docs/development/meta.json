@@ -7,6 +7,7 @@
     "balances",
     "auth",
     "assistant-and-mcp",
+    "billing",
     "web-app",
     "mobile-app",
     "environment",

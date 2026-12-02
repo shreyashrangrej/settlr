@@ -32,6 +32,11 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly AUTH_EMAIL_FROM: string | undefined;
   readonly BETTER_AUTH_SECRET: string;
+  readonly DODO_PAYMENTS_API_KEY: string | undefined;
+  readonly DODO_PAYMENTS_ENVIRONMENT: string | undefined;
+  readonly DODO_PAYMENTS_WEBHOOK_KEY: string | undefined;
+  readonly DODO_PRODUCT_PRO_MONTHLY: string | undefined;
+  readonly DODO_PRODUCT_PRO_YEARLY: string | undefined;
   readonly GOOGLE_CLIENT_ID: string | undefined;
   readonly GOOGLE_CLIENT_SECRET: string | undefined;
   readonly INBOUND_EMAIL_DOMAIN: string | undefined;

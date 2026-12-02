@@ -1,3 +1,4 @@
+import { givePro } from '../../web/e2e/admin'
 import { button, expect, fillExpense, mutationAs, seen, test } from './fixtures'
 
 // Categories on the phone: the new built-ins (guessed from the
@@ -7,6 +8,8 @@ test('a custom category made on the web is picked, totalled and budgeted', async
   user: { page, email },
   request,
 }) => {
+  // Your own categories and category budgets are Settlr Pro.
+  givePro(email)
   await mutationAs(request, email, 'categories:create', {
     name: 'Pets',
     icon: 'paw-print',

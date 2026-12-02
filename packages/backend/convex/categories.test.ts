@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { MAX_CUSTOM_CATEGORIES } from '@settlr/shared/schemas'
-import { api } from './_generated/api'
+import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
-import { as, setup, today, type Backend } from './test.setup'
+import { as, givePro, setup, today, type Backend } from './test.setup'
+
+// Your own categories are Pro; Alice and Bob have it here.
+async function setupPro() {
+  const t = setup()
+  await givePro(t, 'Alice')
+  await givePro(t, 'Bob')
+  return t
+}
 
 // Your own categories: made, renamed and deleted by you only; an expense in
 // one keeps the built-in 'other' plus a copy that follows renames and goes
@@ -44,8 +52,21 @@ afterEach(() => {
 })
 
 describe('making categories', () => {
-  test('list shows only yours, by name', async () => {
+  test('need Pro to make, but renaming and deleting stay free after a downgrade', async () => {
     const t = setup()
+    const alice = as(t, 'Alice')
+    await expect(alice.mutation(api.categories.create, gym)).rejects.toThrow('Settlr Pro')
+    await givePro(t, 'Alice')
+    const categoryId = await alice.mutation(api.categories.create, gym)
+    await t.mutation(internal.billing.grant, { userId: 'test|alice', on: false })
+    await expect(alice.mutation(api.categories.create, pets)).rejects.toThrow('Settlr Pro')
+    await alice.mutation(api.categories.update, { categoryId, ...gym, name: 'Fitness' })
+    expect((await alice.query(api.categories.list, {})).map((c) => c.name)).toEqual(['Fitness'])
+    await alice.mutation(api.categories.remove, { categoryId })
+  })
+
+  test('list shows only yours, by name', async () => {
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     await alice.mutation(api.categories.create, pets)
     await alice.mutation(api.categories.create, { ...gym })
@@ -57,7 +78,7 @@ describe('making categories', () => {
   })
 
   test('bad names, icons and colours are refused', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     await alice.mutation(api.categories.create, pets)
     await expect(alice.mutation(api.categories.create, { ...pets, name: ' pets ' })).rejects.toThrow(
@@ -85,7 +106,7 @@ describe('making categories', () => {
   })
 
   test('there’s a cap on how many you can have', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     for (let i = 0; i < MAX_CUSTOM_CATEGORIES; i++) {
       await alice.mutation(api.categories.create, { ...pets, name: `Category ${i}` })
@@ -96,7 +117,7 @@ describe('making categories', () => {
   })
 
   test('someone else can’t change, delete or use yours', async () => {
-    const t = setup()
+    const t = await setupPro()
     const categoryId = await as(t, 'Alice').mutation(api.categories.create, pets)
     const bob = as(t, 'Bob')
     await expect(
@@ -117,7 +138,7 @@ describe('making categories', () => {
 
 describe('expenses in your categories', () => {
   test('an expense keeps “other” plus a copy, and totals group by the category', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     const petsId = await alice.mutation(api.categories.create, pets)
     await alice.mutation(api.personal.add, personal({ customCategoryId: petsId }))
@@ -151,7 +172,7 @@ describe('expenses in your categories', () => {
   })
 
   test('an older app editing it keeps the category unless another one is picked', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     const petsId = await alice.mutation(api.categories.create, pets)
     const expenseId = await alice.mutation(api.personal.add, personal({ customCategoryId: petsId }))
@@ -176,7 +197,7 @@ describe('expenses in your categories', () => {
   })
 
   test('renaming updates every copy, deleting moves them back to “other”', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     const petsId = await alice.mutation(api.categories.create, pets)
     const expenseId = await alice.mutation(api.personal.add, personal({ customCategoryId: petsId }))
@@ -259,7 +280,7 @@ describe('expenses in your categories', () => {
   })
 
   test('group members see it, and can edit the expense without losing it', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     const petsId = await alice.mutation(api.categories.create, pets)
     const groupId = await alice.mutation(api.groups.create, {
@@ -298,7 +319,7 @@ describe('expenses in your categories', () => {
   })
 
   test('a restored expense gets the category as it is now', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     const petsId = await alice.mutation(api.categories.create, pets)
     const gymId = await alice.mutation(api.categories.create, gym)
@@ -321,7 +342,7 @@ describe('expenses in your categories', () => {
   })
 
   test('the new built-in categories work like the old ones', async () => {
-    const t = setup()
+    const t = await setupPro()
     const alice = as(t, 'Alice')
     for (const category of ['rent', 'subscriptions', 'shopping', 'health', 'education', 'gifts'] as const) {
       await alice.mutation(api.personal.add, personal({ category, description: category }))

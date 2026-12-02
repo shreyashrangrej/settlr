@@ -481,6 +481,40 @@ export default defineSchema({
     ),
   }).index('by_userId_and_status', ['userId', 'status']),
 
+  // Settlr Pro (billing.ts). A Dodo Payments customer per user, made before
+  // their first checkout so webhooks can be matched to the account.
+  billingCustomers: defineTable({
+    userId: v.string(),
+    customerId: v.string(),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_customerId', ['customerId']),
+
+  // Their subscriptions, as the latest signed webhook left them. `access`
+  // is what makes someone Pro (lib/plan.ts); it's worked out when a webhook
+  // lands, and a cancelled one that's paid up to `periodEnd` keeps it until
+  // a scheduled `billing.expire` then.
+  subscriptions: defineTable({
+    userId: v.string(),
+    subscriptionId: v.string(),
+    customerId: v.string(),
+    productId: v.string(),
+    interval: v.union(v.literal('month'), v.literal('year')),
+    status: v.string(),
+    cancelAtPeriodEnd: v.boolean(),
+    periodEnd: v.number(),
+    access: v.boolean(),
+    // The webhook's timestamp, so an older one arriving late is ignored.
+    eventAt: v.number(),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_subscriptionId', ['subscriptionId']),
+
+  // Webhook ids already handled (Dodo retries), cleared after 30 days.
+  webhookEvents: defineTable({
+    webhookId: v.string(),
+  }).index('by_webhookId', ['webhookId']),
+
   // Caps on things that cost money or reach other people's inboxes (see
   // usage.ts): how often `key` ("ai:<userId>", "signin:<email>", ...) was
   // used in the window that started at `windowStart`. One row per key.

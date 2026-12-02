@@ -36,6 +36,16 @@ const app = defineApp({
     // `x-inbound-secret` header. The inbox is off until both are set.
     INBOUND_EMAIL_DOMAIN: v.optional(v.string()),
     INBOUND_EMAIL_SECRET: v.optional(v.string()),
+    // Settlr Pro, sold through Dodo Payments (billing.ts). Checkout is off
+    // until the key and both product ids are set. The webhook key signs
+    // what Dodo posts to /dodo/webhook. ENVIRONMENT is test_mode unless it
+    // says live_mode. `scripts/dodo-setup.mjs` creates the products and the
+    // webhook for a key and prints these.
+    DODO_PAYMENTS_API_KEY: v.optional(v.string()),
+    DODO_PAYMENTS_WEBHOOK_KEY: v.optional(v.string()),
+    DODO_PAYMENTS_ENVIRONMENT: v.optional(v.string()),
+    DODO_PRODUCT_PRO_MONTHLY: v.optional(v.string()),
+    DODO_PRODUCT_PRO_YEARLY: v.optional(v.string()),
   },
 })
 

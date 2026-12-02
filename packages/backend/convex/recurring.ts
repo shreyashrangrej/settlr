@@ -6,6 +6,7 @@ import { internalMutation, mutation, query, type MutationCtx } from './_generate
 import { record, requireFriend, checkSplit } from './friends'
 import { checkExpense, insertGroupExpense, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
+import { requirePro } from './lib/plan'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
 import { category, currency, frequency } from './lib/validators'
@@ -126,6 +127,8 @@ export const create = mutation({
   },
   handler: async (ctx, args): Promise<Id<'recurring'>> => {
     const me = await requireUser(ctx)
+    // Ones made before a downgrade keep running; new ones need Pro.
+    await requirePro(ctx, me.userId, 'Recurring expenses are')
     const existing = await ctx.db
       .query('recurring')
       .withIndex('by_userId', (q) => q.eq('userId', me.userId))

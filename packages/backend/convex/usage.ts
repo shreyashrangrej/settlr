@@ -2,12 +2,15 @@ import { ConvexError, v } from 'convex/values'
 
 import { internalMutation, type MutationCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
+import { FREE_ASSISTANT_PER_MONTH, FREE_SCANS_PER_MONTH, isPro } from './lib/plan'
 
 // Caps on things that cost money or reach other people's inboxes: AI calls,
 // reminder emails and sign-in codes. Each key gets a fixed window.
 
 export const HOUR = 60 * 60 * 1000
 export const DAY = 24 * HOUR
+// Free accounts' AI allowance runs in 30-day windows.
+export const MONTH = 30 * DAY
 export const AI_PER_DAY = 100
 export const REMINDER_EMAILS_PER_DAY = 20
 // Across every account, so free accounts can't add up to a spam run.
@@ -39,11 +42,25 @@ export async function withinLimit(ctx: MutationCtx, key: string, max: number, wi
   return true
 }
 
-/** Counts an assistant message or a receipt scan; throws past the day's cap. */
+/**
+ * Counts an assistant message or a receipt scan; throws past the cap. Pro
+ * gets `AI_PER_DAY` of both together; free accounts a few of each a month.
+ */
 export const ai = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { kind: v.optional(v.union(v.literal('chat'), v.literal('scan'))) },
+  handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
+    const kind = args.kind ?? 'chat'
+    if (!(await isPro(ctx, userId))) {
+      const free = kind === 'chat' ? FREE_ASSISTANT_PER_MONTH : FREE_SCANS_PER_MONTH
+      if (!(await withinLimit(ctx, `ai-free-${kind}:${userId}`, free, MONTH))) {
+        throw new ConvexError(
+          kind === 'chat'
+            ? `You’ve used this month’s ${free} free assistant messages. Unlimited use is part of Settlr Pro.`
+            : `You’ve used this month’s ${free} free receipt scans. Unlimited scanning is part of Settlr Pro.`,
+        )
+      }
+    }
     if (!(await withinLimit(ctx, `ai:${userId}`, AI_PER_DAY, DAY))) {
       throw new ConvexError(`You’ve used the AI ${AI_PER_DAY} times today. Try again tomorrow.`)
     }

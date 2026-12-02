@@ -1,0 +1,103 @@
+---
+title: Billing (Settlr Pro)
+description: How Pro is sold through Dodo Payments, how the plan is stored, and where each limit is enforced.
+icon: CreditCard
+---
+
+Settlr Pro is a subscription sold through [Dodo Payments](https://dodopayments.com),
+the merchant of record: it charges, handles tax and sends receipts. The code
+is `convex/billing.ts`, the limits are in `convex/lib/plan.ts`, and the web
+app's page is `/pro`. What the plans include is in the [user guide](/docs/guide/pro).
+
+## Flow
+
+1. `/pro` calls the `billing.checkout` action with `month` or `year` and the
+   page's origin. The first time, it creates a Dodo **customer** for the
+   account (stored in `billingCustomers`), then a **checkout session** for the
+   matching product with `metadata.settlr_user`, and returns Dodo's
+   `checkout_url`. The browser goes there.
+2. After paying, Dodo sends the customer back to `/pro?checkout=done`. That
+   page proves nothing; it only shows "Confirming your payment…" until the
+   live `billing.status` query says Pro.
+3. Dodo posts **signed webhooks** to `<CONVEX_SITE_URL>/dodo/webhook`
+   (`billing.webhookHttp`). The SDK's `webhooks.unwrap` checks the Standard
+   Webhooks signature on the raw body; anything unsigned gets a 401.
+   `subscription.*` events go to `billing.applySubscription`, which:
+   - skips a `webhook-id` it has seen (Dodo retries; ids are kept 30 days),
+   - ignores products other than the two Pro products (the Dodo account may
+     sell other things),
+   - finds the account by customer id, else the existing subscription, else
+     `metadata.settlr_user`,
+   - ignores an event older than the one stored (webhooks can arrive out of
+     order),
+   - stores the subscription in `subscriptions` with `access`: true for
+     `active` and `past_due`, and for `cancelled` until `periodEnd`, when a
+     scheduled `billing.expire` turns it off.
+4. **Manage billing** calls `billing.portal`, which returns a Dodo customer
+   portal link (cancel, card, invoices).
+
+Checkout and the portal only send people back to `SITE_URL` or an origin in
+`TRUSTED_ORIGINS` (so a Vercel preview comes back to itself).
+
+## Who has Pro
+
+`isPro(ctx, userId)` in `lib/plan.ts`: any `subscriptions` row of the user's
+with `access`. `requirePro(ctx, userId, 'Recurring expenses are')` throws
+"Recurring expenses are part of Settlr Pro." The web app's `useAction` turns
+any message that names Settlr Pro into a toast with an **Upgrade** button,
+and `usePlan()` (`components/pro.tsx`) reads the plan for UI-only gates.
+
+To give someone Pro without paying (the team, testers, the browser tests):
+
+```bash
+# from packages/backend
+pnpm exec convex run billing:grant '{"email":"someone@example.com","on":true}'
+```
+
+## Where each limit is enforced
+
+| Feature | Where |
+| --- | --- |
+| AI: 10 assistant messages and 5 scans per 30 days on Free | `usage.ai` (`kind: 'chat' \| 'scan'`), plus the daily cap for everyone |
+| New recurring expenses | `recurring.create` |
+| New categories (rename/delete stay free) | `categories.create` |
+| A second budget currency, category limits | `budgets.set`, `budgets.setCategory` |
+| Group budgets (clearing stays free) | `groups.setBudget` |
+| Email reminders to friends not on Settlr | `friends.remind` |
+| Email inbox | `profiles.resetInbox`; `inbox.receive` drops mail for free accounts |
+| MCP tool calls | `mcp.ts` `tools/call` (sign-in and `tools/list` stay open) |
+| Restoring after 7 days | `trash.restore` (`trash.list` returns `restorableUntil`) |
+| Group Insights, accent/font/frame | Web UI only (`insights/view.tsx`, Settings, `ProAppearanceGuard`) |
+
+Nothing a user made is removed on a downgrade.
+
+## Setting it up
+
+`scripts/dodo-setup.mjs` creates the two products and the webhook on a Dodo
+account and prints the env vars to set:
+
+```bash
+# from packages/backend
+DODO_PAYMENTS_API_KEY=dodo_test_... node scripts/dodo-setup.mjs https://<deployment>.convex.site
+```
+
+| Variable | |
+| --- | --- |
+| `DODO_PAYMENTS_API_KEY` | Server-side only; never in the web or Android app |
+| `DODO_PAYMENTS_ENVIRONMENT` | `test_mode` (the default) or `live_mode` |
+| `DODO_PAYMENTS_WEBHOOK_KEY` | The webhook's signing secret (`whsec_...`) |
+| `DODO_PRODUCT_PRO_MONTHLY`, `DODO_PRODUCT_PRO_YEARLY` | Product ids |
+
+Checkout is off (the Pro page says so) until the key and both product ids are
+set. Test mode and live mode have separate keys, products and webhooks; the
+dev deployment (and Vercel previews) use test mode. Test card:
+`4242 4242 4242 4242`, any future date and CVC.
+
+## Tests
+
+`convex/billing.test.ts` signs webhooks with `standardwebhooks` and covers
+the signature check, repeats, out-of-order events, other products, cancelling
+at the period end, the free AI allowance and every gate above.
+`apps/web/e2e/pro.spec.ts` covers the Free and Pro flows in the browser
+(with `givePro(email)` from `e2e/admin.ts`, since the test backend has no Dodo
+keys).

@@ -28,6 +28,7 @@ pnpm exec convex env set SITE_URL=https://settlr.example.com
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | No | The chat assistant, off until both are set. The model must support tool calling |
 | `OPENROUTER_VISION_MODEL` | No | The model that reads receipt photos ("Fill from receipt"); falls back to `OPENROUTER_MODEL`, which then must accept images |
 | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_SECRET` | No | The email inbox, off until both are set. Each user gets `<token>@INBOUND_EMAIL_DOMAIN`; your email provider posts each email as JSON (`to`, `from`, `subject`, `text`, or Resend's `data` wrapper) to `<CONVEX_SITE_URL>/inbound-email` with the secret in an `x-inbound-secret` header |
+| `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PAYMENTS_ENVIRONMENT`, `DODO_PRODUCT_PRO_MONTHLY`, `DODO_PRODUCT_PRO_YEARLY` | No | Settlr Pro checkout through Dodo Payments, off until the key and both product ids are set. `scripts/dodo-setup.mjs` creates the products and the webhook (`<CONVEX_SITE_URL>/dodo/webhook`) and prints them. See [Billing](/docs/development/billing) |
 
 <Callout title="Testing sign-in locally">
   Request a code for `delivered@resend.dev` (Resend's test address), then

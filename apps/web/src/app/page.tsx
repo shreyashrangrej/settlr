@@ -8,6 +8,7 @@ import {
   LANDING_WIDTH,
   LandingFooter,
   OpenSource,
+  Pricing,
 } from '#/components/landing'
 import { LoginForm } from '#/components/login-form'
 import { cn } from '#/lib/utils'
@@ -55,6 +56,22 @@ export default async function HomePage() {
           </p>
         </header>
         <FeatureGrid />
+      </section>
+
+      <section aria-labelledby="pricing-title" className={cn(LANDING_WIDTH, 'pb-20 sm:pb-28')}>
+        <header className="mb-8 grid max-w-2xl gap-2 sm:mb-10">
+          <h2
+            id="pricing-title"
+            className="m-0 text-[clamp(1.75rem,3.6vw,2.5rem)] leading-tight font-semibold tracking-[-0.035em] text-balance"
+          >
+            Free to split. Pro for the extras.
+          </h2>
+          <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">
+            Add as many expenses as you like, for free, for ever. Pro adds the AI, automation and
+            a few nice touches.
+          </p>
+        </header>
+        <Pricing />
       </section>
 
       <section aria-labelledby="source-title" className={cn(LANDING_WIDTH, 'pb-20 sm:pb-28')}>

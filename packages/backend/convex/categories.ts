@@ -12,6 +12,7 @@ import { internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { internalMutation, mutation, query, type MutationCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
+import { requirePro } from './lib/plan'
 import { snapshotOf } from './lib/categories'
 import * as input from './lib/input'
 
@@ -68,6 +69,8 @@ export const create = mutation({
   args: fields,
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
+    // Renaming and deleting stay free, so a downgrade never strands any.
+    await requirePro(ctx, userId, 'Your own categories are')
     const { count, ...row } = await checked(ctx, userId, args)
     if (count >= MAX_CUSTOM_CATEGORIES) {
       throw new ConvexError(`You can have up to ${MAX_CUSTOM_CATEGORIES} categories of your own.`)

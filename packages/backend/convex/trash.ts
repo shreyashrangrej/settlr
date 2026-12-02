@@ -7,13 +7,17 @@ import { record, requireFriend } from './friends'
 import { MAX_GROUPS, insertGroupExpense, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
 import { freshSnapshot } from './lib/categories'
+import { FREE_RESTORE_DAYS, isPro, proMessage } from './lib/plan'
 import { deleteReceipt } from './lib/receipts'
 
-// Deleted expenses wait here for 30 days (see `trash` in schema.ts). A
+// Deleted expenses wait here for 30 days (see `trash` in schema.ts); a
+// free account can restore them for the first 7 (lib/plan.ts). A
 // restore puts the expense back through the same code that adds one, so
 // balances and totals move back too.
 
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000
+// Free accounts can restore for the first week; Pro for all 30 days.
+const FREE_RESTORE_MS = FREE_RESTORE_DAYS * 24 * 60 * 60 * 1000
 
 // A trashed group expense can be restored by whoever deleted it and by the
 // group's owner, so a member can't quietly make one disappear. Only the
@@ -58,6 +62,7 @@ export const list = query({
     )
       .flat()
       .filter((row) => row.userId !== userId)
+    const pro = await isPro(ctx, userId)
     const rows = [...mine, ...others]
       .sort((a, b) => b._creationTime - a._creationTime)
       .slice(0, 200)
@@ -65,6 +70,8 @@ export const list = query({
       id: row._id,
       deletedAt: row._creationTime,
       expiresAt: row._creationTime + KEEP_MS,
+      // After this a free account can't restore it (it stays until expiresAt).
+      restorableUntil: row._creationTime + (pro ? KEEP_MS : FREE_RESTORE_MS),
       description: row.description,
       amountCents: row.amountCents,
       currency: row.currency,
@@ -87,6 +94,14 @@ export const restore = mutation({
     const row = await ctx.db.get('trash', args.trashId)
     if (!row || !(await canRestore(ctx, me.userId, row))) {
       throw new ConvexError('That expense is no longer in your trash.')
+    }
+    if (
+      Date.now() - row._creationTime > FREE_RESTORE_MS &&
+      !(await isPro(ctx, me.userId))
+    ) {
+      throw new ConvexError(
+        proMessage(`Restoring expenses deleted more than ${FREE_RESTORE_DAYS} days ago is`),
+      )
     }
     const item = row.item
     // The category may have been renamed or deleted since.

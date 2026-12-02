@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { internal } from './_generated/api'
-import { as, setup } from './test.setup'
+import { as, givePro, setup } from './test.setup'
 import { AI_PER_DAY } from './usage'
 
 afterEach(() => {
@@ -11,6 +11,7 @@ afterEach(() => {
 describe('usage caps', () => {
   test('each person can use the AI a limited number of times a day', async () => {
     const t = setup()
+    await givePro(t, 'Alice')
     const alice = as(t, 'Alice')
     for (let i = 0; i < AI_PER_DAY; i++) await alice.mutation(internal.usage.ai, {})
     await expect(alice.mutation(internal.usage.ai, {})).rejects.toThrow('times today')

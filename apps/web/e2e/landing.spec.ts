@@ -14,7 +14,8 @@ test('the home page introduces Settlr and says where its source is', async ({ pa
   // The product preview is described by its caption, not read row by row.
   await expect(main.getByRole('figure', { name: /A group in Settlr for a trip to Goa/ })).toBeAttached()
   await expect(main.getByRole('heading', { name: 'What Settlr does' })).toBeVisible()
-  await expect(main.getByRole('heading', { level: 3 })).toHaveCount(7)
+  const features = main.getByRole('region', { name: 'What Settlr does' })
+  await expect(features.getByRole('heading', { level: 3 })).toHaveCount(7)
 
   // The logo reads "Settlr by EntApex".
   const bar = page.getByRole('banner')

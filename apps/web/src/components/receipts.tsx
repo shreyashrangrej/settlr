@@ -15,6 +15,7 @@ import { MAX_RECEIPT_BYTES, RECEIPT_TYPES } from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
+import { ProAwareError } from '#/components/pro'
 
 // Receipts: an image or PDF attached to an expense, kept in Convex file
 // storage. Forms upload the file as soon as it's picked and send the
@@ -192,7 +193,11 @@ export function ReceiptField({
           {scanning ? 'Reading the receipt…' : 'Fill from receipt'}
         </Button>
       )}
-      {error && <FieldError>{error}</FieldError>}
+      {error && (
+        <FieldError>
+          <ProAwareError message={error} />
+        </FieldError>
+      )}
     </div>
   )
 }

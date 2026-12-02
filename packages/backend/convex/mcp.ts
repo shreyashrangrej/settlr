@@ -203,6 +203,11 @@ async function dispatch(ctx: ActionCtx, method: string, params: Record<string, u
       if (typeof name !== 'string') throw new RpcError(-32602, 'Missing the tool name.')
       let outcome: ToolOutcome
       try {
+        // Connecting AI apps is Pro; signing in and listing tools stay
+        // open, so the app can say why its calls are refused.
+        await ctx.runQuery(internal.billing.requireProQuery, {
+          feature: 'Using Settlr from Claude or ChatGPT is',
+        })
         outcome = await callTool(ctx, name, args ?? {})
       } catch (err) {
         if (err instanceof RpcError) throw err

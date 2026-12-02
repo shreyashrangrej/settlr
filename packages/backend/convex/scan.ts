@@ -52,7 +52,7 @@ export const receipt = action({
             .then((bytes) => (bytes ? dataUrl(found.contentType, bytes) : null))
         : await ctx.storage.getUrl(found.storageId)
     if (!url) throw new ConvexError('That receipt is no longer available.')
-    await ctx.runMutation(internal.usage.ai, {})
+    await ctx.runMutation(internal.usage.ai, { kind: 'scan' })
     return await extractExpense(
       [
         { type: 'text', text: 'Here is the receipt.' },

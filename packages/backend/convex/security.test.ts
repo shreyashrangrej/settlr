@@ -291,9 +291,9 @@ describe('retention', () => {
     await as(t, 'Cara').mutation(api.groups.addComment, { expenseId, body: 'Thanks!' })
     expect((await bob.query(api.notifications.list, {})).items.length).toBeGreaterThan(0)
 
-    // A spent window from a week ago.
+    // A spent window from 40 days ago (the longest, free AI, is 30).
     await t.run((ctx) =>
-      ctx.db.insert('usage', { key: 'ai:old', windowStart: Date.now() - 7 * 86_400_000, count: 3 }),
+      ctx.db.insert('usage', { key: 'ai:old', windowStart: Date.now() - 40 * 86_400_000, count: 3 }),
     )
     await t.mutation(internal.retention.purge, {})
     const keys = await t.run(async (ctx) => (await ctx.db.query('usage').collect()).map((u) => u.key))

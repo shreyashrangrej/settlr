@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronsUpDown, LogOut, Moon, Settings, Sun } from 'lucide-react'
+import { ChevronsUpDown, LogOut, Moon, Settings, Sparkles, Sun } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { APP_SECTIONS } from '#/components/app-nav'
@@ -122,6 +122,10 @@ export function AccountMenu({
                 {section.label}
               </DropdownMenuItem>
             ))}
+          <DropdownMenuItem onClick={() => router.push('/pro')}>
+            <Sparkles />
+            Settlr Pro
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => router.push('/settings')}>
             <Settings />
             Settings

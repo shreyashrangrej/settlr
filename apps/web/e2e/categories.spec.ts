@@ -1,9 +1,12 @@
 import { expect, test } from './fixtures'
+import { givePro } from './admin'
 
 // Your own categories: made from the Add expense dialog, used on an
 // expense, given a budget limit, and renamed from the budget card.
 
-test('make a category, file an expense under it, then rename it', async ({ user: { page } }) => {
+test('make a category, file an expense under it, then rename it', async ({ user: { page, email } }) => {
+  // Fonts and your own categories are Settlr Pro.
+  givePro(email)
   await page.goto('/personal')
   const main = page.getByRole('main')
   await main.getByRole('button', { name: 'Add expense' }).click()

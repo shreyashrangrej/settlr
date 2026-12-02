@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test'
 
+import { internal } from './_generated/api'
 import schema from './schema'
 
 // Shared by the backend tests (`*.test.ts` here; the Convex CLI skips any
@@ -31,3 +32,8 @@ export function as(t: Backend, name: string) {
 
 /** Today in YYYY-MM-DD, for date fields. */
 export const today = () => new Date().toISOString().slice(0, 10)
+
+/** Gives a test user Settlr Pro (a complimentary subscription). */
+export async function givePro(t: Backend, name: string) {
+  await t.mutation(internal.billing.grant, { userId: `test|${name.toLowerCase()}`, on: true })
+}

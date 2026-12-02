@@ -4,6 +4,7 @@ import { isCategory } from '@settlr/shared/schemas'
 import { mutation, query } from './_generated/server'
 import { monthItems, spendingOf } from './expenses'
 import { requireUser } from './lib/auth'
+import { isPro, proMessage, requirePro } from './lib/plan'
 import * as input from './lib/input'
 import { category, currency } from './lib/validators'
 
@@ -55,6 +56,14 @@ export const set = mutation({
         q.eq('userId', userId).eq('currency', args.currency),
       )
       .unique()
+    if (!existing && !(await isPro(ctx, userId))) {
+      // Free accounts get one monthly budget; budgets in more currencies are Pro.
+      const other = await ctx.db
+        .query('budgets')
+        .withIndex('by_userId_and_currency', (q) => q.eq('userId', userId))
+        .first()
+      if (other) throw new ConvexError(proMessage('Budgets in more than one currency are'))
+    }
     if (existing) {
       await ctx.db.patch('budgets', existing._id, { amountCents })
     } else {
@@ -92,6 +101,8 @@ export const setCategory = mutation({
   },
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
+    // Clearing a limit stays free.
+    if (args.amountCents !== null) await requirePro(ctx, userId, 'Category budgets are')
     if (!isCategory(args.category) && args.amountCents !== null) {
       const own = await ctx.db.get('categories', args.category)
       if (!own || own.userId !== userId) throw new ConvexError('That category doesn’t exist.')

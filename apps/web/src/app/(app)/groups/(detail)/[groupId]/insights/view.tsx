@@ -28,8 +28,36 @@ import {
 } from '#/components/ui/table'
 import { categoryLabel } from '@settlr/shared/format'
 import type { Group } from '#/lib/types'
+import { ProBadge, UpgradeLink, usePlan } from '#/components/pro'
+import { InsightsSkeleton } from '#/components/skeletons'
 
+/** Group insights are part of Settlr Pro. */
 export function InsightsView() {
+  const { pro } = usePlan()
+  if (pro === null) return <InsightsSkeleton />
+  if (!pro) {
+    return (
+      <Empty className="border border-dashed">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ChartColumn />
+          </EmptyMedia>
+          <EmptyTitle className="flex items-center gap-2">
+            Insights <ProBadge />
+          </EmptyTitle>
+          <EmptyDescription>
+            Where the group’s money goes, who pays most and how spending moves month to month
+            come with Settlr Pro.
+          </EmptyDescription>
+        </EmptyHeader>
+        <UpgradeLink>Upgrade to see insights</UpgradeLink>
+      </Empty>
+    )
+  }
+  return <Insights />
+}
+
+function Insights() {
   const group = useGroup()
   if (!group) return null
 

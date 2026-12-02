@@ -1,9 +1,12 @@
 import { expect, test } from './fixtures'
+import { givePro } from './admin'
 
 // Settings → Appearance → Font swaps the UI font right away, is remembered
 // in this browser (set again before paint on the next load) and goes back
 // to Geist.
-test('pick the UI font in settings', async ({ user: { page } }) => {
+test('pick the UI font in settings', async ({ user: { page, email } }) => {
+  // Fonts and your own categories are Settlr Pro.
+  givePro(email)
   await page.goto('/settings')
   const fonts = page.getByRole('main').getByRole('radiogroup', { name: 'Font' })
   await expect(fonts.getByRole('radio', { name: 'Geist' })).toBeChecked()

@@ -2,6 +2,7 @@ import { v } from 'convex/values'
 
 import { env, mutation, query, type MutationCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
+import { requirePro } from './lib/plan'
 import * as input from './lib/input'
 import { profileOf } from './lib/profile'
 import { newToken } from './lib/tokens'
@@ -56,6 +57,7 @@ export const resetInbox = mutation({
   args: {},
   handler: async (ctx) => {
     const me = await requireUser(ctx)
+    await requirePro(ctx, me.userId, 'The email inbox is')
     await upsert(ctx, me, { inboxToken: newToken(8) })
     return null
   },

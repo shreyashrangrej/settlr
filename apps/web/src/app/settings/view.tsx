@@ -11,6 +11,7 @@ import { ConfirmAction } from '#/components/confirm-action'
 import { CurrencySelect } from '#/components/form-fields'
 import { useAction } from '#/components/ledger'
 import { PageHeader } from '#/components/page-header'
+import { ProBadge, UpgradeLink, usePlan } from '#/components/pro'
 import { useSession } from '#/components/providers'
 import { Button } from '#/components/ui/button'
 import {
@@ -142,6 +143,8 @@ function AppearanceCard() {
   const [font, setFont] = useState<Font>(readFont)
   const [frame, setFrame] = useState<Frame>(readFrame)
   const [motion, setMotion] = useState<Motion>(readMotion)
+  // Accent, font and frame are Pro; theme and motion are for everyone.
+  const locked = usePlan().pro !== true
 
   return (
     <Card>
@@ -175,9 +178,12 @@ function AppearanceCard() {
 
         <Field orientation="horizontal" className="flex-wrap justify-between gap-y-2">
           <FieldContent className="min-w-56">
-            <FieldTitle id="accent-label">Accent colour</FieldTitle>
+            <FieldTitle id="accent-label">
+              Accent colour {locked && <ProBadge />}
+            </FieldTitle>
             <FieldDescription>Used for primary buttons, links, focus rings and selection.</FieldDescription>
           </FieldContent>
+          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
           <div role="radiogroup" aria-labelledby="accent-label" className="flex flex-wrap gap-2 p-1">
             {ACCENTS.map((option) => {
               const selected = option.value === accent
@@ -208,13 +214,17 @@ function AppearanceCard() {
               )
             })}
           </div>
+          </fieldset>
         </Field>
 
         <Field orientation="horizontal" className="flex-wrap justify-between gap-y-2">
           <FieldContent className="min-w-56">
-            <FieldTitle id="font-label">Font</FieldTitle>
+            <FieldTitle id="font-label">
+              Font {locked && <ProBadge />}
+            </FieldTitle>
             <FieldDescription>The typeface for everything in the app.</FieldDescription>
           </FieldContent>
+          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
           <div role="radiogroup" aria-labelledby="font-label" className="flex flex-wrap gap-1.5">
             {FONTS.map((option) => {
               const selected = option.value === font
@@ -241,28 +251,37 @@ function AppearanceCard() {
               )
             })}
           </div>
+          </fieldset>
         </Field>
 
         <Field orientation="horizontal" className="flex-wrap justify-between gap-y-2">
           <FieldContent className="min-w-56">
-            <FieldTitle>Frame</FieldTitle>
+            <FieldTitle>
+              Frame {locked && <ProBadge />}
+            </FieldTitle>
             <FieldDescription>
               The sidebar, top bar and rim on wide screens: tinted with your accent, or the
               same as the page.
             </FieldDescription>
           </FieldContent>
-          <Tabs
-            value={frame}
-            onValueChange={(value: Frame) => {
-              setFrame(value)
-              applyFrame(value)
-            }}
-          >
-            <TabsList aria-label="Frame">
-              <TabsTrigger value="tint">Tinted</TabsTrigger>
-              <TabsTrigger value="plain">Match page</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
+            <Tabs
+              value={frame}
+              onValueChange={(value: Frame) => {
+                setFrame(value)
+                applyFrame(value)
+              }}
+            >
+              <TabsList aria-label="Frame">
+                <TabsTrigger value="tint" disabled={locked}>
+                  Tinted
+                </TabsTrigger>
+                <TabsTrigger value="plain" disabled={locked}>
+                  Match page
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </fieldset>
         </Field>
 
         <Field orientation="horizontal" className="flex-wrap justify-between gap-y-2">
@@ -283,6 +302,14 @@ function AppearanceCard() {
             </TabsList>
           </Tabs>
         </Field>
+        {locked && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sunken px-3 py-2.5">
+            <p className="m-0 text-xs text-muted-foreground">
+              Accent colours, fonts and the frame style come with Settlr Pro.
+            </p>
+            <UpgradeLink />
+          </div>
+        )}
       </CardContent>
     </Card>
   )
@@ -294,15 +321,19 @@ function AppearanceCard() {
  */
 function AiAssistantsCard() {
   const signedIn = useSession().user !== null
+  const { pro } = usePlan()
   const url = `${window.location.origin}/api/mcp`
 
   return (
     <Card className="mt-[18px]">
       <CardHeader>
-        <CardTitle>AI assistants</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          AI assistants {signedIn && pro === false && <ProBadge />}
+        </CardTitle>
         <CardDescription>
           Use Settlr from Claude, ChatGPT or another agent that supports MCP: it can add, find,
           change and delete your expenses.
+          {signedIn && pro === false && ' You can connect now; its tools work once you have Settlr Pro.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="mt-4 grid gap-6">

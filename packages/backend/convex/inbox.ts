@@ -10,6 +10,7 @@ import {
   env,
 } from './_generated/server'
 import { requireUser } from './lib/auth'
+import { isPro } from './lib/plan'
 import { extractExpense } from './lib/extract'
 import * as input from './lib/input'
 import { sameText } from './lib/sign'
@@ -83,7 +84,8 @@ export const receive = internalMutation({
       .query('profiles')
       .withIndex('by_inboxToken', (q) => q.eq('inboxToken', args.token))
       .unique()
-    if (!profile) return null
+    // The inbox is a Pro feature: after a downgrade the address goes quiet.
+    if (!profile || !(await isPro(ctx, profile.userId))) return null
     const pending = await ctx.db
       .query('inboxItems')
       .withIndex('by_userId_and_status', (q) => q.eq('userId', profile.userId).eq('status', 'new'))

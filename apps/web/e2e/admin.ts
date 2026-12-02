@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -48,4 +49,15 @@ export function signInCode(email: string) {
     if (row.identifier === `sign-in-otp-${email}`) return row.value.split(':')[0]
   }
   return null
+}
+
+/**
+ * Gives (or takes back) Settlr Pro for the account with this email, as a
+ * complimentary subscription: the test backend has no Dodo keys.
+ */
+export function givePro(email: string, on = true) {
+  // `convex run` wants a package.json where it runs (`data` doesn't).
+  const pkg = join(STATE_DIR, 'package.json')
+  if (!existsSync(pkg)) writeFileSync(pkg, '{ "private": true, "dependencies": { "convex": "*" } }\n')
+  convex(['run', 'billing:grant', JSON.stringify({ email, on })])
 }

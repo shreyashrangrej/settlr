@@ -6,7 +6,9 @@ import { toast } from 'sonner'
 import { avatarTint, hashIndex } from '#/components/category'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
+import { useAppRouter } from '#/components/navigation-progress'
 import { errorMessage } from '#/lib/errors'
+import { isProMessage } from '#/lib/pro'
 import { formatMoney } from '@settlr/shared/format'
 import type { Currency } from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
@@ -17,7 +19,9 @@ import { cn } from '#/lib/utils'
  * Runs a mutation with pending and error state for a form or button. On
  * success it shows `success` as a toast. On failure the message is in
  * `error` for a form to show next to its fields, or, with `toastErrors`
- * (for buttons and dialogs that have nowhere to show it), a toast.
+ * (for buttons and dialogs that have nowhere to show it), a toast. A
+ * refusal because something is part of Settlr Pro always gets a toast
+ * with an Upgrade button too.
  */
 export function useAction<Args extends Array<unknown>, Result>(
   action: (...args: Args) => Promise<Result>,
@@ -25,6 +29,7 @@ export function useAction<Args extends Array<unknown>, Result>(
 ) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const router = useAppRouter()
 
   // Resolves to the action's result, or null if it failed.
   async function run(...args: Args): Promise<{ value: Result } | null> {
@@ -37,7 +42,12 @@ export function useAction<Args extends Array<unknown>, Result>(
     } catch (err) {
       const message = errorMessage(err)
       setError(message)
-      if (toastErrors) toast.error(message)
+      if (isProMessage(message)) {
+        toast(message, {
+          id: 'settlr-pro',
+          action: { label: 'Upgrade', onClick: () => router.push('/pro') },
+        })
+      } else if (toastErrors) toast.error(message)
       return null
     } finally {
       setPending(false)

@@ -15,6 +15,7 @@ import {
   PanelLeft,
   Plus,
   Settings,
+  Sparkles,
   Users,
 } from 'lucide-react'
 
@@ -24,6 +25,7 @@ import { APP_SECTIONS, sectionFor } from '#/components/app-nav'
 import { LogoMark, Wordmark } from '#/components/brand'
 import { groupColor, labelTint } from '#/components/category'
 import { NavLink } from '#/components/nav-link'
+import { ProAppearanceGuard, usePlan } from '#/components/pro'
 import { NotificationBell } from '#/components/notification-bell'
 import { RouteTransition } from '#/components/route-transition'
 import { useSession } from '#/components/providers'
@@ -93,6 +95,7 @@ export function AppShell({
     // From `lg` the frame (sidebar, top bar and rim) is `frame-art`: a deep
     // shade of the accent (styles.css).
     <div className="flex min-h-svh items-stretch bg-background lg:h-svh lg:frame-art">
+      <ProAppearanceGuard />
       <aside
         data-collapsed={collapsed || undefined}
         // The width snaps rather than slides: sliding it would reflow the
@@ -334,6 +337,7 @@ function SidebarContent({ collapsed, onToggle }: { collapsed: boolean; onToggle?
       {/* minmax(0,1fr): the column stays the sidebar's width instead of
           growing to fit the account name. */}
       <div className="grid grid-cols-[minmax(0,1fr)] border-t px-2 pt-1.5 pb-2">
+        <ProLink className={item} collapsed={collapsed} label={label} />
         <a
           href={DOCS_URL}
           target="_blank"
@@ -352,6 +356,26 @@ function SidebarContent({ collapsed, onToggle }: { collapsed: boolean; onToggle?
         <AccountMenu variant={collapsed ? 'compact' : 'row'} />
       </div>
     </div>
+  )
+}
+
+/** Settlr Pro in the sidebar: "Upgrade to Pro" until you have it. */
+function ProLink({
+  className,
+  collapsed,
+  label,
+}: {
+  className: string
+  collapsed: boolean
+  label: (text: string) => React.ReactNode
+}) {
+  const { pro } = usePlan()
+  const text = pro ? 'Settlr Pro' : 'Upgrade to Pro'
+  return (
+    <NavLink href="/pro" className={className} title={collapsed ? text : undefined}>
+      <Sparkles className={cn(!pro && 'text-primary')} />
+      {label(text)}
+    </NavLink>
   )
 }
 
@@ -449,6 +473,8 @@ function Breadcrumbs() {
     crumbs.push({ label: 'Notifications' })
   } else if (parts[0] === 'settings') {
     crumbs.push({ label: 'Settings' })
+  } else if (parts[0] === 'pro') {
+    crumbs.push({ label: 'Settlr Pro' })
   } else if (parts[0] === 'receipts') {
     crumbs.push({ label: 'Receipt' })
   }
