@@ -51,6 +51,7 @@ import type * as receipts from "../receipts.js";
 import type * as recurring from "../recurring.js";
 import type * as retention from "../retention.js";
 import type * as scan from "../scan.js";
+import type * as search from "../search.js";
 import type * as trash from "../trash.js";
 import type * as usage from "../usage.js";
 
@@ -104,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   recurring: typeof recurring;
   retention: typeof retention;
   scan: typeof scan;
+  search: typeof search;
   trash: typeof trash;
   usage: typeof usage;
 }>;

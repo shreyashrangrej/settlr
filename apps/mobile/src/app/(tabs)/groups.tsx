@@ -35,7 +35,12 @@ export default function GroupsScreen() {
     <Screen tab>
       <TabHeader
         title="Groups"
-        actions={<IconButton icon={Icons.plus} tone="filled" label="New group" onPress={() => router.push('/groups/new')} />}
+        actions={
+          <>
+            <IconButton icon={Icons.search} tone="filled" label="Search" onPress={() => router.push('/search')} />
+            <IconButton icon={Icons.plus} tone="filled" label="New group" onPress={() => router.push('/groups/new')} />
+          </>
+        }
       />
       {active.length > 0 ? (
         <Rise index={1} style={{ marginTop: 6 }}>

@@ -48,6 +48,73 @@ export type MonthItem = {
   _creationTime: number
 }
 
+/** A personal expense as a `MonthItem`. */
+export function personalItem(e: Doc<'personalExpenses'>): MonthItem {
+  return {
+    key: `personal:${e._id}`,
+    source: 'personal',
+    id: e._id,
+    description: e.description,
+    category: e.category,
+    customCategory: e.customCategory ?? null,
+    date: e.date,
+    currency: e.currency,
+    amountCents: e.amountCents,
+    shareCents: e.amountCents,
+    paidBy: 'You',
+    where: null,
+    hasReceipt: e.receiptId !== undefined,
+    tags: e.tags ?? [],
+    _creationTime: e._creationTime,
+  }
+}
+
+/** An expense with a friend as a `MonthItem`. */
+export function friendItem(
+  e: Extract<Doc<'friendEntries'>, { kind: 'expense' }>,
+  friend: Doc<'friends'>,
+): MonthItem {
+  return {
+    key: `friend:${e._id}`,
+    source: 'friend',
+    id: e._id,
+    description: e.description,
+    category: e.category,
+    customCategory: e.customCategory ?? null,
+    date: e.date,
+    currency: e.currency,
+    amountCents: e.amountCents,
+    shareCents: myFriendShare(e),
+    paidBy: e.paidBy === 'me' ? 'You' : friend.name,
+    where: { id: friend._id, name: friend.name },
+    hasReceipt: e.receiptId !== undefined,
+    tags: e.tags ?? [],
+    _creationTime: e._creationTime,
+  }
+}
+
+/** A group expense as a `MonthItem`, seen by member `me`. */
+export function groupItem(e: Doc<'groupExpenses'>, group: Doc<'groups'>, me: string): MonthItem {
+  const payer = e.paidBy === me ? 'You' : group.members.find((m) => m.id === e.paidBy)?.name
+  return {
+    key: `group:${e._id}`,
+    source: 'group',
+    id: e._id,
+    description: e.description,
+    category: e.category,
+    customCategory: e.customCategory ?? null,
+    date: e.date,
+    currency: group.currency,
+    amountCents: e.amountCents,
+    shareCents: shares(e, group.members.map((m) => m.id)).get(me) ?? 0,
+    paidBy: payer ?? 'Someone',
+    where: { id: group._id, name: group.name },
+    hasReceipt: e.receiptId !== undefined,
+    tags: e.tags ?? [],
+    _creationTime: e._creationTime,
+  }
+}
+
 /** Your expenses in `month` (YYYY-MM) from every source, with your share of each. */
 export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
   const from = `${month}-01`
@@ -62,25 +129,7 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
     )
     .take(MAX_PERSONAL + 1)
   truncated ||= personal.length > MAX_PERSONAL
-  for (const e of personal.slice(0, MAX_PERSONAL)) {
-    all.push({
-      key: `personal:${e._id}`,
-      source: 'personal',
-      id: e._id,
-      description: e.description,
-      category: e.category,
-      customCategory: e.customCategory ?? null,
-      date: e.date,
-      currency: e.currency,
-      amountCents: e.amountCents,
-      shareCents: e.amountCents,
-      paidBy: 'You',
-      where: null,
-      hasReceipt: e.receiptId !== undefined,
-      tags: e.tags ?? [],
-      _creationTime: e._creationTime,
-    })
-  }
+  for (const e of personal.slice(0, MAX_PERSONAL)) all.push(personalItem(e))
 
   const entries = await ctx.db
     .query('friendEntries')
@@ -96,33 +145,13 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
       .map((f) => [f._id, f]),
   )
   for (const e of entries.slice(0, MAX_FRIEND_ENTRIES)) {
-    if (e.kind !== 'expense') continue
     const friend = friends.get(e.friendId)
-    if (!friend) continue
-    all.push({
-      key: `friend:${e._id}`,
-      source: 'friend',
-      id: e._id,
-      description: e.description,
-      category: e.category,
-      customCategory: e.customCategory ?? null,
-      date: e.date,
-      currency: e.currency,
-      amountCents: e.amountCents,
-      shareCents: myFriendShare(e),
-      paidBy: e.paidBy === 'me' ? 'You' : friend.name,
-      where: { id: friend._id, name: friend.name },
-      hasReceipt: e.receiptId !== undefined,
-      tags: e.tags ?? [],
-      _creationTime: e._creationTime,
-    })
+    if (e.kind === 'expense' && friend) all.push(friendItem(e, friend))
   }
 
   for (const group of await myGroups(ctx, userId)) {
     const me = viewerMemberId(group, userId)
     if (!me) continue
-    const order = group.members.map((m) => m.id)
-    const names = new Map(group.members.map((m) => [m.id, m.name]))
     const expenses = await ctx.db
       .query('groupExpenses')
       .withIndex('by_groupId_and_date', (q) =>
@@ -130,25 +159,7 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
       )
       .take(MAX_PER_GROUP + 1)
     truncated ||= expenses.length > MAX_PER_GROUP
-    for (const e of expenses.slice(0, MAX_PER_GROUP)) {
-      all.push({
-        key: `group:${e._id}`,
-        source: 'group',
-        id: e._id,
-        description: e.description,
-        category: e.category,
-        customCategory: e.customCategory ?? null,
-        date: e.date,
-        currency: group.currency,
-        amountCents: e.amountCents,
-        shareCents: shares(e, order).get(me) ?? 0,
-        paidBy: e.paidBy === me ? 'You' : (names.get(e.paidBy) ?? 'Someone'),
-        where: { id: group._id, name: group.name },
-        hasReceipt: e.receiptId !== undefined,
-        tags: e.tags ?? [],
-        _creationTime: e._creationTime,
-      })
-    }
+    for (const e of expenses.slice(0, MAX_PER_GROUP)) all.push(groupItem(e, group, me))
   }
   return { items: all, truncated }
 }

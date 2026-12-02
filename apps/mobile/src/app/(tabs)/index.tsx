@@ -68,6 +68,7 @@ export default function HomeScreen() {
             {me.name ? `, ${firstName(me.name)}` : ''}
           </Text>
         </View>
+        <IconButton icon={Icons.search} tone="filled" label="Search" onPress={() => router.push('/search')} />
         <IconButton
           icon={Icons.bell}
           tone="filled"

@@ -213,6 +213,16 @@ export const allExpensesSearchSchema = monthSearchSchema.extend({
 })
 export type AllExpensesSearch = z.infer<typeof allExpensesSearchSchema>
 
+// The assistant (/assistant): `prompt` starts its message box with text,
+// e.g. from search's "Ask the AI assistant about …".
+export const assistantSearchSchema = z.object({
+  prompt: z
+    .string()
+    .default('')
+    .catch('')
+    .transform((prompt) => prompt.slice(0, 500)),
+})
+
 // --- Connecting an MCP client (/connect) -----------------------------------
 // The OAuth parameters the page reads; it passes the whole query on as is.
 

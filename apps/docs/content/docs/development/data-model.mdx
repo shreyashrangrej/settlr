@@ -47,7 +47,8 @@ The one-on-one ledger: a union of two kinds, told apart by `kind`.
 Both carry `userId`, `friendId` and an optional `mirrorId`. Indexes:
 `by_friendId_and_date`, `by_friendId_and_amountCents`, `by_userId_and_date`,
 and the `search_description` search index (filterable by `friendId`,
-`category` and `paidBy`) that backs the friend page's search. Payments have
+`category`, `paidBy` and `userId`) that backs the friend page's search and
+universal search (`search.ts`, filtered by `userId`). Payments have
 no description or category, so a search or a category filter leaves them
 out.
 
@@ -103,7 +104,8 @@ client's sums.
 
 Indexes: `by_groupId_and_date`, `by_groupId_and_amountCents`, and the
 `search_description` search index (filterable by `groupId`, `category` and
-`paidBy`) that backs the group page's search.
+`paidBy`) that backs the group page's search and, one group at a time,
+universal search.
 
 ### `groupPayments`
 
@@ -133,7 +135,8 @@ Comments on a group expense, oldest first: `groupId`, `expenseId`,
 
 `userId`, `description`, `amountCents`, `currency`, `category`, `date`,
 optional `customCategory`, `tags`, `receiptId` and `recurringId`. Indexes:
-`by_userId_and_date`, `by_customCategory_id`.
+`by_userId_and_date`, `by_customCategory_id`, and the `search_description`
+search index (filterable by `userId`) for universal search.
 
 ### `categories`
 

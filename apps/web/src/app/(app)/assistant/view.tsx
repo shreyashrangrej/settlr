@@ -94,7 +94,8 @@ function localIsoDate() {
  * A chat that adds, finds and changes expenses from plain language. Every
  * change comes back as a card, and is listed beside the chat.
  */
-export function AssistantView() {
+/** `prompt` starts the message box with text (search's "Ask the AI assistant"). */
+export function AssistantView({ prompt = '' }: { prompt?: string }) {
   const { data: status } = useSuspenseQuery(convexQuery(api.assistant.status, {}))
   const configured = status.configured
   const id = useId()
@@ -102,7 +103,7 @@ export function AssistantView() {
   const saveTurn = useConvexMutation(api.chats.append)
   const convex = useConvex()
   const [chatId, setChatId] = useState<Id<'assistantChats'> | null>(null)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(prompt)
   const [messages, setMessages] = useState<Array<Message>>([])
   const [decisions, setDecisions] = useState<Decisions>({})
   const [pending, setPending] = useState(false)

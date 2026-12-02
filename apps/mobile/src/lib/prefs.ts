@@ -2,9 +2,11 @@ import { CURRENCIES, type Currency } from '@settlr/shared/schemas'
 import * as SecureStore from 'expo-secure-store'
 import { useSyncExternalStore } from 'react'
 
+import { parseRecentSearches } from '@/lib/search'
+
 // Settings that only this phone needs (the web keeps the same ones in
 // localStorage): appearance, default currency, haptics, motion, and where
-// the last expense went. Kept in secure storage as one JSON value and loaded
+// the last expense went, and recent searches. Kept in secure storage as one JSON value and loaded
 // once at start-up, before the splash screen hides.
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
@@ -21,6 +23,8 @@ export type Prefs = {
   haptics: boolean
   reduceMotion: boolean
   lastTarget: Target
+  /** What was searched for lately, newest first (lib/search.ts). */
+  recentSearches: Array<string>
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -29,6 +33,7 @@ export const DEFAULT_PREFS: Prefs = {
   haptics: true,
   reduceMotion: false,
   lastTarget: { kind: 'personal' },
+  recentSearches: [],
 }
 
 const KEY = 'settlr_prefs'
@@ -55,6 +60,7 @@ export function parsePrefs(raw: string | null): Prefs {
           ((target.kind === 'friend' || target.kind === 'group') && typeof target.id === 'string'))
           ? target
           : DEFAULT_PREFS.lastTarget,
+      recentSearches: parseRecentSearches(value.recentSearches),
     }
   } catch {
     return DEFAULT_PREFS

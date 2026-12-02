@@ -27,6 +27,7 @@ import { NavLink } from '#/components/nav-link'
 import { NotificationBell } from '#/components/notification-bell'
 import { RouteTransition } from '#/components/route-transition'
 import { useSession } from '#/components/providers'
+import { SearchButton, SearchPalette } from '#/components/search-palette'
 import { SiteHeader } from '#/components/site-header'
 import { ThemeToggle } from '#/components/theme-toggle'
 import { Button, buttonVariants } from '#/components/ui/button'
@@ -118,6 +119,7 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col lg:h-svh">
         <TopBar onOpenNav={() => setDrawerOpen(true)} />
+        <SearchPalette />
         {/* The inset panel: below the top bar, with 8px of rim to its right
             and below it (the sidebar is the frame on the left), rounded,
             and the page's scroller from `lg` (the window scrolls on
@@ -354,8 +356,8 @@ function SidebarContent({ collapsed, onToggle }: { collapsed: boolean; onToggle?
 }
 
 /**
- * Gr8r's top bar: the breadcrumb lined up with the page's gutter, then the
- * light/dark switch, the bell, the "New" menu and your avatar. Below `lg` it starts with the menu button
+ * Gr8r's top bar: the breadcrumb lined up with the page's gutter, then
+ * search (Ctrl/⌘ K), the light/dark switch, the bell, the "New" menu and your avatar. Below `lg` it starts with the menu button
  * that opens the navigation drawer.
  */
 function TopBar({ onOpenNav }: { onOpenNav: () => void }) {
@@ -374,6 +376,7 @@ function TopBar({ onOpenNav }: { onOpenNav: () => void }) {
       </Button>
       <Breadcrumbs />
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <SearchButton />
         <ThemeToggle />
         <NotificationBell />
         <AddMenu

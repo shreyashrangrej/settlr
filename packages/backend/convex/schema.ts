@@ -105,7 +105,8 @@ export default defineSchema({
     // Only expenses have a description, so a text search finds no payments.
     .searchIndex('search_description', {
       searchField: 'description',
-      filterFields: ['friendId', 'category', 'paidBy'],
+      // `userId` for universal search (search.ts), across every friend.
+      filterFields: ['friendId', 'category', 'paidBy', 'userId'],
     }),
 
   // Sent from a friend row that has an email. Matched to the recipient by
@@ -298,7 +299,11 @@ export default defineSchema({
     recurringId: v.optional(v.id('recurring')),
   })
     .index('by_userId_and_date', ['userId', 'date'])
-    .index('by_customCategory_id', ['customCategory.id']),
+    .index('by_customCategory_id', ['customCategory.id'])
+    .searchIndex('search_description', {
+      searchField: 'description',
+      filterFields: ['userId'],
+    }),
 
   // Per-user settings that other people (or the server) need, unlike the
   // browser-only preferences: UPI id, the weekly digest, the email inbox.

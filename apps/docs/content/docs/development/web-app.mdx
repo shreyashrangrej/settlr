@@ -117,6 +117,29 @@ behave alike:
   same table sits full width on list pages and in a column on the dashboard)
   and `RowActions` (edit, as a link or a dialog, and a confirmed delete).
 
+## Universal search
+
+`components/search-palette.tsx` is the command palette every signed-in page
+has: `SearchPalette` (mounted once by `AppShell`; Ctrl/⌘ K toggles it) and
+`SearchButton` (the top bar's search box from `lg`, an icon below;
+`openSearch()` opens it from anywhere). It reads `api.search.everything`
+(`convex/search.ts`), debounced and keeping the last results up while the
+next ones load, and adds the pages (`APP_SECTIONS`), a few actions and
+"Ask the AI assistant" (`/assistant?prompt=…`, which the assistant page
+parses with `assistantSearchSchema` into its message box) on the client.
+Found expenses open where they live with the list filtered to them
+(`?q=<description>`; personal ones in their month). Recent searches are in
+localStorage (`settlr:recent-searches`).
+
+The backend query matches friends by name and groups by name or a member's
+name in memory, and expenses through each table's `search_description`
+index (personal and friend expenses by `userId`, group expenses per group,
+up to 100 groups), then checks every row has all the words: Convex's full
+text search also returns rows matching only some of them. The matching
+(`searchWords`, `matchesAll`) and the highlighting (`highlightParts`) are
+in `@settlr/shared/search`, so the backend, the web and the Android app
+agree on what matched.
+
 ## Hydration safety
 
 Server-rendered output is formatted with the fixed `en-US` locale and UTC

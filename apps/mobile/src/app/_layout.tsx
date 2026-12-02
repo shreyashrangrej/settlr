@@ -97,6 +97,7 @@ export default function RootLayout() {
             <Stack.Screen name="profile" />
             <Stack.Screen name="budget" />
             <Stack.Screen name="assistant" />
+            <Stack.Screen name="search" options={{ animation: 'fade' }} />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="welcome" options={{ contentStyle: { backgroundColor: colors.hero } }} />

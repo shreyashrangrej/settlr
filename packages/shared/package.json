@@ -6,7 +6,8 @@
     "./schemas": "./src/schemas.ts",
     "./format": "./src/format.ts",
     "./split": "./src/split.ts",
-    "./csv": "./src/csv.ts"
+    "./csv": "./src/csv.ts",
+    "./search": "./src/search.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

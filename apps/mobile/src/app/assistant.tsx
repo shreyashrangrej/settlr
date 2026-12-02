@@ -2,7 +2,7 @@ import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { useRouter, type Href } from 'expo-router'
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
@@ -41,7 +41,9 @@ export default function AssistantScreen() {
   const status = useQuery(api.assistant.status)
   const send = useAction(api.assistant.send)
   const [messages, setMessages] = useState<Array<Message>>([])
-  const [draft, setDraft] = useState('')
+  // Search's "Ask the assistant" arrives with what was typed.
+  const { prompt } = useLocalSearchParams<{ prompt?: string }>()
+  const [draft, setDraft] = useState(typeof prompt === 'string' ? prompt.slice(0, 500) : '')
   const [thinking, setThinking] = useState(false)
   const nextId = useRef(1)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)

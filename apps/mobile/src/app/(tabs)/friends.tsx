@@ -35,7 +35,12 @@ export default function FriendsScreen() {
     <Screen tab>
       <TabHeader
         title="Friends"
-        actions={<IconButton icon={Icons.userPlus} tone="filled" label="Add a friend" onPress={() => router.push('/friends/new')} />}
+        actions={
+          <>
+            <IconButton icon={Icons.search} tone="filled" label="Search" onPress={() => router.push('/search')} />
+            <IconButton icon={Icons.userPlus} tone="filled" label="Add a friend" onPress={() => router.push('/friends/new')} />
+          </>
+        }
       />
 
       {friends && friends.length > 0 ? (

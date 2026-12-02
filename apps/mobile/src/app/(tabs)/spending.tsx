@@ -84,7 +84,10 @@ export default function SpendingScreen() {
 
   return (
     <Screen tab>
-      <TabHeader title="Spending" />
+      <TabHeader
+        title="Spending"
+        actions={<IconButton icon={Icons.search} tone="filled" label="Search" onPress={() => router.push('/search')} />}
+      />
       <Rise index={1} style={styles.controls}>
         <View style={[styles.monthNav, { backgroundColor: colors.surface }, cardShadow(isDark)]}>
           <IconButton icon={Icons.chevL} label="Previous month" size={38} iconSize={18} onPress={() => go(-1)} />

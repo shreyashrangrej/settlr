@@ -98,7 +98,17 @@ describe('saved preferences', () => {
   })
 
   it('keeps valid choices', () => {
-    const saved = { theme: 'dark', currency: 'USD', haptics: false, reduceMotion: true, lastTarget: { kind: 'group', id: 'g1' } }
+    const saved = {
+      theme: 'dark',
+      currency: 'USD',
+      haptics: false,
+      reduceMotion: true,
+      lastTarget: { kind: 'group', id: 'g1' },
+      recentSearches: ['taxi', 'Rohan'],
+    }
     expect(parsePrefs(JSON.stringify(saved))).toEqual(saved)
+    // Saved before search existed: no recent searches yet.
+    const { recentSearches: _, ...older } = saved
+    expect(parsePrefs(JSON.stringify(older)).recentSearches).toEqual([])
   })
 })

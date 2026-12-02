@@ -55,7 +55,7 @@ function statusOf(friend: Doc<'friends'>) {
   return friend.request ?? null
 }
 
-function toFriend(friend: Doc<'friends'>) {
+export function toFriend(friend: Doc<'friends'>) {
   return {
     id: friend._id,
     name: friend.name,

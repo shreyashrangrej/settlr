@@ -76,7 +76,7 @@ function newMemberId() {
   return `m${newToken(4)}`
 }
 
-function myNet(group: Doc<'groups'>, userId: string) {
+export function myNet(group: Doc<'groups'>, userId: string) {
   const id = viewerMemberId(group, userId)
   const me = group.members.find((m) => m.id === id)
   return me ? memberNet(me) : 0

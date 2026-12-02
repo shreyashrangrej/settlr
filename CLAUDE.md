@@ -98,6 +98,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   refreshes on rename and removes on delete; expense mutations take an
   optional `customCategoryId`, see `lib/categories.ts`), `imports.ts`
   (Splitwise), `exports.ts` (CSV rows), `chats.ts` (saved assistant chats),
+  `search.ts` (`everything`: universal search over your friends, groups
+  and expenses, through the `search_description` indexes; the web's Ctrl/⌘ K
+  palette and the Android search screen read it),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
   `notifyEmail.ts` (emails; the digest's signed `/unsubscribe` link), `expenses.ts` (`month`: every expense you're part of in
@@ -133,7 +136,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   categories and the zod schemas shared by search params and forms, with
   the limits `convex/lib/input.ts` also checks), `format.ts`
   (`@settlr/shared/format`: money and date formatting), `split.ts`
-  (`@settlr/shared/split`: split math) and `csv.ts` (`@settlr/shared/csv`). The web app
+  (`@settlr/shared/split`: split math), `search.ts` (`@settlr/shared/search`:
+  search's word matching and highlighting) and `csv.ts` (`@settlr/shared/csv`). The web app
   compiles it through `transpilePackages`; add new files to its `exports`.
 - `apps/docs/`: the documentation site (Fumadocs on Next.js). Pages are
   MDX in `content/docs` (`guide/` for people using the app,
@@ -148,7 +152,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   sheet that also edits); pushed screens are `groups/new`,
   `groups/[groupId]` (+ `/balances`), `friends/new`, `friends/[friendId]`,
   `expense` (any kind, by `kind`/`id`/`parent`), `settle` and `settled`,
-  `notifications`, `profile`, `budget`, `assistant`; signed out:
+  `notifications`, `profile`, `budget`, `assistant` (`?prompt=` fills its
+  box), `search` (universal search, from the search button on each tab;
+  recent searches in prefs, `lib/search.ts`); signed out:
   `welcome`, `sign-in`, `verify`. `src/theme/` the Tally tokens
   (`useColors()` follows the phone unless Profile picks a theme),
   `src/components/` (`Text` picks the Manrope or Bricolage family per
@@ -250,7 +256,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   personal, friend or group, in one Gr8r-style modal with a balance
   preview; `RowActions` opens it with `edit={{ dialog }}`; it also holds the
   group split modes, the friend "by amount" split, another currency with a
-  rate, tags, repeating and "Fill from receipt"), `comments.tsx`
+  rate, tags, repeating and "Fill from receipt"), `search-palette.tsx`
+  (`SearchPalette`, universal search as a Ctrl/⌘ K command palette, and the
+  top bar's `SearchButton`), `comments.tsx`
   (`CommentsDialog`, a group expense's thread from its "⋯" menu), `notifications.tsx`
   (rows shared by the bell dropdown and the page), `month-nav.tsx`,
   `confirm-action.tsx` (destructive actions behind an alert dialog),
