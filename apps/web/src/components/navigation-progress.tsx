@@ -5,22 +5,33 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
 import { cn } from '#/lib/utils'
 
-type Phase = 'idle' | 'loading' | 'done'
-
 // Waits this long before showing the bar, so instant navigations (cached
 // pages, prefetched links) don't flash it.
-const SHOW_AFTER_MS = 80
-// Gives up after this long (a navigation to the same URL, or one that failed).
+const SHOW_AFTER_MS = 100
+// Stops waiting for the URL after this long (a navigation that failed).
 const GIVE_UP_AFTER_MS = 10_000
+// How often the bar creeps forward while loading.
+const TRICKLE_MS = 250
 
-// Next.js has no global "navigating" state, so the bar starts on clicks on
-// in-app links (and on `startNavigation()` for programmatic ones) and
-// finishes when the URL changes.
-const listeners = new Set<() => void>()
+// Next.js has no global "navigating" state, so the bar runs while either:
+// - a navigation has started (a click on an in-app link, or
+//   `startNavigation()`) and the URL hasn't changed yet, or
+// - a page's loading skeleton is on screen (`<NavigationPending />`, in
+//   `skeletons.tsx`): with a `loading.tsx` the URL changes at once and the
+//   page streams in behind the skeleton, so that's still loading.
+const store = {
+  navigating: false,
+  skeletons: 0,
+  listeners: new Set<() => void>(),
+  emit() {
+    for (const listener of store.listeners) listener()
+  },
+}
 
 /** Shows the bar for a navigation started in code (e.g. `router.push`). */
 export function startNavigation() {
-  for (const listener of listeners) listener()
+  store.navigating = true
+  store.emit()
 }
 
 /** `router.push`/`replace` that also shows the progress bar. */
@@ -39,6 +50,19 @@ export function useAppRouter() {
   }
 }
 
+/** Keeps the bar running while it's mounted (rendered by the skeletons). */
+export function NavigationPending() {
+  useEffect(() => {
+    store.skeletons++
+    store.emit()
+    return () => {
+      store.skeletons--
+      store.emit()
+    }
+  }, [])
+  return null
+}
+
 // A plain left click on a same-origin link to another page.
 function isInAppNavigation(event: MouseEvent) {
   if (event.defaultPrevented || event.button !== 0) return false
@@ -50,64 +74,125 @@ function isInAppNavigation(event: MouseEvent) {
   return url.pathname + url.search !== window.location.pathname + window.location.search
 }
 
+type Bar = { state: 'idle' | 'loading' | 'done'; progress: number }
+
 /**
- * A thin bar across the top of the page while the next page loads. It
- * creeps towards 85% while loading, then fills and fades out.
+ * A thin accent bar across the top of the window while the next page
+ * loads: it jumps in, creeps towards the end in ever smaller steps, then
+ * fills and fades out once the page is there.
  */
 export function NavigationProgress() {
   const pathname = usePathname()
   const search = useSearchParams().toString()
-  const [phase, setPhase] = useState<Phase>('idle')
-  const phaseRef = useRef(phase)
-  phaseRef.current = phase
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const giveUp = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [bar, setBar] = useState<Bar>({ state: 'idle', progress: 0 })
+  const barRef = useRef(bar)
+  barRef.current = bar
 
   useEffect(() => {
-    const start = () => {
-      clearTimeout(timer.current)
-      clearTimeout(giveUp.current)
-      timer.current = setTimeout(() => setPhase('loading'), SHOW_AFTER_MS)
-      giveUp.current = setTimeout(() => {
-        clearTimeout(timer.current)
-        setPhase('idle')
-      }, GIVE_UP_AFTER_MS)
+    let show: ReturnType<typeof setTimeout> | undefined
+    let giveUp: ReturnType<typeof setTimeout> | undefined
+    let trickle: ReturnType<typeof setInterval> | undefined
+    let hide: ReturnType<typeof setTimeout> | undefined
+    let frame = 0
+
+    const begin = () => {
+      clearTimeout(hide)
+      setBar((b) =>
+        b.state === 'loading' ? b : { state: 'loading', progress: 0.12 + Math.random() * 0.1 },
+      )
+      clearInterval(trickle)
+      // Each step covers a share of what's left, so it slows near the end
+      // but never stops or reaches it.
+      trickle = setInterval(() => {
+        setBar((b) =>
+          b.state === 'loading'
+            ? { ...b, progress: b.progress + (0.94 - b.progress) * (0.04 + Math.random() * 0.08) }
+            : b,
+        )
+      }, TRICKLE_MS)
     }
+
+    const finish = () => {
+      clearTimeout(show)
+      show = undefined
+      clearInterval(trickle)
+      if (barRef.current.state !== 'loading') return
+      setBar({ state: 'done', progress: 1 })
+      hide = setTimeout(() => setBar({ state: 'idle', progress: 0 }), 450)
+    }
+
+    // Changes come in bursts (the URL changes in the same commit that swaps
+    // one skeleton for another), so settle them once per frame.
+    const sync = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const busy = store.navigating || store.skeletons > 0
+        if (!busy) return finish()
+        if (barRef.current.state === 'loading' || show) return
+        show = setTimeout(() => {
+          show = undefined
+          if (store.navigating || store.skeletons > 0) begin()
+        }, SHOW_AFTER_MS)
+      })
+    }
+
+    const onStart = () => {
+      clearTimeout(giveUp)
+      if (store.navigating) {
+        giveUp = setTimeout(() => {
+          store.navigating = false
+          store.emit()
+        }, GIVE_UP_AFTER_MS)
+      }
+      sync()
+    }
+
     const onClick = (event: MouseEvent) => {
-      if (isInAppNavigation(event)) start()
+      if (isInAppNavigation(event)) startNavigation()
     }
-    listeners.add(start)
+
+    store.listeners.add(onStart)
     document.addEventListener('click', onClick)
+    sync()
     return () => {
-      listeners.delete(start)
+      store.listeners.delete(onStart)
       document.removeEventListener('click', onClick)
+      clearTimeout(show)
+      clearTimeout(giveUp)
+      clearTimeout(hide)
+      clearInterval(trickle)
+      cancelAnimationFrame(frame)
     }
   }, [])
 
-  // The URL changed: the navigation is done.
+  // The URL changed: the navigation itself is done (a skeleton may still be
+  // loading the page).
   useEffect(() => {
-    clearTimeout(timer.current)
-    clearTimeout(giveUp.current)
-    if (phaseRef.current !== 'loading') return
-    setPhase('done')
-    timer.current = setTimeout(() => setPhase('idle'), 400)
+    if (!store.navigating) return
+    store.navigating = false
+    store.emit()
   }, [pathname, search])
 
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-0.5"
+      data-slot="navigation-progress"
+      data-state={bar.state}
+      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[2.5px]"
     >
       <div
         className={cn(
-          'h-full origin-left bg-primary shadow-[0_0_8px_var(--accent)]',
-          phase === 'idle' && 'scale-x-0 opacity-0 transition-none',
-          phase === 'loading' &&
-            'scale-x-[0.85] opacity-100 transition-transform duration-[6000ms] ease-out',
-          phase === 'done' &&
-            'scale-x-100 opacity-0 transition-[transform,opacity] duration-300 ease-out',
+          'relative h-full w-full bg-linear-to-r from-primary/40 via-primary/85 to-primary',
+          'transition-[transform,opacity] ease-out-quint',
+          bar.state === 'idle' && 'opacity-0 duration-0',
+          bar.state === 'loading' && 'opacity-100 duration-500',
+          bar.state === 'done' && 'opacity-0 duration-300 [transition-delay:0ms,180ms]',
         )}
-      />
+        style={{ transform: `translateX(${(bar.progress - 1) * 100}%)` }}
+      >
+        {/* The glowing tip. */}
+        <div className="absolute top-0 right-0 h-full w-24 shadow-[0_0_10px_var(--accent),0_0_4px_var(--accent)]" />
+      </div>
     </div>
   )
 }

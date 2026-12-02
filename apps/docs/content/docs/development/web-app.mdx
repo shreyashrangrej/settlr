@@ -129,7 +129,12 @@ passed down.
 
 Use `next/link` with string hrefs, `<NavLink>` for links that show the
 current page, and `useAppRouter()` instead of `useRouter()` so the top
-progress bar shows. Nested pages pass `back={{ fallback, label }}` to
+progress bar shows. The bar (`navigation-progress.tsx`) starts on in-app
+link clicks and `useAppRouter()` navigations, creeps forward while the next
+page loads and keeps going while a page's loading skeleton is on screen
+(the skeletons in `skeletons.tsx` render `<NavigationPending />`), since
+with a `loading.tsx` the URL changes at once and the page streams in
+behind it. Nested pages pass `back={{ fallback, label }}` to
 `PageHeader`.
 
 ## UI

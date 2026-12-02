@@ -282,7 +282,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `providers.tsx` (Convex + TanStack Query clients, `useSession()`),
   `prefetched.tsx` (`<Prefetched>`), `client-only.tsx` (`<ClientOnly>`),
   `nav-link.tsx` (`<NavLink>`, sets `data-status="active"`),
-  `navigation-progress.tsx` (top bar, `useAppRouter()`),
+  `navigation-progress.tsx` (the top progress bar, `useAppRouter()`;
+  it also runs while a skeleton renders `<NavigationPending />`),
   `route-transition.tsx` (the page rises in when you move to another page;
   a group's or friend's sub-pages count as one page, so their shared header
   doesn't jump).

@@ -1,3 +1,4 @@
+import { NavigationPending } from '#/components/navigation-progress'
 import { Skeleton } from '#/components/ui/skeleton'
 import { cn } from '#/lib/utils'
 
@@ -8,6 +9,8 @@ import { cn } from '#/lib/utils'
 function Status({ children }: { children: React.ReactNode }) {
   return (
     <div role="status" aria-live="polite" aria-label="Loading">
+      {/* The top progress bar runs while a skeleton is up. */}
+      <NavigationPending />
       {children}
     </div>
   )
