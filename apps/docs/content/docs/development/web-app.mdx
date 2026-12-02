@@ -112,7 +112,9 @@ behave alike:
   table or an empty state with "Clear filters", "Show more"),
   `ExpenseTable` (Description, Date, the page's own `columns`, Amount,
   actions), `ExpenseRow` (icon tile, title with a receipt link, a muted
-  line under it; a column hidden on narrow screens folds into that line)
+  line under it; a column hidden in a narrow table folds into that line;
+  the columns follow the table's own width, a container query, since the
+  same table sits full width on list pages and in a column on the dashboard)
   and `RowActions` (edit, as a link or a dialog, and a confirmed delete).
 
 ## Hydration safety

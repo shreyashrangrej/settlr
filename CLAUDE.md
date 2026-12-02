@@ -395,7 +395,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (`src/components/stat-card.tsx`), lists of records are tables whose extra
   columns appear on wider screens (`hidden md:table-cell`, with the details
   folded into the first cell below that); expense lists get this from
-  `ExpenseTable`/`ExpenseRow`, so build new ones on those. Expense pages
+  `ExpenseTable`/`ExpenseRow` (by the table's own width, a container
+  query, since the dashboard shows it in a narrow column), so build new
+  ones on those. Expense pages
   (a group, a friend, personal, all expenses) share one shape: `PageHeader`
   with a `PageIcon` or avatar, outline secondary buttons and a primary "Add
   expense", then `ExpensePage` (stats strip, then the list beside the side

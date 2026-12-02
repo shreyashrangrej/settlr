@@ -42,35 +42,38 @@ import { cn } from '#/lib/utils'
 // edge inside it, and a "show more" link. Rows have the same shape
 // everywhere: an icon tile and the description with a faint line under
 // it, the date, the section's own columns, the amount and a "⋯" menu with
-// Edit and Delete. Columns hidden on narrow screens fold into the faint
+// Edit and Delete. Columns hidden in narrow tables fold into the faint
 // line instead.
 
-/** The viewport width from which a column has its own cell. */
-type Breakpoint = 'md' | 'lg' | 'xl' | '2xl'
+/**
+ * The table's own width (a container query, not the window's: the same
+ * table sits full width on a list page and in a narrow column on the
+ * dashboard) from which a column has its own cell. Each step leaves the
+ * description about 160px or more beside the fixed-width columns.
+ */
+type Breakpoint = 'date' | 'third' | 'fourth'
 
 // Whole class names, so Tailwind sees them.
 const SHOW: Record<Breakpoint, string> = {
-  md: 'hidden md:table-cell',
-  lg: 'hidden lg:table-cell',
-  xl: 'hidden xl:table-cell',
-  '2xl': 'hidden 2xl:table-cell',
+  date: 'hidden @min-[30rem]:table-cell',
+  third: 'hidden @min-[40rem]:table-cell',
+  fourth: 'hidden @min-[46rem]:table-cell',
 }
 const FOLD: Record<Breakpoint, string> = {
-  md: 'md:hidden',
-  lg: 'lg:hidden',
-  xl: 'xl:hidden',
-  '2xl': '2xl:hidden',
+  date: '@min-[30rem]:hidden',
+  third: '@min-[40rem]:hidden',
+  fourth: '@min-[46rem]:hidden',
 }
 
 type ExpenseColumn = {
   label: string
   /** A fixed width such as `w-32`; the description takes the rest. */
   width: string
-  /** Shown from this breakpoint, folded into the faint line below it. */
+  /** Shown from this table width, folded into the faint line below it. */
   from: Breakpoint
 }
 
-const DATE_COLUMN: ExpenseColumn = { label: 'Date', width: 'w-28', from: 'md' }
+const DATE_COLUMN: ExpenseColumn = { label: 'Date', width: 'w-28', from: 'date' }
 
 type TableLayout = { columns: Array<ExpenseColumn>; actions: boolean }
 const LayoutContext = createContext<TableLayout>({ columns: [], actions: false })
@@ -156,13 +159,13 @@ function ExpenseEmpty({ icon, title, description, clearHref }: EmptyState) {
 
 /**
  * The two middle columns every expense table has, so the columns sit in the
- * same place on every page: the third from `md` (who paid, or where it
- * lives) and the fourth from `xl` (the split, or who paid).
+ * same place on every page: the third (who paid, or where it lives) and,
+ * in wider tables, the fourth (the split, or who paid).
  */
 function middleColumns([third, fourth]: [string, string]): Array<ExpenseColumn> {
   return [
-    { label: third, width: 'w-32', from: 'md' },
-    { label: fourth, width: 'w-28', from: 'xl' },
+    { label: third, width: 'w-32', from: 'third' },
+    { label: fourth, width: 'w-28', from: 'fourth' },
   ]
 }
 
@@ -188,27 +191,29 @@ export function ExpenseTable({
   const columns = middleColumns(labels)
   return (
     <LayoutContext value={{ columns, actions }}>
-      <Table className="table-fixed">
-        <TableHeader>
-          <TableRow>
-            <TableHead>{first}</TableHead>
-            {[DATE_COLUMN, ...columns].map((column) => (
-              <TableHead key={column.label} className={cn(SHOW[column.from], column.width)}>
-                {column.label}
-              </TableHead>
-            ))}
-            {/* Wide enough from `sm` for "Your share" and a six-figure amount
-                (about 140px of text). */}
-            <TableHead className="w-32 text-right sm:w-40">{amount}</TableHead>
-            {actions && (
-              <TableHead className="w-12">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>{children}</TableBody>
-      </Table>
+      <div className="@container">
+        <Table className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{first}</TableHead>
+              {[DATE_COLUMN, ...columns].map((column) => (
+                <TableHead key={column.label} className={cn(SHOW[column.from], column.width)}>
+                  {column.label}
+                </TableHead>
+              ))}
+              {/* Wide enough from `sm` for "Your share" and a six-figure amount
+                  (about 140px of text). */}
+              <TableHead className="w-32 text-right sm:w-40">{amount}</TableHead>
+              {actions && (
+                <TableHead className="w-12">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>{children}</TableBody>
+        </Table>
+      </div>
     </LayoutContext>
   )
 }
@@ -268,7 +273,10 @@ export function ExpenseRow({
       <TableCell className="font-medium">
         <span className="flex items-center gap-2.5">
           {icon}
-          <span className="grid min-w-0">
+          {/* `grid-cols-1` (a minmax(0, 1fr) track), not the default auto
+              track: that one grows to the title row's full width, so a long
+              title ran over the Date column instead of truncating. */}
+          <span className="grid min-w-0 grid-cols-1">
             <span className="flex items-center gap-1">
               {href ? (
                 <Link
