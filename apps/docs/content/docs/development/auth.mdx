@@ -51,6 +51,13 @@ Layouts don't re-render on client navigation, so:
 
 The `(app)` route group's layout redirects signed-out visitors to `/`.
 
+Server renders don't mint a Convex JWT each time: `jwtCache` in
+`auth.server.ts` reads the one cached in the `convex_jwt` cookie, which
+Better Auth sets at sign-in and whenever the browser fetches a token. A
+cached token a query rejects is replaced and the query retried. The name
+shown in the shell comes from that token, so `updateName` fetches a new one
+before the page refreshes.
+
 ## The Android app
 
 The app in `apps/mobile` signs in with the same accounts through
@@ -67,7 +74,9 @@ the `expo()` server plugin in `convex/auth.ts`, and `expoClient` in
   signed in across restarts.
 - Google opens in an in-app browser through `/expo-authorization-proxy`,
   which sets the OAuth state cookie, and comes back to the app's deep link
-  with the session in the URL. Google returns to `SITE_URL`, so the state
+  with the session in the URL. The proxy redirects anywhere it's given, so
+  a `before` hook in `mcpBridge` (`convex/auth.ts`) refuses any
+  `authorizationURL` that isn't `https://accounts.google.com`. Google returns to `SITE_URL`, so the state
   cookie has to be set there: the app talks to `EXPO_PUBLIC_SITE_URL` (the
   web app, whose `/api/auth/*` route forwards to Convex), not to the
   `.convex.site` URL.
@@ -82,6 +91,16 @@ sign in go in `TRUSTED_ORIGINS` (comma-separated). On a dev deployment whose
 sign in locally with email codes; Google always returns to `SITE_URL`. Add
 `exp://` to sign in from Expo Go (the dev deployment has
 `http://localhost:3000,exp://`).
+
+<Callout type="warn">
+Don't trust `exp://` or `localhost` on a deployment real people sign in to.
+A Google sign-in returns to a trusted custom-scheme URL with the session in
+it, so with `exp://` trusted, a link that finishes a sign-in someone else
+started can hand the session to an `exp://` address of the attacker's
+choosing. The same goes for `settlr://` on a phone where another app claims
+that scheme; Android App Links (an `https://` return with
+`assetlinks.json`) close that.
+</Callout>
 
 ## OAuth for MCP clients
 

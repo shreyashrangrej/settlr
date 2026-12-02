@@ -208,3 +208,31 @@ describe('reminders', () => {
     await expect(remind(REMINDER_EMAILS_PER_DAY + 1)).rejects.toThrow('reminders a day')
   })
 })
+
+describe('a single entry', () => {
+  test('matches the ledger’s row, and is null for anyone else or another friend', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const friendId = await alice.mutation(api.friends.create, { name: 'Sam' })
+    const otherFriend = await alice.mutation(api.friends.create, { name: 'Lee' })
+    const entryId = await alice.mutation(api.friends.addExpense, {
+      friendId,
+      ...dinner,
+      paidBy: 'me',
+      split: 'equal',
+    })
+    const ledger = await alice.query(api.friends.entries, {
+      friendId,
+      q: '',
+      category: 'all',
+      paidBy: '',
+      sort: 'date',
+      order: 'desc',
+      limit: 10,
+    })
+    expect(await alice.query(api.friends.entry, { friendId, entryId })).toEqual(ledger.items[0])
+    expect(await alice.query(api.friends.entry, { friendId: otherFriend, entryId })).toBeNull()
+    expect(await alice.query(api.friends.entry, { friendId, entryId: 'not-an-id' })).toBeNull()
+    expect(await as(t, 'Mallory').query(api.friends.entry, { friendId, entryId })).toBeNull()
+  })
+})

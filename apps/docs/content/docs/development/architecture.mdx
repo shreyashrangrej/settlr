@@ -99,7 +99,7 @@ signs in through the web app's auth route (see
 | `expenses.ts` | `month`: every expense you're part of in a month, across groups, friends and personal (the All expenses page and the dashboard's recent list) |
 | `budgets.ts` | Budgets, category limits and the month's spending across everything |
 | `notifications.ts` | Notifications, accepting and declining friend requests |
-| `receipts.ts` | Receipt uploads and viewing |
+| `receipts.ts` | Receipt uploads (capped per day), the `/receipt` route that serves files through signed per-viewer links, and the daily sweep of orphaned uploads |
 | `trash.ts` | Deleted expenses: list, restore, delete for good, and the daily purge |
 | `recurring.ts` | Recurring templates, upcoming bills, and `processDue`, which the daily cron runs |
 | `profiles.ts` | Account settings kept on the server: UPI id, weekly digest, inbox address |
@@ -110,10 +110,11 @@ signs in through the web app's auth route (see
 | `digest.ts`, `notifyEmail.ts`, `email.ts` | The weekly digest, reminder emails, and sending email through Resend (sign-in codes too) |
 | `assistant.ts`, `chats.ts` | The chat assistant (an action calling OpenRouter), and saved chats |
 | `mcp.ts` | The same tools over MCP, and the connected apps |
-| `crons.ts` | Daily: recurring expenses and emptying the trash. Mondays: the weekly digest |
-| `auth.ts`, `auth.config.ts`, `http.ts` | Better Auth running inside Convex; `http.ts` also mounts `/inbound-email` |
+| `retention.ts` | The daily purge of old notifications, handled inbox emails and ended rate-limit windows |
+| `crons.ts` | Daily: recurring expenses, emptying the trash, the orphaned-upload sweep and `retention.purge`. Mondays: the weekly digest |
+| `auth.ts`, `auth.config.ts`, `http.ts` | Better Auth running inside Convex; `http.ts` also mounts `/inbound-email`, `/receipt` and the digest's `/unsubscribe` |
 | `convex.config.ts` | The Better Auth component and the typed environment variables |
-| `lib/` | `requireUser` (`auth.ts`), value checks (`input.ts`), enum validators (`validators.ts`), balance math (`ledger.ts`), unequal group splits (`groupSplit.ts`), mirrored friend ledgers (`friendship.ts`), receipts, notifications and group activity, the assistant's tools and OpenRouter client, reading expenses from photos and emails (`extract.ts`), link tokens |
+| `lib/` | `requireUser` (`auth.ts`), value checks (`input.ts`), enum validators (`validators.ts`), balance math (`ledger.ts`), unequal group splits (`groupSplit.ts`), mirrored friend ledgers (`friendship.ts`), receipts, notifications and group activity, the assistant's tools and OpenRouter client, reading expenses from photos and emails (`extract.ts`), link tokens, signed links (`sign.ts`) |
 
 ## Principles
 

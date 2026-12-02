@@ -6,10 +6,14 @@ import { requireUser } from './lib/auth'
 // Caps on things that cost money or reach other people's inboxes: AI calls,
 // reminder emails and sign-in codes. Each key gets a fixed window.
 
-const HOUR = 60 * 60 * 1000
+export const HOUR = 60 * 60 * 1000
 export const DAY = 24 * HOUR
 export const AI_PER_DAY = 100
 export const REMINDER_EMAILS_PER_DAY = 20
+// Across every account, so free accounts can't add up to a spam run.
+export const REMINDER_EMAILS_PER_DAY_TOTAL = 500
+export const COMMENTS_PER_HOUR = 60
+export const FRIEND_REQUESTS_PER_DAY = 30
 const SIGN_IN_CODES_PER_HOUR = 5
 
 /**
@@ -50,7 +54,7 @@ export const ai = internalMutation({
 /** Whether another sign-in code may be emailed to `email` this hour. */
 export const signInCode = internalMutation({
   args: { email: v.string() },
-  // shortcut: one row per address ever asked for; purge old rows if this table grows large.
+  // Rows whose window has ended are cleared daily (retention.ts).
   handler: async (ctx, args) =>
     await withinLimit(ctx, `signin:${args.email.toLowerCase()}`, SIGN_IN_CODES_PER_HOUR, HOUR),
 })

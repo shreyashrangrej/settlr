@@ -21,6 +21,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Report only: better-auth is pinned to the version
+      # @convex-dev/better-auth supports (see CLAUDE.md), and its open
+      # advisories need plugins Settlr doesn't use.
+      - name: Dependency advisories
+        run: pnpm audit --audit-level high
+        continue-on-error: true
       - run: pnpm typecheck
       - name: Unit tests (backend and Android app)
         run: pnpm test

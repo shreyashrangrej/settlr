@@ -1,9 +1,10 @@
 import { ConvexError, v } from 'convex/values'
 
 import { internal } from './_generated/api'
-import { internalMutation, mutation, query } from './_generated/server'
+import type { Doc } from './_generated/dataModel'
+import { internalMutation, mutation, query, type QueryCtx } from './_generated/server'
 import { record, requireFriend } from './friends'
-import { insertGroupExpense, requireGroup } from './groups'
+import { MAX_GROUPS, insertGroupExpense, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
 import { deleteReceipt } from './lib/receipts'
 
@@ -13,16 +14,52 @@ import { deleteReceipt } from './lib/receipts'
 
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000
 
-/** Your deleted expenses, newest first. */
+// A trashed group expense can be restored by whoever deleted it and by the
+// group's owner, so a member can't quietly make one disappear. Only the
+// owner can delete one for good before the 30 days are up.
+async function ownsGroupOf(ctx: QueryCtx, userId: string, row: Doc<'trash'>) {
+  if (row.item.kind !== 'group') return false
+  const group = await ctx.db.get('groups', row.item.groupId)
+  return group?.userId === userId
+}
+
+async function canRestore(ctx: QueryCtx, userId: string, row: Doc<'trash'>) {
+  return row.userId === userId || (await ownsGroupOf(ctx, userId, row))
+}
+
+/**
+ * Your deleted expenses, plus group expenses others deleted from groups you
+ * own, newest first.
+ */
 export const list = query({
   args: {},
   handler: async (ctx) => {
     const { userId } = await requireUser(ctx)
-    const rows = await ctx.db
+    const mine = await ctx.db
       .query('trash')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
       .order('desc')
       .take(200)
+    const owned = await ctx.db
+      .query('groups')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .take(MAX_GROUPS)
+    const others = (
+      await Promise.all(
+        owned.map((group) =>
+          ctx.db
+            .query('trash')
+            .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
+            .order('desc')
+            .take(50),
+        ),
+      )
+    )
+      .flat()
+      .filter((row) => row.userId !== userId)
+    const rows = [...mine, ...others]
+      .sort((a, b) => b._creationTime - a._creationTime)
+      .slice(0, 200)
     return rows.map((row) => ({
       id: row._id,
       deletedAt: row._creationTime,
@@ -34,6 +71,8 @@ export const list = query({
       where: row.where ?? null,
       date: row.item.expense.date,
       category: row.item.expense.category,
+      // Someone else deleted it (from a group you own).
+      deletedBy: row.userId === userId ? null : (row.deletedByName ?? 'A member'),
     }))
   },
 })
@@ -44,7 +83,7 @@ export const restore = mutation({
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
     const row = await ctx.db.get('trash', args.trashId)
-    if (!row || row.userId !== me.userId) {
+    if (!row || !(await canRestore(ctx, me.userId, row))) {
       throw new ConvexError('That expense is no longer in your trash.')
     }
     const item = row.item
@@ -86,7 +125,15 @@ export const purge = mutation({
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
     const row = await ctx.db.get('trash', args.trashId)
-    if (!row || row.userId !== userId) return null
+    if (!row || !(await canRestore(ctx, userId, row))) return null
+    if (row.item.kind === 'group' && !(await ownsGroupOf(ctx, userId, row))) {
+      const group = await ctx.db.get('groups', row.item.groupId)
+      if (group) {
+        throw new ConvexError(
+          `Only ${group.name}’s owner can delete this for good. It clears itself after 30 days.`,
+        )
+      }
+    }
     if (row.item.expense.receiptId) await deleteReceipt(ctx, row.item.expense.receiptId)
     await ctx.db.delete('trash', row._id)
     return null

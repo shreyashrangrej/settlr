@@ -35,7 +35,6 @@ export default function SpendingScreen() {
   const [limit, setLimit] = useState(PAGE)
   const [picked, setPicked] = useState<Currency | null>(null)
 
-  const spending = useQuery(api.budgets.monthSpending, { month })
   const budgets = useQuery(api.budgets.list)
   const list = useQuery(api.expenses.month, {
     month,
@@ -47,6 +46,8 @@ export default function SpendingScreen() {
     limit,
     ...(tag ? { tag } : {}),
   })
+  // The whole month's totals (not just the filtered list) come with it.
+  const spending = list?.spending
 
   const currencies = (spending ?? []).map((s) => s.currency)
   const budgetCurrency = budgets?.find((b) => currencies.includes(b.currency))?.currency ?? budgets?.[0]?.currency

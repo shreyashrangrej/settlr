@@ -17,6 +17,20 @@ test('a friend: add them, share an expense, settle everything', async ({ user: {
   await expect(seen(page, 'Coffee beans')).toBeVisible()
   await expect(seen(page, 'Sam owes you')).toBeVisible()
 
+  // The expense opens on its own (friends.entry), and its edit sheet starts
+  // from it.
+  await seen(page, 'Coffee beans').click()
+  await expect(page.getByRole('heading', { name: 'Coffee beans' })).toBeVisible()
+  await button(page, 'Edit').click()
+  await expect(seen(page, 'Edit expense')).toBeVisible()
+  await expect(page.getByLabel(/^Amount ₹1,200/).filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByLabel('Description').filter({ visible: true }).first()).toHaveValue(
+    'Coffee beans',
+  )
+  await page.goBack()
+  await page.goBack()
+  await expect(seen(page, 'Only you see this ledger')).toBeVisible()
+
   // Home shows it: in the hero and under Settle next.
   await page.goBack()
   await page.getByRole('tab', { name: 'Home' }).click()

@@ -12,6 +12,35 @@ import { category, currency } from './lib/validators'
 const MAX_PER_MONTH = 1000
 
 /** One month of the caller's own spending, newest first, with totals. */
+// One expense as `month` and `expense` return it.
+function expenseView(e: Doc<'personalExpenses'>) {
+  return {
+    id: e._id,
+    description: e.description,
+    amountCents: e.amountCents,
+    currency: e.currency,
+    category: e.category,
+    date: e.date,
+    receiptId: e.receiptId ?? null,
+    tags: e.tags ?? [],
+    recurring: e.recurringId !== undefined,
+  }
+}
+
+/**
+ * One of your personal expenses, shaped like a `month` item, or null if
+ * it's missing or not yours.
+ */
+export const expense = query({
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    const { userId } = await requireUser(ctx)
+    const id = ctx.db.normalizeId('personalExpenses', args.id)
+    const expense = id ? await ctx.db.get('personalExpenses', id) : null
+    return expense && expense.userId === userId ? expenseView(expense) : null
+  },
+})
+
 export const month = query({
   args: { month: v.string() },
   handler: async (ctx, args) => {
@@ -48,17 +77,7 @@ export const month = query({
 
     return {
       month,
-      items: items.map((e) => ({
-        id: e._id,
-        description: e.description,
-        amountCents: e.amountCents,
-        currency: e.currency,
-        category: e.category,
-        date: e.date,
-        receiptId: e.receiptId ?? null,
-        tags: e.tags ?? [],
-        recurring: e.recurringId !== undefined,
-      })),
+      items: items.map(expenseView),
       truncated: rows.length > MAX_PER_MONTH,
       totals: [...totals]
         .map(([currency, cents]) => ({ currency, cents }))

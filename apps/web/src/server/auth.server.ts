@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { convexBetterAuthNextJs } from '@convex-dev/better-auth/nextjs'
+import { ConvexError } from 'convex/values'
 import { unstable_rethrow } from 'next/navigation'
 import { cache } from 'react'
 
@@ -11,15 +12,28 @@ import type { AuthUser } from '#/lib/types'
 // `getToken` reads the Convex JWT for the current request's session, and
 // `fetchAuthQuery` runs a Convex query as the signed-in user. The
 // `server-only` import fails the build if this reaches a client bundle.
+//
+// The JWT is cached in the `convex_jwt` cookie Better Auth sets at sign-in
+// and whenever the browser fetches a token, so rendering a page doesn't
+// mint one with a round trip to Convex each time. A cached token that a
+// query rejects for any reason other than the app's own errors is replaced
+// with a fresh one and the query retried.
 export const { handler, getToken, fetchAuthQuery } = convexBetterAuthNextJs({
   convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL!,
   convexSiteUrl: process.env.NEXT_PUBLIC_CONVEX_SITE_URL!,
+  jwtCache: {
+    enabled: true,
+    // Errors the app throws itself (ConvexError) won't change with a new
+    // token, so they're not retried.
+    isAuthError: (error) => error instanceof ConvexError,
+  },
 })
 
-// The user fields Better Auth puts in the Convex JWT. `getToken` mints the
-// token fresh for each request, so a name change shows up right away. The
-// token comes straight from our auth backend, so it's decoded, not verified;
-// only use this for display, never for authorization.
+// The user fields Better Auth puts in the Convex JWT. The token is the one
+// cached in the cookie, so a name change shows up once it's replaced
+// (`updateName` in lib/auth-client.ts fetches a new one). The token comes
+// straight from our auth backend, so it's decoded, not verified; only use
+// this for display, never for authorization.
 function userFromToken(token: string): AuthUser {
   const payload = token.split('.')[1] ?? ''
   const claims: Record<string, unknown> = JSON.parse(

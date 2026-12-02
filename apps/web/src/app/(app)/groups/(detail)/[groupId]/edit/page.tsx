@@ -8,11 +8,20 @@ import { EditGroupView } from './view'
 export const metadata: Metadata = { title: 'Edit group · Settlr' }
 
 // SSR: full. The form starts from the group the layout already loaded; your
-// connected friends are prefetched for linking members to their accounts.
-export default async function EditGroupPage() {
-  const friends = await prefetchQuery(api.friends.list, {})
+// connected friends, and which member each one is, are prefetched for
+// linking members to their accounts.
+export default async function EditGroupPage({
+  params,
+}: {
+  params: Promise<{ groupId: string }>
+}) {
+  const { groupId } = await params
+  const [friends, memberFriends] = await Promise.all([
+    prefetchQuery(api.friends.list, {}),
+    prefetchQuery(api.groups.memberFriends, { groupId }),
+  ])
   return (
-    <Prefetched queries={[friends.entry]}>
+    <Prefetched queries={[friends.entry, memberFriends.entry]}>
       <EditGroupView />
     </Prefetched>
   )

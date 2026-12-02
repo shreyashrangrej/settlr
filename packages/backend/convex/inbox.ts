@@ -12,6 +12,7 @@ import {
 import { requireUser } from './lib/auth'
 import { extractExpense } from './lib/extract'
 import * as input from './lib/input'
+import { sameText } from './lib/sign'
 import { category, currency } from './lib/validators'
 
 // The email inbox: people forward receipts and bills to their own address
@@ -49,7 +50,7 @@ export const receiveHttp = httpAction(async (ctx, request) => {
   const secret = env.INBOUND_EMAIL_SECRET
   const domain = env.INBOUND_EMAIL_DOMAIN?.toLowerCase()
   if (!secret || !domain) return new Response('Inbox is off', { status: 404 })
-  if (request.headers.get('x-inbound-secret') !== secret) {
+  if (!sameText(request.headers.get('x-inbound-secret') ?? '', secret)) {
     return new Response('Unauthorized', { status: 401 })
   }
   let body: unknown

@@ -11,3 +11,10 @@ overrides:
   '@tanstack/react-start': '-'
   # rolldown 1.3.4 (Vite's bundler) was published without its tarball.
   rolldown: 1.3.3
+  # Patched releases of transitive dependencies with advisories (same major).
+  ws@>=7.0.0 <7.5.14: ^7.5.14
+  ws@>=8.0.0 <8.23.0: ^8.23.0
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
+  terser@>=5.0.0 <5.51.3: ^5.51.3
+  node-forge@<1.4.4: ^1.4.4
+  source-map-js@>=1.0.0 <1.2.2: ^1.2.2

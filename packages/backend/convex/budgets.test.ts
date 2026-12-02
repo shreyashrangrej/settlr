@@ -62,4 +62,18 @@ test('a month’s spending is your share from every source, like the Expenses pa
     ['USD', 501],
     ['GBP', 0],
   ])
+  // The list carries the same spending, so screens need one subscription.
+  expect(list.spending).toEqual(await alice.query(api.budgets.monthSpending, { month }))
+  // Filtering the list doesn't change the month's spending.
+  const filtered = await alice.query(api.expenses.month, {
+    month,
+    q: 'taxi',
+    category: 'all',
+    source: 'friend',
+    sort: 'date',
+    order: 'desc',
+    limit: 1,
+  })
+  expect(filtered.items).toHaveLength(1)
+  expect(filtered.spending).toEqual(list.spending)
 })

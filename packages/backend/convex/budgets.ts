@@ -1,8 +1,7 @@
 import { ConvexError, v } from 'convex/values'
 
-import type { Doc } from './_generated/dataModel'
 import { mutation, query } from './_generated/server'
-import { monthItems } from './expenses'
+import { monthItems, spendingOf } from './expenses'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
 import { category, currency } from './lib/validators'
@@ -11,7 +10,6 @@ import { category, currency } from './lib/validators'
 // of expenses with friends and in groups. There are only a handful of
 // currencies, so a user has at most one budget each.
 
-type Currency = Doc<'budgets'>['currency']
 
 /**
  * What you spent in a month, per currency: personal expenses, your share of
@@ -23,26 +21,7 @@ export const monthSpending = query({
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
     const { items } = await monthItems(ctx, userId, input.isoMonth(args.month))
-    const field = { personal: 'personal', friend: 'friends', group: 'groups' } as const
-    const totals = new Map<
-      Currency,
-      { personal: number; friends: number; groups: number; byCategory: Record<string, number> }
-    >()
-    for (const item of items) {
-      if (!item.shareCents) continue
-      const row = totals.get(item.currency) ?? { personal: 0, friends: 0, groups: 0, byCategory: {} }
-      row[field[item.source]] += item.shareCents
-      row.byCategory[item.category] = (row.byCategory[item.category] ?? 0) + item.shareCents
-      totals.set(item.currency, row)
-    }
-
-    return [...totals]
-      .map(([currency, row]) => ({
-        currency,
-        ...row,
-        total: row.personal + row.friends + row.groups,
-      }))
-      .sort((a, b) => b.total - a.total)
+    return spendingOf(items)
   },
 })
 

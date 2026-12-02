@@ -34,7 +34,6 @@ export default function HomeScreen() {
   const friends = useQuery(api.friends.list)
   const groups = useQuery(api.groups.list)
   const budgets = useQuery(api.budgets.list)
-  const spending = useQuery(api.budgets.monthSpending, { month })
   const recent = useQuery(api.expenses.month, {
     month,
     q: '',
@@ -44,6 +43,8 @@ export default function HomeScreen() {
     order: 'desc',
     limit: 5,
   })
+  // The month's totals come with the list, so the month is read once.
+  const spending = recent?.spending
   const unread = useQuery(api.notifications.unreadCount)
   const upcoming = useQuery(api.recurring.upcoming, { today, days: 14 })
 

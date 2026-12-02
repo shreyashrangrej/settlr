@@ -30,7 +30,7 @@ export function TrashView() {
     <>
       <PageHeader
         title="Trash"
-        description="Expenses you deleted. They’re kept for 30 days, then deleted with their receipts."
+        description="Expenses you deleted, and ones members deleted from groups you own. They’re kept for 30 days, then deleted with their receipts."
       />
       {rows.length === 0 ? (
         <Empty className="rounded-xl border border-dashed">
@@ -51,7 +51,8 @@ export function TrashView() {
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate font-medium">{r.description}</span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {r.where ?? 'Personal'} · {formatDate(r.date)} · deleted {formatDate(day(r.deletedAt))}, gone after{' '}
+                    {r.where ?? 'Personal'} · {formatDate(r.date)} · deleted
+                    {r.deletedBy ? ` by ${r.deletedBy}` : ''} {formatDate(day(r.deletedAt))}, gone after{' '}
                     {formatDate(day(r.expiresAt))}
                   </span>
                 </div>

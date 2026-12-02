@@ -55,6 +55,11 @@ export async function signInWithGoogle(callbackURL = '/dashboard') {
 export async function updateName(name: string) {
   const { error } = await authClient.updateUser({ name })
   throwIfError(error)
+  // The server renders with the Convex token cached in a cookie, which
+  // carries the name; fetching a token replaces it, so the next render has
+  // the new name.
+  const refreshed = await authClient.convex.token()
+  throwIfError(refreshed.error)
 }
 
 export async function signOut() {

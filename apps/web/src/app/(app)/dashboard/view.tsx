@@ -138,9 +138,11 @@ export function DashboardView({ month, today }: { month: string; today: string }
   const { data: friends } = useSuspenseQuery(convexQuery(api.friends.list, {}))
   const { data: groups } = useSuspenseQuery(convexQuery(api.groups.list, {}))
   const { data: budgets } = useSuspenseQuery(convexQuery(api.budgets.list, {}))
-  const { data: spending } = useSuspenseQuery(
-    convexQuery(api.budgets.monthSpending, { month }),
-  )
+  // The month's spending comes with the recent expenses (one read of the
+  // month, shared with RecentExpenses below).
+  const {
+    data: { spending },
+  } = useSuspenseQuery(convexQuery(api.expenses.month, { month, ...RECENT_ARGS }))
   // The balances list's filter; the totals in Net balance set it too.
   const [filter, setFilter] = useState<Filter>('all')
 

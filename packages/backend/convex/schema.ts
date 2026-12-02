@@ -94,6 +94,9 @@ export default defineSchema({
   )
     .index('by_friendId_and_date', ['friendId', 'date'])
     .index('by_friendId_and_amountCents', ['friendId', 'amountCents'])
+    // The ledger's category and "paid by" filters, newest first.
+    .index('by_friendId_and_category_and_date', ['friendId', 'category', 'date'])
+    .index('by_friendId_and_paidBy_and_date', ['friendId', 'paidBy', 'date'])
     .index('by_userId_and_date', ['userId', 'date'])
     // Only expenses have a description, so a text search finds no payments.
     .searchIndex('search_description', {
@@ -220,6 +223,9 @@ export default defineSchema({
   })
     .index('by_groupId_and_date', ['groupId', 'date'])
     .index('by_groupId_and_amountCents', ['groupId', 'amountCents'])
+    // The list's category and "paid by" filters, newest first.
+    .index('by_groupId_and_category_and_date', ['groupId', 'category', 'date'])
+    .index('by_groupId_and_paidBy_and_date', ['groupId', 'paidBy', 'date'])
     .searchIndex('search_description', {
       searchField: 'description',
       filterFields: ['groupId', 'category', 'paidBy'],
@@ -325,7 +331,11 @@ export default defineSchema({
   // Deleted expenses, kept for 30 days so they can be restored (the toast's
   // Undo, or the Trash page). Their receipts stay until the row is purged.
   trash: defineTable({
+    // Who deleted it. For a group expense, the group's owner can restore it
+    // too (`groupId`), and only the owner can delete it for good.
     userId: v.string(),
+    deletedByName: v.optional(v.string()),
+    groupId: v.optional(v.id('groups')),
     description: v.string(),
     amountCents: v.number(),
     currency,
@@ -379,7 +389,9 @@ export default defineSchema({
         }),
       }),
     ),
-  }).index('by_userId', ['userId']),
+  })
+    .index('by_userId', ['userId'])
+    .index('by_groupId', ['groupId']),
 
   // Expenses that repeat (rent, subscriptions). A daily cron adds each one
   // on `nextDate` as `userId`, then moves `nextDate` on.
@@ -448,5 +460,8 @@ export default defineSchema({
     key: v.string(),
     windowStart: v.number(),
     count: v.number(),
-  }).index('by_key', ['key']),
+  })
+    .index('by_key', ['key'])
+    // For clearing out windows that have ended (retention.ts).
+    .index('by_windowStart', ['windowStart']),
 })

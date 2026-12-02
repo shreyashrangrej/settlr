@@ -19,7 +19,6 @@ export default async function DashboardPage() {
     prefetchQuery(api.groups.list, {}),
     prefetchQuery(api.expenses.month, { month, ...RECENT_ARGS }),
     prefetchQuery(api.budgets.list, {}),
-    prefetchQuery(api.budgets.monthSpending, { month }),
   ])
   return (
     <Prefetched queries={queries.map((q) => q.entry)}>

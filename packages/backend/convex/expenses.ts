@@ -148,6 +148,33 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
 }
 
 /**
+ * A month's spending (your share) per currency, split by where it was and
+ * by category. `month` returns this too, so screens that already
+ * show the month's expenses don't need a second subscription.
+ */
+export function spendingOf(items: Array<MonthItem>) {
+  const field = { personal: 'personal', friend: 'friends', group: 'groups' } as const
+  const totals = new Map<
+    Currency,
+    { personal: number; friends: number; groups: number; byCategory: Record<string, number> }
+  >()
+  for (const item of items) {
+    if (!item.shareCents) continue
+    const row = totals.get(item.currency) ?? { personal: 0, friends: 0, groups: 0, byCategory: {} }
+    row[field[item.source]] += item.shareCents
+    row.byCategory[item.category] = (row.byCategory[item.category] ?? 0) + item.shareCents
+    totals.set(item.currency, row)
+  }
+  return [...totals]
+    .map(([currency, row]) => ({
+      currency,
+      ...row,
+      total: row.personal + row.friends + row.groups,
+    }))
+    .sort((a, b) => b.total - a.total)
+}
+
+/**
  * The month's expenses across groups, friends and personal, filtered by
  * text, category and source, sorted, and cut to `limit`. The totals and the
  * by-category breakdown cover the whole month (your share), not just the
@@ -237,6 +264,9 @@ export const month = query({
       byCategory: [...byCategory.values()].sort((a, b) => b.cents - a.cents),
       tags: [...new Set(all.flatMap((item) => item.tags))].sort(),
       truncated,
+      // The same as `budgets.monthSpending`, so the dashboard and the
+      // phone's Home and Spending tabs read the month once.
+      spending: spendingOf(all),
     }
   },
 })

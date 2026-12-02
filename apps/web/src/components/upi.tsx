@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import QRCode from 'qrcode'
 import { QrCode, Smartphone } from 'lucide-react'
 
 import { Button, buttonVariants } from '#/components/ui/button'
@@ -64,10 +63,16 @@ export function UpiPay({
   useEffect(() => {
     if (!open) return
     let live = true
-    QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(
-      (out) => live && setSvg(out),
-      () => live && setSvg(null),
-    )
+    // Loaded only when the QR dialog opens, so pages with a UPI button
+    // don't carry it.
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }),
+      )
+      .then(
+        (out) => live && setSvg(out),
+        () => live && setSvg(null),
+      )
     return () => {
       live = false
     }

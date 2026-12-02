@@ -21,6 +21,29 @@ const nextConfig: NextConfig = {
   // TypeScript source from this monorepo.
   transpilePackages: ['@convex-dev/better-auth', '@settlr/shared'],
   env: { NEXT_PUBLIC_COMMIT_SHA: commitSha() },
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: '/:path*', headers: SECURITY_HEADERS }]
+  },
 }
+
+// Sent with every response. `frame-ancestors 'none'` keeps other sites from
+// framing the app, above all the MCP consent page on /connect, where a
+// framed "Approve" click would hand an attacker's client the account. A
+// fuller script policy would need a nonce for the inline theme script.
+const SECURITY_HEADERS = [
+  {
+    key: 'Content-Security-Policy',
+    value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+  },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  },
+]
 
 export default nextConfig

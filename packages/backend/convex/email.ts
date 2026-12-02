@@ -54,7 +54,13 @@ function otpHtml(otp: string) {
  * Sends any email through Resend, or logs it when RESEND_API_KEY isn't set.
  * Throws when Resend rejects it.
  */
-export async function sendEmail(email: { to: string; subject: string; text: string; html: string }) {
+export async function sendEmail(email: {
+  to: string
+  subject: string
+  text: string
+  html: string
+  headers?: Record<string, string>
+}) {
   if (!env.RESEND_API_KEY) {
     console.warn(`[email] RESEND_API_KEY is not set. Would send "${email.subject}" to ${email.to}.`)
     return
@@ -71,6 +77,7 @@ export async function sendEmail(email: { to: string; subject: string; text: stri
       subject: email.subject,
       text: email.text,
       html: email.html,
+      ...(email.headers ? { headers: email.headers } : {}),
     }),
   })
   if (!response.ok) {

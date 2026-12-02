@@ -3,8 +3,15 @@ import { v } from 'convex/values'
 import { formatMoney } from '@settlr/shared/format'
 import type { Currency } from '@settlr/shared/schemas'
 import { internal } from './_generated/api'
-import { env, internalAction, internalMutation, internalQuery } from './_generated/server'
+import {
+  env,
+  httpAction,
+  internalAction,
+  internalMutation,
+  internalQuery,
+} from './_generated/server'
 import { sendEmail } from './email'
+import { sign, verify } from './lib/sign'
 import { myGroups, viewerMemberId } from './groups'
 import { memberNet, myFriendShare, shares } from './lib/ledger'
 
@@ -121,9 +128,67 @@ export const sendOne = internalAction({
         )
       : ['You’re all settled up.']
     const site = env.SITE_URL
-    const text = `Hi ${data.name},\n\nLast week (${from} to ${to}) you spent ${spentLine} across ${data.count} expenses.\n\n${balanceLines.join('\n')}\n\nOpen Settlr: ${site}/dashboard\n\nTurn this email off in Settings.`
-    const html = `<p>Hi ${data.name.replace(/[<>&]/g, '')},</p><p>Last week (${from} to ${to}) you spent <strong>${spentLine}</strong> across ${data.count} expenses.</p><ul>${balanceLines.map((l) => `<li>${l}</li>`).join('')}</ul><p><a href="${site}/dashboard">Open Settlr</a></p><p style="color:#888">Turn this email off in Settings.</p>`
-    await sendEmail({ to: data.email, subject: 'Your week on Settlr', text, html })
+    const unsubscribe = await unsubscribeLink(args.userId)
+    const text = `Hi ${data.name},\n\nLast week (${from} to ${to}) you spent ${spentLine} across ${data.count} expenses.\n\n${balanceLines.join('\n')}\n\nOpen Settlr: ${site}/dashboard\n\nTurn this email off in Settings, or here: ${unsubscribe}`
+    const html = `<p>Hi ${data.name.replace(/[<>&]/g, '')},</p><p>Last week (${from} to ${to}) you spent <strong>${spentLine}</strong> across ${data.count} expenses.</p><ul>${balanceLines.map((l) => `<li>${l}</li>`).join('')}</ul><p><a href="${site}/dashboard">Open Settlr</a></p><p style="color:#888">Turn this email off in Settings, or <a href="${unsubscribe}">unsubscribe</a>.</p>`
+    await sendEmail({
+      to: data.email,
+      subject: 'Your week on Settlr',
+      text,
+      html,
+      // One-click unsubscribe (RFC 8058): mail apps show their own button.
+      headers: {
+        'List-Unsubscribe': `<${unsubscribe}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    })
     return null
   },
+})
+
+// Unsubscribing from the digest without signing in: the email carries a
+// link signed for its recipient. Mail apps POST to it (one-click); a person
+// following it gets a page with a button, since link scanners open links
+// with GET.
+
+const UNSUBSCRIBE = 'digest-unsubscribe'
+
+async function unsubscribeLink(userId: string) {
+  const params = new URLSearchParams({ u: userId, sig: await sign(UNSUBSCRIBE, userId) })
+  return `${env.CONVEX_SITE_URL}/unsubscribe?${params}`
+}
+
+export const unsubscribe = internalMutation({
+  args: { userId: v.string() },
+  handler: async (ctx, args) => {
+    const profile = await ctx.db
+      .query('profiles')
+      .withIndex('by_userId', (q) => q.eq('userId', args.userId))
+      .unique()
+    if (profile?.weeklyDigest) await ctx.db.patch('profiles', profile._id, { weeklyDigest: undefined })
+    return null
+  },
+})
+
+function page(message: string, form = '') {
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Settlr</title><body style="font-family:system-ui,sans-serif;max-width:420px;margin:64px auto;padding:0 16px"><p>${message}</p>${form}</body>`,
+    { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+  )
+}
+
+export const unsubscribeHttp = httpAction(async (ctx, request) => {
+  const params = new URL(request.url).searchParams
+  const userId = params.get('u') ?? ''
+  if (!(await verify(params.get('sig') ?? '', UNSUBSCRIBE, userId))) {
+    return new Response('Not found', { status: 404 })
+  }
+  if (request.method === 'GET') {
+    return page(
+      'Stop the weekly Settlr email?',
+      '<form method="post"><button type="submit">Unsubscribe</button></form>',
+    )
+  }
+  await ctx.runMutation(internal.digest.unsubscribe, { userId })
+  return page('You won’t get the weekly email any more. You can turn it back on in Settings.')
 })

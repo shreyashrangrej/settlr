@@ -160,13 +160,15 @@ Indexes: `by_userId`, `by_paused_and_nextDate` (what the cron reads).
 
 ### `trash`
 
-A deleted expense, kept for 30 days: `userId`, the `description`,
-`amountCents`, `currency` and `where` to list it, and `item`, a union by
-`kind` (`personal`, `friend` with its `friendId`, `group` with its
-`groupId`) holding the fields needed to add it back. Restoring goes
-through the same code that adds an expense, so balances and totals move
-back too. A daily cron (`trash.purgeExpired`) deletes rows older than 30
-days, and their receipts. Index: `by_userId`.
+A deleted expense, kept for 30 days: `userId` (who deleted it) and
+`deletedByName`, the `description`, `amountCents`, `currency` and `where` to
+list it, and `item`, a union by `kind` (`personal`, `friend` with its
+`friendId`, `group` with its `groupId`) holding the fields needed to add it
+back. Group rows also have a top-level `groupId`, so the group's owner can
+list and restore what members deleted; only the owner can purge those early.
+Restoring goes through the same code that adds an expense, so balances and
+totals move back too. A daily cron (`trash.purgeExpired`) deletes rows older
+than 30 days, and their receipts. Indexes: `by_userId`, `by_groupId`.
 
 ## Files, people and messages
 
@@ -206,9 +208,28 @@ when they were found). Index: `by_userId_and_status`.
 ### `usage`
 
 Caps on what costs money or reaches other people's inboxes (`convex/usage.ts`):
-`key` (`ai:<userId>`, `reminder-email:<userId>` or `signin:<email>`), the
-`windowStart` of the current window and the `count` in it. One row per
-key. Index: `by_key`.
+`key` (`ai:<userId>`, `reminder-email:<userId>`, `reminder-email:all`,
+`signin:<email>`, `upload:<userId>`, `comment:<userId>` or
+`friend-request:<userId>`), the `windowStart` of the current window and the
+`count` in it. One row per key. Indexes: `by_key`, `by_windowStart` (for
+clearing ended windows).
+
+| Key | Limit |
+| --- | --- |
+| `ai` | 100 assistant messages and receipt scans a day |
+| `reminder-email` | 20 reminder emails a day per account, 500 in all |
+| `signin` | 5 sign-in codes an hour per address |
+| `upload` | 100 upload URLs a day |
+| `comment` | 60 comments an hour |
+| `friend-request` | 30 friend requests a day |
+
+## Retention
+
+Daily crons clear what's only useful for a while:
+`receipts.sweepOrphanUploads` deletes uploaded files that never became a
+receipt, and `retention.purge` deletes notifications after 90 days,
+forwarded emails 30 days after they're handled (90 if never), and `usage`
+rows whose window ended.
 
 ### `assistantChats` and `assistantMessages`
 

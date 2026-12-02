@@ -12,6 +12,11 @@ import { api } from '@settlr/backend/convex/_generated/api'
 
 type JsonRpcId = string | number | null
 
+// Each message in a batch runs a Convex action, so batches are kept small,
+// and so are bodies (a tool call's arguments are a few hundred bytes).
+const MAX_BATCH = 10
+const MAX_BODY_BYTES = 64 * 1024
+
 function json(body: unknown, init?: ResponseInit) {
   return Response.json(body, {
     ...init,
@@ -61,6 +66,30 @@ async function reply(message: unknown, token: string) {
 }
 
 export async function POST(request: Request) {
+  // The body is checked before the token: a malformed or oversized request
+  // shouldn't cost a token exchange.
+  const declared = Number(request.headers.get('content-length') ?? 0)
+  if (declared > MAX_BODY_BYTES) {
+    return json(rpcError(null, -32600, 'Request too large'), { status: 413 })
+  }
+  let body: unknown
+  try {
+    const text = await request.text()
+    if (text.length > MAX_BODY_BYTES) {
+      return json(rpcError(null, -32600, 'Request too large'), { status: 413 })
+    }
+    body = JSON.parse(text)
+  } catch {
+    return json(rpcError(null, -32700, 'Parse error'), { status: 400 })
+  }
+  // Older protocol versions allow batches.
+  const messages = Array.isArray(body) ? body : [body]
+  if (messages.length === 0 || messages.length > MAX_BATCH) {
+    return json(rpcError(null, -32600, `Send between 1 and ${MAX_BATCH} messages at a time.`), {
+      status: 400,
+    })
+  }
+
   let token: string | null
   try {
     token = await convexTokenForMcp(request.headers.get('authorization'))
@@ -72,15 +101,6 @@ export async function POST(request: Request) {
   }
   if (!token) return unauthorized(request)
 
-  let body: unknown
-  try {
-    body = await request.json()
-  } catch {
-    return json(rpcError(null, -32700, 'Parse error'), { status: 400 })
-  }
-
-  // Older protocol versions allow batches.
-  const messages = Array.isArray(body) ? body : [body]
   const replies = (await Promise.all(messages.map((m) => reply(m, token)))).filter(
     (r) => r !== null,
   )

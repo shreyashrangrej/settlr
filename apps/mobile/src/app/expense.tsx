@@ -328,18 +328,16 @@ function Comments({ expenseId }: { expenseId: string }) {
 
 /** The expense, from whichever ledger it's in. Undefined while loading, null if missing. */
 function useDetail(params: Params): Detail | null | undefined {
-  const month = (params.date ?? '').slice(0, 7)
   const isGroup = params.kind === 'group' && params.parent
   const group = useQuery(api.groups.get, isGroup ? { groupId: params.parent! } : 'skip')
   const groupExpense = useQuery(api.groups.expense, isGroup ? { groupId: params.parent!, expenseId: params.id } : 'skip')
   const friend = useQuery(api.friends.get, params.kind === 'friend' && params.parent ? { friendId: params.parent } : 'skip')
-  const entries = useQuery(
-    api.friends.entries,
-    params.kind === 'friend' && params.parent
-      ? { friendId: params.parent, q: '', category: 'all', paidBy: '', sort: 'date', order: 'desc', limit: 500 }
-      : 'skip',
+  // Just this entry, not the whole ledger or month.
+  const entry = useQuery(
+    api.friends.entry,
+    params.kind === 'friend' && params.parent ? { friendId: params.parent, entryId: params.id } : 'skip',
   )
-  const personal = useQuery(api.personal.month, params.kind === 'personal' && month ? { month } : 'skip')
+  const personal = useQuery(api.personal.expense, params.kind === 'personal' ? { id: params.id } : 'skip')
 
   if (params.kind === 'group') {
     if (group === undefined || groupExpense === undefined) return undefined
@@ -376,8 +374,8 @@ function useDetail(params: Params): Detail | null | undefined {
     }
   }
   if (params.kind === 'friend') {
-    if (friend === undefined || entries === undefined) return undefined
-    const e = entries.items.find((i) => i.id === params.id)
+    if (friend === undefined || entry === undefined) return undefined
+    const e = entry
     if (!friend || !e || e.kind !== 'expense') return null
     const theirShare = friendOwed({ paidBy: e.paidBy, split: e.split, owedCents: e.owedCents ?? 0 }, e.amountCents)
     const payerIsMe = e.paidBy === 'me'
@@ -400,7 +398,7 @@ function useDetail(params: Params): Detail | null | undefined {
     }
   }
   if (personal === undefined) return undefined
-  const e = personal?.items.find((i) => i.id === params.id)
+  const e = personal
   if (!e) return null
   return {
     description: e.description,

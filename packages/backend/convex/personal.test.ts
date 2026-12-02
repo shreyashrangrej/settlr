@@ -58,3 +58,15 @@ describe('personal expenses', () => {
     expect((await alice.query(api.personal.month, { month: '2026-03' })).items).toHaveLength(1)
   })
 })
+
+describe('a single expense', () => {
+  test('matches the month’s row, and is null for anyone else', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const id = await alice.mutation(api.personal.add, coffee)
+    const month = await alice.query(api.personal.month, { month: '2026-03' })
+    expect(await alice.query(api.personal.expense, { id })).toEqual(month.items[0])
+    expect(await as(t, 'Bob').query(api.personal.expense, { id })).toBeNull()
+    expect(await alice.query(api.personal.expense, { id: 'nope' })).toBeNull()
+  })
+})

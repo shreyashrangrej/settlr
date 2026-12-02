@@ -321,3 +321,70 @@ describe('invite links', () => {
     void (groupId satisfies Id<'groups'>)
   })
 })
+
+describe('the edit form’s friend links', () => {
+  test('the owner sees which connected friend each member is; others see nothing', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const bob = as(t, 'Bob')
+    const friendId = await alice.mutation(api.friends.create, {
+      name: 'Bob',
+      email: 'bob@example.com',
+    })
+    const { requests } = await bob.query(api.notifications.list, {})
+    await bob.mutation(api.notifications.acceptRequest, { requestId: requests[0].id })
+
+    const { groupId } = await tripGroup(t)
+    expect(await alice.query(api.groups.memberFriends, { groupId })).toEqual({})
+    await alice.mutation(api.groups.update, {
+      groupId,
+      name: 'Goa trip',
+      currency: 'INR',
+      members: [
+        { id: 'm1', name: 'Alice' },
+        { id: 'm2', name: 'Bob', friendId },
+        { id: 'm3', name: 'Cara' },
+      ],
+    })
+    expect(await alice.query(api.groups.memberFriends, { groupId })).toEqual({ m2: friendId })
+    // Bob is a member now, but the links are the owner's.
+    expect(await bob.query(api.groups.memberFriends, { groupId })).toEqual({})
+    expect(await as(t, 'Mallory').query(api.groups.memberFriends, { groupId })).toEqual({})
+  })
+})
+
+describe('the expense list', () => {
+  test('category and payer filters return the matching expenses newest first', async () => {
+    const t = setup()
+    const { alice, groupId } = await tripGroup(t)
+    const add = (description: string, date: string, category: 'food' | 'transport', paidBy: string) =>
+      alice.mutation(api.groups.addExpense, {
+        groupId,
+        ...expense({ description, paidBy }),
+        category,
+        date,
+      })
+    await add('Lunch', '2026-05-01', 'food', 'm1')
+    await add('Train', '2026-05-02', 'transport', 'm2')
+    await add('Dinner', '2026-05-03', 'food', 'm2')
+    await add('Taxi', '2026-05-04', 'transport', 'm1')
+
+    const list = (filters: { category?: 'all' | 'food' | 'transport'; paidBy?: string }) =>
+      alice.query(api.groups.expenses, {
+        groupId,
+        q: '',
+        category: filters.category ?? 'all',
+        paidBy: filters.paidBy ?? '',
+        sort: 'date',
+        order: 'desc',
+        limit: 10,
+      })
+    const names = async (filters: Parameters<typeof list>[0]) =>
+      (await list(filters)).items.map((e) => e.description)
+
+    expect(await names({ category: 'food' })).toEqual(['Dinner', 'Lunch'])
+    expect(await names({ paidBy: 'm2' })).toEqual(['Dinner', 'Train'])
+    expect(await names({ category: 'transport', paidBy: 'm1' })).toEqual(['Taxi'])
+    expect(await names({})).toEqual(['Taxi', 'Dinner', 'Train', 'Lunch'])
+  })
+})

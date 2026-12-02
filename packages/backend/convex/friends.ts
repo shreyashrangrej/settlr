@@ -18,7 +18,13 @@ import { profileOf } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
 import { category, currency } from './lib/validators'
 import { findGroup, insertGroupPayment, myGroups, viewerMemberId } from './groups'
-import { DAY, REMINDER_EMAILS_PER_DAY, withinLimit } from './usage'
+import {
+  DAY,
+  FRIEND_REQUESTS_PER_DAY,
+  REMINDER_EMAILS_PER_DAY,
+  REMINDER_EMAILS_PER_DAY_TOTAL,
+  withinLimit,
+} from './usage'
 
 const MAX_FRIENDS = 500
 const paidBy = v.union(v.literal('me'), v.literal('friend'))
@@ -215,16 +221,24 @@ export const entries = query({
           : a.date.localeCompare(b.date) * dir,
       )
     } else {
+      // By date, a filter has an index of its own, so a narrow filter
+      // doesn't read the whole ledger to fill the page. (Sorting by amount
+      // with a filter still filters after the index.)
+      const table = ctx.db.query('friendEntries')
+      const categoryFilter = args.category
+      const paidByFilter = args.paidBy
       const indexed =
         args.sort === 'amount'
-          ? ctx.db
-              .query('friendEntries')
-              .withIndex('by_friendId_and_amountCents', (i) =>
-                i.eq('friendId', friend._id),
+          ? table.withIndex('by_friendId_and_amountCents', (i) => i.eq('friendId', friend._id))
+          : categoryFilter !== 'all'
+            ? table.withIndex('by_friendId_and_category_and_date', (i) =>
+                i.eq('friendId', friend._id).eq('category', categoryFilter),
               )
-          : ctx.db
-              .query('friendEntries')
-              .withIndex('by_friendId_and_date', (i) => i.eq('friendId', friend._id))
+            : paidByFilter
+              ? table.withIndex('by_friendId_and_paidBy_and_date', (i) =>
+                  i.eq('friendId', friend._id).eq('paidBy', paidByFilter),
+                )
+              : table.withIndex('by_friendId_and_date', (i) => i.eq('friendId', friend._id))
       rows = await indexed
         .order(args.order)
         .filter((f) =>
@@ -239,20 +253,41 @@ export const entries = query({
     }
 
     return {
-      items: rows
-        .slice(0, limit)
-        .map(({ userId: _, friendId: __, mirrorId: ___, ...entry }) => ({
-          ...entry,
-          id: entry._id,
-          effectCents: friendDelta(entry),
-          // You received it and someone else said they paid it.
-          canConfirm:
-            entry.kind === 'payment' &&
-            Boolean(entry.unconfirmed) &&
-            entry.recordedBy !== userId,
-        })),
+      items: rows.slice(0, limit).map((entry) => entryView(entry, userId)),
       hasMore: rows.length > limit,
     }
+  },
+})
+
+// One ledger row as `entries` and `entry` return it.
+function entryView(
+  { userId: _, friendId: __, mirrorId: ___, ...entry }: Doc<'friendEntries'>,
+  userId: string,
+) {
+  return {
+    ...entry,
+    id: entry._id,
+    effectCents: friendDelta(entry),
+    // You received it and someone else said they paid it.
+    canConfirm:
+      entry.kind === 'payment' && Boolean(entry.unconfirmed) && entry.recordedBy !== userId,
+  }
+}
+
+/**
+ * One entry of your ledger with a friend, shaped like an `entries` item, or
+ * null if it's missing or not yours. For screens that show or edit a single
+ * entry, so they don't subscribe to the whole ledger.
+ */
+export const entry = query({
+  args: { friendId: v.string(), entryId: v.string() },
+  handler: async (ctx, args) => {
+    const { userId } = await requireUser(ctx)
+    const friend = await findFriend(ctx, userId, args.friendId)
+    const id = ctx.db.normalizeId('friendEntries', args.entryId)
+    const entry = friend && id ? await ctx.db.get('friendEntries', id) : null
+    if (!friend || !entry || entry.friendId !== friend._id || entry.userId !== userId) return null
+    return entryView(entry, userId)
   },
 })
 
@@ -272,6 +307,9 @@ async function sendRequest(ctx: MutationCtx, me: User, friend: Doc<'friends'>) {
     .take(20)
   for (const old of existing) {
     if (old.status === 'pending') return
+  }
+  if (!(await withinLimit(ctx, `friend-request:${me.userId}`, FRIEND_REQUESTS_PER_DAY, DAY))) {
+    throw new ConvexError(`You can send up to ${FRIEND_REQUESTS_PER_DAY} friend requests a day.`)
   }
   await ctx.db.insert('friendRequests', {
     fromUserId: me.userId,
@@ -805,6 +843,9 @@ export const remind = mutation({
       // The address is whatever you typed, so cap how many go out.
       if (!(await withinLimit(ctx, `reminder-email:${me.userId}`, REMINDER_EMAILS_PER_DAY, DAY))) {
         throw new ConvexError(`You can email up to ${REMINDER_EMAILS_PER_DAY} reminders a day.`)
+      }
+      if (!(await withinLimit(ctx, 'reminder-email:all', REMINDER_EMAILS_PER_DAY_TOTAL, DAY))) {
+        throw new ConvexError('Reminder emails are paused for today. Try again tomorrow.')
       }
       await ctx.scheduler.runAfter(0, internal.notifyEmail.reminder, {
         to: friend.email,

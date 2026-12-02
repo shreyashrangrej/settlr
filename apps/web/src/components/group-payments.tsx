@@ -162,7 +162,7 @@ function PaymentForm({
   )
 }
 
-/** The group's latest settle-up payments, each with a delete button. */
+/** The group's latest settle-up payments, with a delete button where the viewer may. */
 export function RecentPayments({ group }: { group: Group }) {
   const { data: payments } = useSuspenseQuery(
     convexQuery(api.groups.payments, { groupId: group.id }),
@@ -226,21 +226,27 @@ export function RecentPayments({ group }: { group: Group }) {
               <span className="font-medium tabular-nums">
                 {formatMoney(p.amountCents, group.currency)}
               </span>
-              <ConfirmAction
-                title="Delete this payment?"
-                description={`${summary} ${formatMoney(p.amountCents, group.currency)}. Balances go back to how they were before it.`}
-                onConfirm={async () => Boolean(await run({ paymentId: p.id }))}
-                trigger={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Delete payment: ${summary}`}
-                    className="text-muted-foreground hover:text-destructive"
-                  >
-                    <Trash2 />
-                  </Button>
-                }
-              />
+              {/* The payer, the owner, and whoever recorded it until it's
+                  confirmed (see `canDeletePayment` in convex/groups.ts). */}
+              {p.canDelete ? (
+                <ConfirmAction
+                  title="Delete this payment?"
+                  description={`${summary} ${formatMoney(p.amountCents, group.currency)}. Balances go back to how they were before it.`}
+                  onConfirm={async () => Boolean(await run({ paymentId: p.id }))}
+                  trigger={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Delete payment: ${summary}`}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 />
+                    </Button>
+                  }
+                />
+              ) : (
+                <span className="size-7.5 shrink-0 sm:size-6.5" aria-hidden="true" />
+              )}
             </li>
           )
         })}

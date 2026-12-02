@@ -91,9 +91,13 @@ function EditGroupForm({ group }: { group: Group }) {
   })
   const [name, setName] = useState(group.name)
   const [currency, setCurrency] = useState<Currency>(group.currency)
+  // Which of your connected friends each member is.
+  const { data: friendOf } = useSuspenseQuery(
+    convexQuery(api.groups.memberFriends, { groupId: group.id }),
+  )
   const keptLinks = new Set(
     group.members
-      .filter((m) => m.linked && !m.friendId && m.id !== group.meMemberId)
+      .filter((m) => m.linked && !friendOf[m.id] && m.id !== group.meMemberId)
       .map((m) => m.id),
   )
   const [members, setMembers] = useState<Array<MemberRow>>(() =>
@@ -101,7 +105,7 @@ function EditGroupForm({ group }: { group: Group }) {
       key: m.id,
       id: m.id,
       name: m.name,
-      friendId: keptLinks.has(m.id) ? KEEP_LINK : m.friendId,
+      friendId: keptLinks.has(m.id) ? KEEP_LINK : (friendOf[m.id] ?? null),
     })),
   )
   const { data: friends } = useSuspenseQuery(convexQuery(api.friends.list, {}))

@@ -531,12 +531,12 @@ type Existing =
 
 /** The expense being edited, read from wherever it lives. */
 function useEditing(params: Params, editing: boolean): Existing | null {
-  const month = (params.date ?? '').slice(0, 7)
-  const personal = useQuery(api.personal.month, editing && params.kind === 'personal' && month ? { month } : 'skip')
-  const entries = useQuery(
-    api.friends.entries,
-    editing && params.kind === 'friend' && params.parent
-      ? { friendId: params.parent, q: '', category: 'all', paidBy: '', sort: 'date', order: 'desc', limit: 500 }
+  // Just the entry being edited, not the whole ledger or month.
+  const personal = useQuery(api.personal.expense, editing && params.kind === 'personal' && params.edit ? { id: params.edit } : 'skip')
+  const entry = useQuery(
+    api.friends.entry,
+    editing && params.kind === 'friend' && params.parent && params.edit
+      ? { friendId: params.parent, entryId: params.edit }
       : 'skip',
   )
   const groupExpense = useQuery(
@@ -545,11 +545,11 @@ function useEditing(params: Params, editing: boolean): Existing | null {
   )
   if (!editing) return null
   if (params.kind === 'personal') {
-    const e = personal?.items.find((i) => i.id === params.edit)
+    const e = personal
     return e ? { kind: 'personal', ...e } : null
   }
   if (params.kind === 'friend') {
-    const e = entries?.items.find((i) => i.id === params.edit)
+    const e = entry
     if (!e || e.kind !== 'expense') return null
     return {
       kind: 'friend',

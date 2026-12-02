@@ -7,9 +7,11 @@ name: Android APK
 # notes; "Run workflow" builds one as a downloadable artifact.
 #
 # The app's EXPO_PUBLIC_* values (the Convex and site URLs it talks to) come
-# from the repository's Actions variables. The release build is signed with
-# the Expo template's debug key, so it's for side-loading and testing, not
-# the Play Store.
+# from the repository's Actions variables. The APK is signed with the release
+# key in the ANDROID_KEYSTORE_* secrets when they're set (see "Sign the APK"
+# below); without them it keeps the Expo template's public debug key, which
+# anyone can use to sign an "update" Android would accept, so set them before
+# handing APKs to anyone.
 
 on:
   push:
@@ -71,6 +73,32 @@ jobs:
       - name: Build the APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease --no-daemon
+
+      # Re-signs the APK with the release key, replacing the debug signature.
+      # Secrets: ANDROID_KEYSTORE_BASE64 (the .jks, base64), and
+      # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+      # Installs signed with the debug key must be uninstalled once to take
+      # an APK signed this way.
+      - name: Sign the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is signed with the public debug key."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/zipalign" -f -p 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
+            --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --print-certs "$apk" | head -3
+          rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Name the APK
         id: apk

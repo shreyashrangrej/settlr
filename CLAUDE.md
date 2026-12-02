@@ -84,15 +84,19 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `friends.ts`, `groups.ts` (also invite/share links, activity, comments,
   payment confirmation, archive, group budget),
   `personal.ts`, `budgets.ts`, `notifications.ts`, `receipts.ts` (queries
-  and mutations), `trash.ts` (deleted expenses, restorable for 30 days),
+  and mutations; receipts are served by the `/receipt` http route through
+  links signed per viewer and expense (`lib/sign.ts`), never raw storage
+  URLs), `trash.ts` (deleted expenses, restorable for 30 days),
   `recurring.ts` (templates a daily cron in `crons.ts` turns into expenses),
-  `usage.ts` (caps: 100 AI calls a day per user, 20 reminder emails a day,
-  5 sign-in codes an hour per address),
+  `usage.ts` (caps: 100 AI calls a day per user, 20 reminder emails a day
+  (500 in all), 5 sign-in codes an hour per address, 100 uploads a day, 60
+  comments an hour, 30 friend requests a day), `retention.ts` (daily purge
+  of old notifications, handled inbox items and ended usage windows),
   `profiles.ts` (UPI id, weekly digest, inbox address), `imports.ts`
   (Splitwise), `exports.ts` (CSV rows), `chats.ts` (saved assistant chats),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
-  `notifyEmail.ts` (emails), `expenses.ts` (`month`: every expense you're part of in
+  `notifyEmail.ts` (emails; the digest's signed `/unsubscribe` link), `expenses.ts` (`month`: every expense you're part of in
   a month, across groups, friends and personal, for `/expenses` and the
   dashboard's recent list), `assistant.ts` (the `/assistant` chat: an action that
   calls OpenRouter with tool calling, plus the internal queries its search
@@ -172,7 +176,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (`--no-bytecode` on ARM); `pnpm build` doesn't build it, and release APKs
   are built on GitHub Actions (no EAS): `pnpm release:android
   patch|minor|major` (`scripts/release.mjs`) bumps `version` in `app.json`,
-  commits, tags `vX.Y.Z` and pushes, and the tag builds the APK.
+  commits, tags `vX.Y.Z` and pushes, and the tag builds the APK. The
+  workflow signs it with the release key in the `ANDROID_KEYSTORE_*` Actions
+  secrets; without them it keeps the public debug key (unsafe to hand out).
   `app.config.ts` works Android's `versionCode` out from `version`
   (`src/lib/version.ts`), so never set it by hand. Docs:
   `development/mobile-app.mdx`.

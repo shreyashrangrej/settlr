@@ -25,6 +25,7 @@ import { upiIds } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
 import { newToken } from './lib/tokens'
 import { category, currency, groupSplitInput, original } from './lib/validators'
+import { COMMENTS_PER_HOUR, HOUR, withinLimit } from './usage'
 
 export const MAX_GROUPS = 200
 export const MAX_MEMBERS = 20
@@ -149,15 +150,6 @@ export const get = query({
     const group = await findGroup(ctx, userId, args.groupId)
     if (!group) return null
     const isOwner = group.userId === userId
-    // For the owner's edit form: which of their friends each member is.
-    const friendByUser = new Map<string, Id<'friends'>>()
-    if (isOwner) {
-      const friends = await ctx.db
-        .query('friends')
-        .withIndex('by_userId', (q) => q.eq('userId', userId))
-        .take(500)
-      for (const f of friends) if (f.linkedUserId) friendByUser.set(f.linkedUserId, f._id)
-    }
     const upi = await upiIds(
       ctx,
       group.members.flatMap((m) => memberUserId(group, m) ?? []),
@@ -180,7 +172,6 @@ export const get = query({
           ...m,
           netCents: memberNet(m),
           linked: Boolean(memberUser) || m.id === group.meMemberId,
-          friendId: memberUser ? (friendByUser.get(memberUser) ?? null) : null,
           upiId: settlrUser ? (upi.get(settlrUser) ?? null) : null,
         }
       }),
@@ -195,6 +186,33 @@ export const get = query({
         .sort((a, b) => a.month.localeCompare(b.month)),
       lastExpenseAt: group.lastExpenseAt ?? null,
     }
+  },
+})
+
+/**
+ * For the owner's edit form: which of their connected friends each linked
+ * member is (member id to friend id). Kept out of `get`, which every group
+ * page subscribes to: friend documents change with every friend expense.
+ */
+export const memberFriends = query({
+  args: { groupId: v.string() },
+  handler: async (ctx, args) => {
+    const { userId } = await requireUser(ctx)
+    const group = await findGroup(ctx, userId, args.groupId)
+    const result: Record<string, Id<'friends'>> = {}
+    if (!group || group.userId !== userId) return result
+    const friends = await ctx.db
+      .query('friends')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .take(500)
+    const friendByUser = new Map(
+      friends.flatMap((f) => (f.linkedUserId ? [[f.linkedUserId, f._id] as const] : [])),
+    )
+    for (const member of group.members) {
+      const friendId = member.userId ? friendByUser.get(member.userId) : undefined
+      if (friendId) result[member.id] = friendId
+    }
+    return result
   },
 })
 
@@ -239,16 +257,24 @@ export const expenses = query({
           : a.date.localeCompare(b.date) * dir,
       )
     } else {
+      // By date, a filter has an index of its own, so a narrow filter
+      // doesn't read the whole group to fill the page. (Sorting by amount
+      // with a filter still filters after the index.)
+      const table = ctx.db.query('groupExpenses')
+      const categoryFilter = args.category
+      const paidByFilter = args.paidBy
       const indexed =
         args.sort === 'amount'
-          ? ctx.db
-              .query('groupExpenses')
-              .withIndex('by_groupId_and_amountCents', (i) =>
-                i.eq('groupId', group._id),
+          ? table.withIndex('by_groupId_and_amountCents', (i) => i.eq('groupId', group._id))
+          : categoryFilter !== 'all'
+            ? table.withIndex('by_groupId_and_category_and_date', (i) =>
+                i.eq('groupId', group._id).eq('category', categoryFilter),
               )
-          : ctx.db
-              .query('groupExpenses')
-              .withIndex('by_groupId_and_date', (i) => i.eq('groupId', group._id))
+            : args.paidBy
+              ? table.withIndex('by_groupId_and_paidBy_and_date', (i) =>
+                  i.eq('groupId', group._id).eq('paidBy', paidByFilter),
+                )
+              : table.withIndex('by_groupId_and_date', (i) => i.eq('groupId', group._id))
       rows = await indexed
         .order(args.order)
         .filter((f) =>
@@ -335,6 +361,7 @@ export const payments = query({
       unconfirmed: p.unconfirmed ?? false,
       // The recipient confirms a payment someone else recorded.
       canConfirm: Boolean(p.unconfirmed) && p.to === me && p.recordedBy !== userId,
+      canDelete: canDeletePayment(group, p, userId),
     }))
   },
 })
@@ -453,9 +480,16 @@ export const update = mutation({
     }
     if (removed.length > 0) {
       const removedIds = new Set(removed.map((m) => m.id))
-      for await (const payment of ctx.db
+      // Bounded like the expense check below, so a group with a long
+      // history can't push this past the read limits.
+      const payments = await ctx.db
         .query('groupPayments')
-        .withIndex('by_groupId_and_date', (q) => q.eq('groupId', group._id))) {
+        .withIndex('by_groupId_and_date', (q) => q.eq('groupId', group._id))
+        .take(MAX_SCAN_FOR_REMOVAL + 1)
+      if (payments.length > MAX_SCAN_FOR_REMOVAL) {
+        throw new ConvexError('This group has too many payments to remove members.')
+      }
+      for (const payment of payments) {
         const hit = [payment.from, payment.to].find((id) => removedIds.has(id))
         if (hit) {
           const who = removed.find((m) => m.id === hit)?.name ?? 'A member'
@@ -841,8 +875,27 @@ export const removeExpense = mutation({
       description: expense.description,
       amountCents: expense.amountCents,
     })
+    // Tell whoever's part of it, so a deletion can't go unnoticed. (Old
+    // Android releases only know the existing kinds; `group_payment` shows
+    // its description as it is.)
+    for (const member of group.members) {
+      const memberUser = memberUserId(group, member)
+      if (!memberUser || memberUser === me.userId || !isPartOf(expense, member.id)) continue
+      await notify(ctx, {
+        userId: memberUser,
+        kind: 'group_payment',
+        actorName: me.name,
+        description: `${me.name} deleted “${expense.description}”`,
+        amountCents: expense.amountCents,
+        currency: group.currency,
+        groupId: group._id,
+        groupName: group.name,
+      })
+    }
     return await ctx.db.insert('trash', {
       userId: me.userId,
+      deletedByName: me.name,
+      groupId: group._id,
       description: expense.description,
       amountCents: expense.amountCents,
       currency: group.currency,
@@ -954,21 +1007,71 @@ async function requirePayment(ctx: QueryCtx, userId: string, paymentId: Id<'grou
   return { payment, group }
 }
 
+/**
+ * Whether `userId` may delete `payment`. Deleting a payment makes its payer
+ * owe again, so the payer (whom it only costs) and the group's owner always
+ * may; whoever recorded it may until the recipient has confirmed it. Other
+ * members can't. The recipient answers unconfirmed payments with
+ * `answerPayment` instead.
+ */
+export function canDeletePayment(
+  group: Doc<'groups'>,
+  payment: Doc<'groupPayments'>,
+  userId: string,
+) {
+  if (group.userId === userId) return true
+  const userOf = (memberId: string) => {
+    const member = group.members.find((m) => m.id === memberId)
+    return member ? memberUserId(group, member) : undefined
+  }
+  if (userOf(payment.from) === userId) return true
+  if (payment.recordedBy !== userId) return false
+  const recipient = userOf(payment.to)
+  const confirmedByRecipient =
+    recipient !== undefined && recipient !== userId && !payment.unconfirmed
+  return !confirmedByRecipient
+}
+
 /** Deletes a settle-up payment, putting the balances back. */
 export const removePayment = mutation({
   args: { paymentId: v.id('groupPayments') },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
     const { payment, group } = await requirePayment(ctx, me.userId, args.paymentId)
+    if (!canDeletePayment(group, payment, me.userId)) {
+      throw new ConvexError(
+        'Only the person who paid, whoever recorded it (until it’s confirmed) or the group’s owner can delete this payment.',
+      )
+    }
     await ctx.db.delete('groupPayments', payment._id)
     await ctx.db.patch('groups', group._id, applyGroupPayment(group, payment, -1))
+    const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name ?? 'Someone'
     await logActivity(ctx, {
       groupId: group._id,
       actorName: me.name,
       kind: 'payment_deleted',
-      description: 'Deleted a payment',
+      description: `Deleted a payment: ${nameOf(payment.from)} paid ${nameOf(payment.to)}`,
       amountCents: payment.amountCents,
     })
+    // Tell the payer and the recipient.
+    for (const member of group.members) {
+      if (member.id !== payment.from && member.id !== payment.to) continue
+      const memberUser = memberUserId(group, member)
+      if (!memberUser || memberUser === me.userId) continue
+      await notify(ctx, {
+        userId: memberUser,
+        kind: 'group_payment',
+        actorName: me.name,
+        description:
+          member.id === payment.from
+            ? `${me.name} deleted your payment to ${nameOf(payment.to)}`
+            : `${me.name} deleted ${nameOf(payment.from)}’s payment to you`,
+        amountCents: payment.amountCents,
+        currency: group.currency,
+        groupId: group._id,
+        groupName: group.name,
+      })
+    }
     return null
   },
 })
@@ -1278,6 +1381,9 @@ export const addComment = mutation({
     const group = expense ? await findGroup(ctx, me.userId, expense.groupId) : null
     if (!expense || !group) throw new ConvexError('That expense doesn’t exist.')
     const body = input.text(args.body, 'Comment', 500)
+    if (!(await withinLimit(ctx, `comment:${me.userId}`, COMMENTS_PER_HOUR, HOUR))) {
+      throw new ConvexError('You’re commenting too fast. Try again in a while.')
+    }
     await ctx.db.insert('comments', {
       groupId: group._id,
       expenseId: expense._id,

@@ -65,6 +65,17 @@ const mcpPlugin = mcp({
   },
 })
 
+/** Whether `url` is Google's OAuth authorization page (over https). */
+export function isGoogleAuthorizationUrl(url: unknown): boolean {
+  if (typeof url !== 'string') return false
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' && parsed.host === 'accounts.google.com'
+  } catch {
+    return false
+  }
+}
+
 const mcpBridge = {
   id: 'settlr-mcp',
   hooks: {
@@ -112,6 +123,20 @@ const mcpBridge = {
               error: 'invalid_grant',
               error_description: 'This hasn’t been approved yet.',
             })
+          }
+        }),
+      },
+      {
+        // @better-auth/expo's proxy plants the OAuth state cookie and then
+        // redirects to whatever URL it was given, so on its own it's an
+        // open redirect (and one step of tricking someone into finishing a
+        // sign-in an attacker started). The app only ever sends Google's
+        // authorization page through it.
+        matcher: (ctx) => ctx.path === '/expo-authorization-proxy',
+        handler: createAuthMiddleware(async (ctx) => {
+          const target = ctx.query?.authorizationURL
+          if (!isGoogleAuthorizationUrl(target)) {
+            throw new APIError('BAD_REQUEST', { message: 'Unsupported sign-in provider.' })
           }
         }),
       },
