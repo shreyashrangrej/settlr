@@ -12,6 +12,9 @@ test('search finds an expense and a group, and opens them', async ({ user: { pag
   await page.goBack()
 
   await page.getByRole('tab', { name: 'Home' }).click()
+  // Every tab has a Search button: wait until Home is in front, or the
+  // Groups tab's (about to go inert) can be the one that gets picked.
+  await expect(button(page, 'Notifications')).toBeVisible()
   await button(page, 'Search').click()
   const box = page.getByRole('textbox', { name: 'Search' }).filter({ visible: true })
   await expect(box).toBeFocused()
