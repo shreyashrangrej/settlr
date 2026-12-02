@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { Geist, Geist_Mono, IBM_Plex_Sans, Inter, Manrope } from 'next/font/google'
 import { cookies } from 'next/headers'
 import { Suspense } from 'react'
 
@@ -29,6 +29,25 @@ const geistMono = Geist_Mono({
   display: 'swap',
 })
 
+// The other UI fonts, picked in Settings → Appearance (`data-font` swaps
+// `--font`). Not preloaded: the browser only downloads a font once the page
+// uses it.
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap', preload: false })
+const manrope = Manrope({
+  subsets: ['latin'],
+  variable: '--font-manrope',
+  display: 'swap',
+  preload: false,
+})
+const plex = IBM_Plex_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-plex',
+  display: 'swap',
+  preload: false,
+})
+const fontVariables = [geist, geistMono, inter, manrope, plex].map((font) => font.variable).join(' ')
+
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 }
 
 // The root layout renders the whole document on the server for every
@@ -46,7 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     // The theme script adds `.dark` to <html> before hydration, so its class
     // is expected to differ from the server render.
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

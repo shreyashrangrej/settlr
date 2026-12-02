@@ -1,15 +1,16 @@
-// Appearance: light/dark theme, accent colour, frame and motion, all stored
+// Appearance: light/dark theme, accent colour, font, frame and motion, all stored
 // per browser. Until the viewer picks a theme it follows the system setting,
 // live. The `.dark` class on <html> drives both the CSS tokens in styles.css
 // and Tailwind's `dark:` variant; `data-accent` swaps the accent (Gr8r
 // Studio's choices), `data-frame="plain"` makes the app frame match the page
-// instead of taking the accent, and `data-motion="reduce"` turns animations
-// off.
+// instead of taking the accent, `data-font` swaps the UI font and
+// `data-motion="reduce"` turns animations off.
 
 export const THEME_STORAGE_KEY = 'settlr:theme'
 export const ACCENT_STORAGE_KEY = 'settlr:accent'
 export const MOTION_STORAGE_KEY = 'settlr:motion'
 export const FRAME_STORAGE_KEY = 'settlr:frame'
+export const FONT_STORAGE_KEY = 'settlr:font'
 
 export type Theme = 'light' | 'dark'
 export type ThemeChoice = Theme | 'system'
@@ -28,6 +29,22 @@ export const ACCENTS = [
 ] as const
 
 export type Accent = (typeof ACCENTS)[number]['value']
+
+/**
+ * The UI fonts (`data-font` swaps `--font` in styles.css; the web fonts are
+ * loaded by src/app/layout.tsx, and only downloaded once picked). `family`
+ * is for drawing each choice in its own font. Geist is the default.
+ */
+export const FONTS = [
+  { value: 'geist', label: 'Geist', family: 'var(--font-geist)' },
+  { value: 'inter', label: 'Inter', family: 'var(--font-inter)' },
+  { value: 'manrope', label: 'Manrope', family: 'var(--font-manrope)' },
+  { value: 'plex', label: 'IBM Plex Sans', family: 'var(--font-plex)' },
+  { value: 'system', label: 'System', family: 'var(--font-system)' },
+] as const
+
+export type Font = (typeof FONTS)[number]['value']
+const DEFAULT_FONT: Font = 'geist'
 export type Motion = 'system' | 'reduce'
 /** The app frame (sidebar, top bar and rim): the accent tint, or the page's colour. */
 export type Frame = 'tint' | 'plain'
@@ -57,6 +74,10 @@ export const themeInitScript = `(function () {
   if (accent && accent !== '${DEFAULT_ACCENT}') root.setAttribute('data-accent', accent);
   if (read('${MOTION_STORAGE_KEY}') === 'reduce') root.setAttribute('data-motion', 'reduce');
   if (read('${FRAME_STORAGE_KEY}') === 'plain') root.setAttribute('data-frame', 'plain');
+  var font = read('${FONT_STORAGE_KEY}');
+  if (${JSON.stringify(FONTS.map((font) => font.value).filter((value) => value !== DEFAULT_FONT))}.indexOf(font) >= 0) {
+    root.setAttribute('data-font', font);
+  }
 })();`
 
 function read(key: string) {
@@ -193,6 +214,19 @@ export function applyAccent(accent: Accent) {
   withViewTransition(() => {
     if (accent === DEFAULT_ACCENT) delete document.documentElement.dataset.accent
     else document.documentElement.dataset.accent = accent
+  })
+}
+
+export function readFont(): Font {
+  const stored = read(FONT_STORAGE_KEY)
+  return FONTS.some((font) => font.value === stored) ? (stored as Font) : DEFAULT_FONT
+}
+
+export function applyFont(font: Font) {
+  write(FONT_STORAGE_KEY, font === DEFAULT_FONT ? null : font)
+  withViewTransition(() => {
+    if (font === DEFAULT_FONT) delete document.documentElement.dataset.font
+    else document.documentElement.dataset.font = font
   })
 }
 

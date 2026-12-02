@@ -36,16 +36,20 @@ import { readPreferences, writePreferences } from '#/lib/preferences'
 import { COMMIT_SHA, REPO_URL } from '#/lib/site'
 import {
   ACCENTS,
+  FONTS,
   applyAccent,
+  applyFont,
   applyFrame,
   applyMotion,
   applyTheme,
   originOf,
   readAccent,
+  readFont,
   readFrame,
   readMotion,
   readThemeChoice,
   type Accent,
+  type Font,
   type Frame,
   type Motion,
   type ThemeChoice,
@@ -128,13 +132,14 @@ const THEMES = [
 ] as const
 
 /**
- * Gr8r's appearance settings: theme, accent colour, the app frame and
- * motion. Each applies as soon as it's picked (no Save), and is remembered
+ * Gr8r's appearance settings: theme, accent colour, font, the app frame
+ * and motion. Each applies as soon as it's picked (no Save), and is remembered
  * in this browser.
  */
 function AppearanceCard() {
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
   const [accent, setAccent] = useState<Accent>(readAccent)
+  const [font, setFont] = useState<Font>(readFont)
   const [frame, setFrame] = useState<Frame>(readFrame)
   const [motion, setMotion] = useState<Motion>(readMotion)
 
@@ -199,6 +204,39 @@ function AppearanceCard() {
                   }
                 >
                   {selected && <Check className="size-3.5 animate-pop" strokeWidth={2.5} />}
+                </button>
+              )
+            })}
+          </div>
+        </Field>
+
+        <Field orientation="horizontal" className="flex-wrap justify-between gap-y-2">
+          <FieldContent className="min-w-56">
+            <FieldTitle id="font-label">Font</FieldTitle>
+            <FieldDescription>The typeface for everything in the app.</FieldDescription>
+          </FieldContent>
+          <div role="radiogroup" aria-labelledby="font-label" className="flex flex-wrap gap-1.5">
+            {FONTS.map((option) => {
+              const selected = option.value === font
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setFont(option.value)
+                    applyFont(option.value)
+                  }}
+                  // Each choice is drawn in its own font, so the list
+                  // previews them.
+                  style={{ fontFamily: option.family }}
+                  className={cn(
+                    'h-8.5 cursor-pointer rounded-lg border bg-card px-3 text-sm font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:h-7.5',
+                    selected && 'border-primary bg-primary-soft text-primary hover:bg-primary-soft',
+                  )}
+                >
+                  {option.label}
                 </button>
               )
             })}
