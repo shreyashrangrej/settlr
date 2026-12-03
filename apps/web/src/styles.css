@@ -15,63 +15,79 @@
 
 :root {
   /* Gr8r Studio's palette (github.com/gr8rstudio/gr8r-studio,
-     src/styles/tokens.css): warm paper neutrals, an indigo accent, and
-     muted green and red for +/−. Light is defined here and dark is
-     redefined (not inverted) under `.dark`; with no saved choice the theme
-     follows the system (see src/lib/theme.ts). */
+     src/styles/tokens.css), tuned: warm paper neutrals, an indigo accent,
+     and green and red for +/−. Light is defined here and dark is redefined
+     (not inverted) under `.dark`; with no saved choice the theme follows the
+     system (see src/lib/theme.ts). */
   color-scheme: light;
-  /* The content area is the plain surface; the sidebar sits a step darker. */
-  --bg: #ffffff;
-  --bg-page: #fbfaf8;
-  --bg-sidebar: #f4f3f0;
+  /* Depth comes from tone, not shadow: the page panel is a soft paper
+     (`bg`), cards and popovers sit on it in pure white (`surface`), and the
+     sidebar frame is a step darker still. */
+  --bg: #f9f8f6;
+  --bg-page: #f9f8f6;
+  --bg-sidebar: #f1f0ec;
   --surface: #ffffff;
-  --surface-2: #f6f5f2;
-  --surface-3: #eeede9;
-  --sunken: #f7f6f3;
+  /* Menus, popovers and dialogs: the surface, a step lighter in dark. */
+  --surface-pop: #ffffff;
+  --surface-2: #f5f4f1;
+  --surface-3: #edece8;
+  --sunken: #f6f5f2;
   --field: #ffffff;
-  --overlay: rgb(24 22 19 / 28%);
-  --border: #e9e7e2;
-  --border-strong: #dad7d0;
-  --divider: #f0eeea;
+  --overlay: rgb(28 25 20 / 30%);
+  --border: #e7e5e0;
+  --border-strong: #d8d5ce;
+  --divider: #efede9;
   /* Four text steps: text, muted (descriptions, labels), faint (hints,
      metadata), dim (placeholder-quiet: idle icons, separators). */
-  --text: #1d1c1a;
-  --muted: #57544e;
+  --text: #1b1a18;
+  --muted: #55524c;
   --faint: #6b6760;
-  --dim: #8c8880;
+  --dim: #8d8981;
   --text-inv: #ffffff;
   /* The accent is swappable (Settings → Appearance sets `data-accent` on
      <html>): each choice gives a light and a dark value, and the theme picks
-     one. Indigo, the default, has no attribute. */
-  --acc-l: #4b5bd6;
-  --acc-d: #8e9af3;
+     one. Indigo, the default, has no attribute. `--accent` is for text,
+     rings and small marks; `--accent-fill` is behind the primary button's
+     white label (in light they're the same colour; dark fills with a deeper
+     shade than its pastel text colour). */
+  --acc-l: #4a58d6;
+  --acc-d: #939ef5;
   --accent: var(--acc-l);
   --accent-contrast: #ffffff;
+  --accent-fill: var(--acc-l);
+  --accent-fill-text: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
   --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
   --accent-surface: color-mix(in srgb, var(--accent) 5%, var(--surface));
   --accent-border: var(--accent-line);
   /* Money: `owed` is owed to you (green), `owe` is what you owe and
      destructive actions (red). */
-  --owed: #25754b;
-  --owe: #b23c30;
+  --owed: #1c7a4b;
+  --owe: #bf3a2c;
   --owe-contrast: #ffffff;
   --danger-border: color-mix(in srgb, var(--owe) 32%, transparent);
   --warning: #8f5e0e;
   /* The label hues behind category, group and avatar tints. */
-  --green: #25754b;
-  --amber: #8f5e0e;
-  --red: #b23c30;
-  --blue: #3570c4;
-  --violet: #7652c2;
-  --teal: #1e8580;
-  --rose: #bc4270;
-  --orange: #c0612b;
-  --gray: #8a867e;
+  --green: #23794c;
+  --amber: #976509;
+  --red: #bf3a2c;
+  --blue: #2f6dc6;
+  --violet: #7450c8;
+  --teal: #168079;
+  --rose: #c03d6d;
+  --orange: #c25a22;
+  --gray: #847f77;
+  /* Chart series that carry no meaning of their own (not money's green
+     and red): the accent first, then hues picked to sit apart from it. */
+  --chart-1: var(--accent);
+  --chart-2: #17a096;
+  --chart-3: #e39a26;
+  --chart-4: #e0588a;
+  --chart-5: #8b67e6;
   /* How much of the hue a tinted glyph keeps (the rest is the text colour). */
   --tint-ink: 100%;
   --on-fill: #ffffff;
-  --contrast: #1d1c1a;
+  --contrast: #1b1a18;
   --contrast-text: #ffffff;
   /* The active segment of a segmented control. */
   --segment: var(--surface);
@@ -87,6 +103,7 @@
     ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
   --font: var(--font-geist), 'Geist', var(--font-system);
+  --font-features: 'ss01', 'cv11';
   --mono:
     var(--font-geist-mono), 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --shadow-color: 30 10% 10%;
@@ -99,7 +116,7 @@
   /* The app frame (`frame-art`): the colour it starts from, and how much
      accent it takes. */
   --frame-base: var(--bg-sidebar);
-  --frame-tint: 9%;
+  --frame-tint: 7%;
 
   /* shadcn's variable names, for component styles that read them directly
      (e.g. the toaster). They follow the tokens above in both themes. */
@@ -107,56 +124,155 @@
   --foreground: var(--text);
   --card: var(--surface);
   --card-foreground: var(--text);
-  --popover: var(--surface);
+  --popover: var(--surface-pop);
   --popover-foreground: var(--text);
   --secondary: var(--surface-2);
   --secondary-foreground: var(--text);
 }
 
 .dark {
-  /* Gr8r's dark theme: warm charcoal, not black, with the sidebar a step
-     darker than the content and borders doing the separating. */
+  /* Gr8r's dark theme: warm charcoal, not black. The page panel is the
+     deepest tone inside the frame, cards sit a step lighter on it and
+     popovers a step lighter again, so layers read without shadows. */
   color-scheme: dark;
-  --bg: #1d1d1c;
-  --bg-page: #1a1a19;
-  --bg-sidebar: #151514;
-  --surface: #1d1d1c;
+  --bg: #161615;
+  --bg-page: #161615;
+  --bg-sidebar: #10100f;
+  --surface: #1c1c1b;
+  --surface-pop: #222221;
   --surface-2: #252524;
-  --surface-3: #2d2d2b;
-  --sunken: #181817;
-  --field: #1d1d1c;
-  --overlay: rgb(0 0 0 / 55%);
-  --border: #2c2b29;
-  --border-strong: #3a3936;
-  --divider: #252523;
-  --text: #eceae5;
-  --muted: #b5b2ab;
-  --faint: #9a968f;
+  --surface-3: #2e2e2c;
+  --sunken: #131312;
+  --field: #191918;
+  --overlay: rgb(0 0 0 / 60%);
+  --border: #2a2927;
+  --border-strong: #3b3a37;
+  --divider: #242422;
+  --text: #edebe6;
+  --muted: #b4b1aa;
+  --faint: #99958e;
   --dim: #6f6c66;
   --text-inv: #151514;
   --accent: var(--acc-d);
   --accent-contrast: #12131c;
-  --owed: #5cba86;
-  --owe: #e57d70;
+  /* A deeper fill than the pastel text accent, so the primary button keeps
+     a white label and its colour (per accent below). */
+  --accent-fill: color-mix(in oklab, var(--acc-l) 88%, var(--acc-d));
+  --accent-fill-text: #ffffff;
+  --owed: #5cc08a;
+  --owe: #ec7e70;
   --owe-contrast: #151514;
-  --warning: #d8a443;
-  --green: #5cba86;
-  --amber: #d8a443;
-  --red: #e57d70;
-  --blue: #72a5ea;
-  --violet: #a98deb;
-  --teal: #58c0b6;
-  --rose: #e68aab;
-  --orange: #e3925f;
+  --warning: #dcaa48;
+  --green: #5cc08a;
+  --amber: #dcaa48;
+  --red: #ec7e70;
+  --blue: #74a8ee;
+  --violet: #ac90ee;
+  --teal: #55c4b9;
+  --rose: #ea8bae;
+  --orange: #e8925c;
   --gray: #8f8b84;
+  --chart-2: var(--teal);
+  --chart-3: var(--amber);
+  --chart-4: var(--rose);
+  --chart-5: var(--violet);
   --tint-ink: 72%;
   --on-fill: #151514;
-  --contrast: #eceae5;
+  --contrast: #edebe6;
   --contrast-text: #151514;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
-  --shadow-pop: 0 16px 40px -10px rgb(0 0 0 / 60%), 0 0 0 1px var(--border-strong);
+  --shadow-pop: 0 16px 40px -10px rgb(0 0 0 / 65%), 0 0 0 1px var(--border-strong);
   --shadow-color: 0 0% 0%;
-  --frame-tint: 12%;
+  --frame-tint: 10%;
+}
+
+/* Settings → Appearance → Base tone: the neutrals behind everything.
+   Warm (Gr8r's paper and charcoal, above) is the default; neutral is pure
+   grey and cool is slate, which suits the blue and teal accents. Light
+   rules skip `.dark` so they never outrank the dark ones. */
+:root:not(.dark)[data-tone='neutral'] {
+  --bg: #f8f8f8;
+  --bg-page: #f8f8f8;
+  --bg-sidebar: #efefef;
+  --surface-2: #f4f4f4;
+  --surface-3: #ebebeb;
+  --sunken: #f5f5f5;
+  --border: #e4e4e4;
+  --border-strong: #d4d4d4;
+  --divider: #eeeeee;
+  --text: #171717;
+  --muted: #525252;
+  --faint: #666666;
+  --dim: #8a8a8a;
+  --contrast: #171717;
+  --overlay: rgb(10 10 10 / 30%);
+}
+
+:root.dark[data-tone='neutral'] {
+  --bg: #141414;
+  --bg-page: #141414;
+  --bg-sidebar: #0d0d0d;
+  --surface: #1b1b1b;
+  --surface-pop: #212121;
+  --surface-2: #242424;
+  --surface-3: #2d2d2d;
+  --sunken: #111111;
+  --field: #181818;
+  --border: #282828;
+  --border-strong: #3a3a3a;
+  --divider: #222222;
+  --text: #ededed;
+  --muted: #b3b3b3;
+  --faint: #989898;
+  --dim: #6e6e6e;
+  --contrast: #ededed;
+  --text-inv: #141414;
+  --on-fill: #141414;
+  --contrast-text: #141414;
+}
+
+:root:not(.dark)[data-tone='cool'] {
+  --bg: #f7f8fa;
+  --bg-page: #f7f8fa;
+  --bg-sidebar: #edf0f4;
+  --surface-2: #f2f4f7;
+  --surface-3: #e8ebf0;
+  --sunken: #f3f5f8;
+  --border: #e1e5eb;
+  --border-strong: #cfd5de;
+  --divider: #ebeef2;
+  --text: #141821;
+  --muted: #4c5463;
+  --faint: #626a79;
+  --dim: #878e9c;
+  --contrast: #141821;
+  --overlay: rgb(15 20 30 / 32%);
+  --shadow-sm: 0 1px 2px rgb(15 20 30 / 6%);
+  --shadow-pop:
+    0 12px 32px -8px rgb(15 20 30 / 18%), 0 2px 6px -2px rgb(15 20 30 / 6%), 0 0 0 1px var(--border);
+}
+
+:root.dark[data-tone='cool'] {
+  --bg: #111318;
+  --bg-page: #111318;
+  --bg-sidebar: #0b0d11;
+  --surface: #181b21;
+  --surface-pop: #1e2128;
+  --surface-2: #21252c;
+  --surface-3: #2a2e36;
+  --sunken: #0e1014;
+  --field: #15171d;
+  --border: #252932;
+  --border-strong: #353b46;
+  --divider: #1f232a;
+  --text: #e8ebf0;
+  --muted: #adb3be;
+  --faint: #929aa6;
+  --dim: #666d79;
+  --contrast: #e8ebf0;
+  --text-inv: #111318;
+  --on-fill: #111318;
+  --contrast-text: #111318;
 }
 
 /* Settings → Appearance → Frame → Match page: the frame takes the page
@@ -167,13 +283,32 @@
 }
 
 /* Settings → Appearance → Font: the UI font (`FONTS` in src/lib/theme.ts;
-   the web fonts are loaded in src/app/layout.tsx). None means Geist. */
+   the web fonts are loaded in src/app/layout.tsx). None means Geist.
+   `--font-features` turns on each face's own refinements (Geist's and
+   Inter's single-storey a and open digits); the others draw as designed. */
+:root[data-font] {
+  --font-features: normal;
+}
+
 :root[data-font='inter'] {
   --font: var(--font-inter), var(--font-system);
+  --font-features: 'cv11', 'ss01', 'ss03';
 }
 
 :root[data-font='manrope'] {
   --font: var(--font-manrope), var(--font-system);
+}
+
+:root[data-font='jakarta'] {
+  --font: var(--font-jakarta), var(--font-system);
+}
+
+:root[data-font='dm-sans'] {
+  --font: var(--font-dm-sans), var(--font-system);
+}
+
+:root[data-font='figtree'] {
+  --font: var(--font-figtree), var(--font-system);
 }
 
 :root[data-font='plex'] {
@@ -184,30 +319,43 @@
   --font: var(--font-system);
 }
 
-/* Gr8r's accent choices (Settings → Appearance), light and dark. */
+/* Gr8r's accent choices (Settings → Appearance), light and dark, plus
+   orange. Each light value carries a white label at 4.5:1 or better. */
 :root[data-accent='blue'] {
-  --acc-l: #2f6cd4;
-  --acc-d: #74a7f0;
+  --acc-l: #2766cc;
+  --acc-d: #79abf2;
 }
 
 :root[data-accent='violet'] {
-  --acc-l: #7348cc;
-  --acc-d: #ae93f0;
+  --acc-l: #7044cc;
+  --acc-d: #b197f2;
 }
 
 :root[data-accent='teal'] {
-  --acc-l: #1a7f7a;
-  --acc-d: #5cc4ba;
+  --acc-l: #13756f;
+  --acc-d: #5cc6bb;
 }
 
 :root[data-accent='rose'] {
-  --acc-l: #b93d68;
-  --acc-d: #ec8dae;
+  --acc-l: #b8365f;
+  --acc-d: #ef90b1;
+}
+
+:root[data-accent='orange'] {
+  --acc-l: #b7501a;
+  --acc-d: #f1a06c;
 }
 
 :root[data-accent='graphite'] {
-  --acc-l: #34332f;
-  --acc-d: #d9d6cf;
+  --acc-l: #2f2e2a;
+  --acc-d: #dcd9d2;
+}
+
+/* Graphite has no deeper shade to fill with in dark: the fill is its light
+   value with a dark label, like the "Settle" button. */
+:root.dark[data-accent='graphite'] {
+  --accent-fill: var(--acc-d);
+  --accent-fill-text: #151514;
 }
 
 /* shadcn/ui color names mapped onto the tokens above, so Tailwind utilities
@@ -245,10 +393,18 @@
   --color-sidebar: var(--bg-sidebar);
   --color-card: var(--surface);
   --color-card-foreground: var(--text);
-  --color-popover: var(--surface);
+  --color-popover: var(--surface-pop);
   --color-popover-foreground: var(--text);
   --color-primary: var(--accent);
   --color-primary-foreground: var(--accent-contrast);
+  /* The primary button's fill and label (see --accent-fill). */
+  --color-primary-fill: var(--accent-fill);
+  --color-primary-fill-foreground: var(--accent-fill-text);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-secondary: var(--surface-2);
   --color-secondary-foreground: var(--text);
   --color-muted: var(--surface-2);
@@ -383,12 +539,12 @@
    dialogs (modal-panel) are the same at a larger radius, over a flat warm
    scrim (modal-scrim). */
 @utility popover-panel {
-  background: var(--surface);
+  background: var(--surface-pop);
   box-shadow: var(--shadow-pop);
 }
 
 @utility modal-panel {
-  background: var(--surface);
+  background: var(--surface-pop);
   box-shadow: var(--shadow-pop);
 }
 
@@ -484,7 +640,8 @@
     line-height: 1.45;
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: 'ss01', 'cv11';
+    font-feature-settings: var(--font-features);
+    text-rendering: optimizeLegibility;
   }
 
   ::selection {

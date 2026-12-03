@@ -16,7 +16,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[inset_0_-1px_0_rgb(0_0_0/12%)] hover:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))] active:bg-[color-mix(in_srgb,var(--accent)_78%,var(--text))]",
+          "bg-primary-fill text-primary-fill-foreground shadow-[inset_0_1px_0_rgb(255_255_255/14%),inset_0_-1px_0_rgb(0_0_0/14%),0_1px_2px_rgb(0_0_0/8%)] hover:bg-[color-mix(in_oklab,var(--accent-fill)_88%,var(--text))] active:bg-[color-mix(in_oklab,var(--accent-fill)_78%,var(--text))]",
         // The "Settle" button: the text colour as a fill.
         contrast:
           "bg-contrast text-contrast-foreground hover:bg-contrast/88",

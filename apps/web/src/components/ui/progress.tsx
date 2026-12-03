@@ -3,6 +3,10 @@
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress"
 import { cn } from "#/lib/utils"
 
+/**
+ * A bar in the accent, or in `--progress` when the row has a colour of its
+ * own (a category's hue): pass it in `style`.
+ */
 function Progress({
   className,
   children,
@@ -44,7 +48,7 @@ function ProgressIndicator({
   return (
     <ProgressPrimitive.Indicator
       data-slot="progress-indicator"
-      className={cn("h-full origin-left animate-grow-x rounded-full bg-primary transition-all duration-300 ease-out-quint", className)}
+      className={cn("h-full origin-left animate-grow-x rounded-full bg-[var(--progress,var(--accent))] transition-all duration-300 ease-out-quint", className)}
       {...props}
     />
   )

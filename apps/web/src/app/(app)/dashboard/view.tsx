@@ -969,9 +969,11 @@ function GroupsTable({
 }
 
 const SOURCES = [
-  { key: 'personal', label: 'Personal', color: 'var(--accent)' },
-  { key: 'friends', label: 'With friends', color: 'var(--owed)' },
-  { key: 'groups', label: 'In groups', color: 'var(--owe)' },
+  // Chart hues, not money's green and red: these are where you spent,
+  // not who owes whom.
+  { key: 'personal', label: 'Personal', color: 'var(--chart-1)' },
+  { key: 'friends', label: 'With friends', color: 'var(--chart-2)' },
+  { key: 'groups', label: 'In groups', color: 'var(--chart-3)' },
 ] as const
 
 /** A donut of this month's spending by where it happened. */

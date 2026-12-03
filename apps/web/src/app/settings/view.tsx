@@ -38,22 +38,26 @@ import { COMMIT_SHA, REPO_URL } from '#/lib/site'
 import {
   ACCENTS,
   FONTS,
+  TONES,
   applyAccent,
   applyFont,
   applyFrame,
   applyMotion,
   applyTheme,
+  applyTone,
   originOf,
   readAccent,
   readFont,
   readFrame,
   readMotion,
   readThemeChoice,
+  readTone,
   type Accent,
   type Font,
   type Frame,
   type Motion,
   type ThemeChoice,
+  type Tone,
 } from '#/lib/theme'
 import { cn } from '#/lib/utils'
 import type { Currency } from '@settlr/shared/schemas'
@@ -133,17 +137,18 @@ const THEMES = [
 ] as const
 
 /**
- * Gr8r's appearance settings: theme, accent colour, font, the app frame
- * and motion. Each applies as soon as it's picked (no Save), and is remembered
+ * Gr8r's appearance settings: theme, accent colour, base tone, font, the
+ * app frame and motion. Each applies as soon as it's picked (no Save), and is remembered
  * in this browser.
  */
 function AppearanceCard() {
   const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice)
   const [accent, setAccent] = useState<Accent>(readAccent)
+  const [tone, setTone] = useState<Tone>(readTone)
   const [font, setFont] = useState<Font>(readFont)
   const [frame, setFrame] = useState<Frame>(readFrame)
   const [motion, setMotion] = useState<Motion>(readMotion)
-  // Accent, font and frame are Pro; theme and motion are for everyone.
+  // Accent, tone, font and frame are Pro; theme and motion are for everyone.
   const locked = usePlan().pro !== true
 
   return (
@@ -210,6 +215,48 @@ function AppearanceCard() {
                   }
                 >
                   {selected && <Check className="size-3.5 animate-pop" strokeWidth={2.5} />}
+                </button>
+              )
+            })}
+          </div>
+          </fieldset>
+        </Field>
+
+        <Field orientation="horizontal" className="flex-wrap justify-between gap-y-2">
+          <FieldContent className="min-w-56">
+            <FieldTitle id="tone-label">
+              Base tone {locked && <ProBadge />}
+            </FieldTitle>
+            <FieldDescription>The greys behind everything: warm paper, pure neutral or cool slate.</FieldDescription>
+          </FieldContent>
+          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
+          <div role="radiogroup" aria-labelledby="tone-label" className="flex flex-wrap gap-1.5">
+            {TONES.map((option) => {
+              const selected = option.value === tone
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setTone(option.value)
+                    applyTone(option.value)
+                  }}
+                  className={cn(
+                    'inline-flex h-8.5 cursor-pointer items-center gap-2 rounded-lg border bg-card pr-3 pl-2 text-sm font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:h-7.5',
+                    selected && 'border-primary bg-primary-soft text-primary hover:bg-primary-soft',
+                  )}
+                >
+                  {/* Each tone's light and dark page, half and half. */}
+                  <span
+                    aria-hidden="true"
+                    className="size-4 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/14%)]"
+                    style={{
+                      background: `linear-gradient(135deg, ${option.light} 50%, ${option.dark} 50%)`,
+                    }}
+                  />
+                  {option.label}
                 </button>
               )
             })}
@@ -305,7 +352,7 @@ function AppearanceCard() {
         {locked && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sunken px-3 py-2.5">
             <p className="m-0 text-xs text-muted-foreground">
-              Accent colours, fonts and the frame style come with Settlr Pro.
+              Accent colours, base tones, fonts and the frame style come with Settlr Pro.
             </p>
             <UpgradeLink />
           </div>

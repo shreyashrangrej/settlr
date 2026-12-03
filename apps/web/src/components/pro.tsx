@@ -14,9 +14,11 @@ import {
   applyAccent,
   applyFont,
   applyFrame,
+  applyTone,
   readAccent,
   readFont,
   readFrame,
+  readTone,
 } from '#/lib/theme'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
@@ -65,7 +67,7 @@ export function ProAwareError({ message }: { message: string }) {
 }
 
 /**
- * Accent colours, fonts and the frame style are Pro. Once the plan is known
+ * Accent colours, base tones, fonts and the frame style are Pro. Once the plan is known
  * to be free, choices saved in this browser (say, from before a downgrade)
  * go back to the defaults.
  */
@@ -76,6 +78,7 @@ export function ProAppearanceGuard() {
     if (readAccent() !== 'indigo') applyAccent('indigo')
     if (readFont() !== 'geist') applyFont('geist')
     if (readFrame() !== 'tint') applyFrame('tint')
+    if (readTone() !== 'warm') applyTone('warm')
   }, [pro])
   return null
 }

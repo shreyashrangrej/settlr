@@ -2,6 +2,7 @@
 
 import { ChartColumn } from 'lucide-react'
 
+import { categoryStyle } from '#/components/category'
 import { PersonAvatar } from '#/components/ledger'
 import { useGroup } from '#/components/use-group'
 import {
@@ -100,6 +101,7 @@ function Insights() {
           key: row.category,
           label: categoryLabel(row.category),
           value: row.cents,
+          color: categoryStyle({ category: row.category }).color,
         }))}
         format={format}
       />
@@ -173,7 +175,8 @@ function BarCard({
   format,
 }: {
   title: string
-  rows: Array<{ key: string; label: string; value: number }>
+  /** `color` gives a row's bar its own hue (a category's); otherwise the accent. */
+  rows: Array<{ key: string; label: string; value: number; color?: string }>
   format: (cents: number) => string
 }) {
   const max = Math.max(...rows.map((r) => r.value), 1)
@@ -184,7 +187,11 @@ function BarCard({
       </CardHeader>
       <CardContent className="grid gap-3">
         {rows.map((row) => (
-          <Progress key={row.key} value={(row.value / max) * 100}>
+          <Progress
+            key={row.key}
+            value={(row.value / max) * 100}
+            style={row.color ? ({ '--progress': row.color } as React.CSSProperties) : undefined}
+          >
             <ProgressLabel className="text-sm">{row.label}</ProgressLabel>
             <ProgressValue className="ml-auto text-sm font-medium tabular-nums">
               {() => format(row.value)}

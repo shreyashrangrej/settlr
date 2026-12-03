@@ -36,6 +36,10 @@ test('pick the UI font in settings', async ({ user: { page, email } }) => {
 
   await page.goto('/settings')
   await expect(fonts.getByRole('radio', { name: 'Inter' })).toBeChecked()
+  // The newer choices load too.
+  await fonts.getByRole('radio', { name: 'Figtree' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-font', 'figtree')
+  expect(await bodyFont()).toMatch(/^[^,]*Figtree/)
   await fonts.getByRole('radio', { name: 'System' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-font', 'system')
   expect(await bodyFont()).toMatch(/^ui-sans-serif/)

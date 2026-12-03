@@ -92,7 +92,7 @@ test('on Free, Pro features point to the upgrade page', async ({ user: { page } 
   await page.goto('/settings')
   const accents = main.getByRole('radiogroup', { name: 'Accent colour' })
   await expect(accents.getByRole('radio').nth(1)).toBeDisabled()
-  await expect(main.getByText('Accent colours, fonts and the frame style come with Settlr Pro.')).toBeVisible()
+  await expect(main.getByText('Accent colours, base tones, fonts and the frame style come with Settlr Pro.')).toBeVisible()
   await expect(main.getByRole('tab', { name: 'Dark' })).toBeEnabled()
 })
 
@@ -132,10 +132,14 @@ test('with Pro, the extras work', async ({ user: { page, email } }) => {
   const accents = main.getByRole('radiogroup', { name: 'Accent colour' })
   await accents.getByRole('radio').nth(1).click()
   await expect(page.locator('html')).toHaveAttribute('data-accent', /.+/)
+  // And base tones.
+  await main.getByRole('radiogroup', { name: 'Base tone' }).getByRole('radio', { name: 'Cool' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-tone', 'cool')
 
-  // Taking Pro back leaves what was made, and resets the accent.
+  // Taking Pro back leaves what was made, and resets the accent and tone.
   givePro(email, false)
   await page.goto('/recurring')
   await expect(main.getByText('Rent', { exact: true })).toBeVisible()
   await expect(page.locator('html')).not.toHaveAttribute('data-accent')
+  await expect(page.locator('html')).not.toHaveAttribute('data-tone')
 })

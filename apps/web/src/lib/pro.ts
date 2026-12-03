@@ -55,7 +55,7 @@ export const PLAN_COMPARISON: ReadonlyArray<{
     rows: [
       { feature: 'Restore deleted expenses', free: 'For 7 days', pro: 'For 30 days' },
       { feature: 'Light and dark themes', free: true, pro: true },
-      { feature: 'Accent colours, fonts and frame styles', free: false, pro: true },
+      { feature: 'Accent colours, base tones, fonts and frame styles', free: false, pro: true },
     ],
   },
 ]
@@ -82,7 +82,7 @@ export const PRO_FEATURES = [
   'Your own email inbox for forwarded receipts',
   'Use Settlr from Claude or ChatGPT',
   'Restore deleted expenses for 30 days (7 on Free)',
-  'Every accent colour, font and frame style',
+  'Every accent colour, base tone, font and frame style',
 ] as const
 
 /** Whether a server message is a "that's part of Settlr Pro" refusal. */

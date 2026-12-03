@@ -4,7 +4,7 @@ import { useConvexMutation } from '@convex-dev/react-query'
 import Link from 'next/link'
 import { Receipt, Tag, TrendingUp, Wallet } from 'lucide-react'
 
-import { CategoryIcon, categoryName } from '#/components/category'
+import { CategoryIcon, categoryName, categoryStyle } from '#/components/category'
 import { ExpenseRow, RowActions } from '#/components/expense-list'
 import { ExpenseDialog, type PersonalExpense } from '#/components/expense-dialog'
 import { ReceiptLink } from '#/components/receipts'
@@ -83,7 +83,11 @@ export function ByCategory({ data, description }: { data: Summary; description: 
           <p className="text-sm text-muted-foreground">Nothing to show yet.</p>
         ) : (
           data.byCategory.map((row) => (
-            <Progress key={`${row.currency}:${row.category}`} value={(row.cents / max) * 100}>
+            <Progress
+              key={`${row.currency}:${row.category}`}
+              value={(row.cents / max) * 100}
+              style={{ '--progress': categoryStyle(row).color } as React.CSSProperties}
+            >
               <ProgressLabel className="text-sm">{categoryName(row)}</ProgressLabel>
               <ProgressValue className="ml-auto text-sm font-medium tabular-nums">
                 {() => formatMoney(row.cents, row.currency)}

@@ -4,7 +4,7 @@ import { convexQuery } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { ChartPie, Receipt, TrendingDown, TrendingUp, Trophy, Wallet } from 'lucide-react'
 
-import { CategoryIcon, categoryName } from '#/components/category'
+import { CategoryIcon, categoryName, categoryStyle } from '#/components/category'
 import { MonthNav } from '#/components/month-nav'
 import { PageHeader, SplitLayout } from '#/components/page-header'
 import { StatCard, StatGrid } from '#/components/stat-card'
@@ -112,7 +112,11 @@ export function RecapView({ month, thisMonth }: { month: string; thisMonth: stri
                         {formatMoney(c.cents, currency)}
                       </span>
                     </div>
-                    <Progress value={pct} aria-label={`${categoryName(c)} share`} />
+                    <Progress
+                      value={pct}
+                      aria-label={`${categoryName(c)} share`}
+                      style={{ '--progress': categoryStyle(c).color } as React.CSSProperties}
+                    />
                   </div>
                 )
               })}

@@ -175,15 +175,21 @@ behind it. Nested pages pass `back={{ fallback, label }}` to
   Theme-dependent markup must render the same on the server, for example
   both icons with one hidden by `dark:hidden`. The same script
   (`themeInitScript` in `src/lib/theme.ts`) sets `data-accent` (Gr8r's
-  accents: blue, violet, teal, rose, graphite; none means indigo), which
-  swaps `--acc-l`/`--acc-d` and so `--accent` (`primary`), and
-  `data-frame="plain"` (the frame takes the page's colour instead of the
-  accent), `data-font` (`FONTS`: inter, manrope, plex, system; none means
-  Geist), which swaps `--font`, and `data-motion="reduce"`. The other
+  accents plus orange: blue, violet, teal, rose, orange, graphite; none
+  means indigo), which swaps `--acc-l`/`--acc-d` and so `--accent`
+  (`primary`) and `--accent-fill` (`primary-fill`, the primary button's
+  fill: the accent in light, a deeper shade than the pastel `--accent` in
+  dark, so the label stays white), `data-tone` (`TONES`: neutral, cool;
+  none means warm), which swaps the neutrals (`--bg`, the surfaces,
+  borders and text steps) in both themes, `data-frame="plain"` (the frame
+  takes the page's colour instead of the accent), `data-font` (`FONTS`:
+  inter, manrope, jakarta, dm-sans, figtree, plex, system; none means
+  Geist), which swaps `--font` and `--font-features`, and
+  `data-motion="reduce"`. The other
   fonts are loaded in the root layout with `next/font` but not preloaded,
   so a browser only downloads the one it uses. Settings → Appearance changes them,
   and the top bar's `ThemeToggle` and the account menu switch light and
-  dark. Accent, font, frame and motion changes cross-fade through a view
+  dark. Accent, tone, font, frame and motion changes cross-fade through a view
   transition; a theme change from a control calls
   `applyTheme(choice, originOf(event))`, which wipes the new theme in as a
   circle growing from that control.

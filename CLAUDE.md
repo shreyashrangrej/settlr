@@ -317,9 +317,16 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `--owe`, the label hues `--green` ... `--gray`, ...), mapped to shadcn
   color names in `@theme inline` plus the design's own (`tile`, `raised`,
   `sunken`, `field`, `divider`, `faint`, `dim`, `highlight`,
-  `primary-soft`, `contrast`, `segment`, `track`, `positive`, `warning`;
+  `primary-soft`, `primary-fill` (the primary button's fill, deeper than
+  the pastel `primary` in dark so its label stays white), `chart-1`…`5`
+  (chart series that aren't money: never use `positive`/`destructive` for
+  a neutral series), `contrast`, `segment`, `track`, `positive`, `warning`;
+  the page panel (`background`) is a step darker than `card` in both
+  themes, and popovers/dialogs (`surface-pop`) a step lighter in dark;
   `--accent` comes from `--acc-l`/`--acc-d`, swapped by `data-accent` on
-  `<html>`: Gr8r's accents, picked in Settings → Appearance with the theme,
+  `<html>`: Gr8r's accents plus orange, picked in Settings → Appearance with
+  the theme, the base tone (`data-tone`: warm by default, neutral or cool
+  neutrals, each a full light and dark set),
   the font (`data-font` swaps `--font`; the other fonts are loaded in the
   root layout, not preloaded), the frame (`data-frame="plain"` makes `frame-art` match the page instead
   of taking the accent) and motion, all in `src/lib/theme.ts`),

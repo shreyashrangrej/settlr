@@ -1,5 +1,14 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono, IBM_Plex_Sans, Inter, Manrope } from 'next/font/google'
+import {
+  DM_Sans,
+  Figtree,
+  Geist,
+  Geist_Mono,
+  IBM_Plex_Sans,
+  Inter,
+  Manrope,
+  Plus_Jakarta_Sans,
+} from 'next/font/google'
 import { cookies } from 'next/headers'
 import { Suspense } from 'react'
 
@@ -46,9 +55,29 @@ const plex = IBM_Plex_Sans({
   display: 'swap',
   preload: false,
 })
-const fontVariables = [geist, geistMono, inter, manrope, plex].map((font) => font.variable).join(' ')
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-jakarta',
+  display: 'swap',
+  preload: false,
+})
+const dmSans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans', display: 'swap', preload: false })
+const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap', preload: false })
+const fontVariables = [geist, geistMono, inter, manrope, jakarta, dmSans, figtree, plex]
+  .map((font) => font.variable)
+  .join(' ')
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1 }
+// Phone browsers tint their toolbar to match the page (`--bg` in
+// styles.css, warm tone). It follows the system setting, which is the
+// theme unless the viewer picked one.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f9f8f6' },
+    { media: '(prefers-color-scheme: dark)', color: '#161615' },
+  ],
+}
 
 // The root layout renders the whole document on the server for every
 // request. It resolves the auth session first, so SSR renders the right

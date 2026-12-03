@@ -1,8 +1,9 @@
-// Appearance: light/dark theme, accent colour, font, frame and motion, all stored
+// Appearance: light/dark theme, accent colour, base tone, font, frame and motion, all stored
 // per browser. Until the viewer picks a theme it follows the system setting,
 // live. The `.dark` class on <html> drives both the CSS tokens in styles.css
 // and Tailwind's `dark:` variant; `data-accent` swaps the accent (Gr8r
-// Studio's choices), `data-frame="plain"` makes the app frame match the page
+// Studio's choices, plus orange), `data-tone` swaps the neutrals (warm, the
+// default, neutral or cool), `data-frame="plain"` makes the app frame match the page
 // instead of taking the accent, `data-font` swaps the UI font and
 // `data-motion="reduce"` turns animations off.
 
@@ -11,6 +12,7 @@ export const ACCENT_STORAGE_KEY = 'settlr:accent'
 export const MOTION_STORAGE_KEY = 'settlr:motion'
 export const FRAME_STORAGE_KEY = 'settlr:frame'
 export const FONT_STORAGE_KEY = 'settlr:font'
+export const TONE_STORAGE_KEY = 'settlr:tone'
 
 export type Theme = 'light' | 'dark'
 export type ThemeChoice = Theme | 'system'
@@ -20,15 +22,30 @@ export type ThemeChoice = Theme | 'system'
  * same values as `--acc-l`/`--acc-d` in styles.css). Indigo is the default.
  */
 export const ACCENTS = [
-  { value: 'indigo', label: 'Indigo', light: '#4b5bd6', dark: '#8e9af3' },
-  { value: 'blue', label: 'Blue', light: '#2f6cd4', dark: '#74a7f0' },
-  { value: 'violet', label: 'Violet', light: '#7348cc', dark: '#ae93f0' },
-  { value: 'teal', label: 'Teal', light: '#1a7f7a', dark: '#5cc4ba' },
-  { value: 'rose', label: 'Rose', light: '#b93d68', dark: '#ec8dae' },
-  { value: 'graphite', label: 'Graphite', light: '#34332f', dark: '#d9d6cf' },
+  { value: 'indigo', label: 'Indigo', light: '#4a58d6', dark: '#939ef5' },
+  { value: 'blue', label: 'Blue', light: '#2766cc', dark: '#79abf2' },
+  { value: 'violet', label: 'Violet', light: '#7044cc', dark: '#b197f2' },
+  { value: 'teal', label: 'Teal', light: '#13756f', dark: '#5cc6bb' },
+  { value: 'rose', label: 'Rose', light: '#b8365f', dark: '#ef90b1' },
+  { value: 'orange', label: 'Orange', light: '#b7501a', dark: '#f1a06c' },
+  { value: 'graphite', label: 'Graphite', light: '#2f2e2a', dark: '#dcd9d2' },
 ] as const
 
 export type Accent = (typeof ACCENTS)[number]['value']
+
+/**
+ * The base tones: the neutrals behind everything (`data-tone` in
+ * styles.css). `light` and `dark` are each one's page colour, for the
+ * swatches. Warm, Gr8r's paper and charcoal, is the default.
+ */
+export const TONES = [
+  { value: 'warm', label: 'Warm', light: '#f1f0ec', dark: '#1c1c1b' },
+  { value: 'neutral', label: 'Neutral', light: '#efefef', dark: '#1b1b1b' },
+  { value: 'cool', label: 'Cool', light: '#edf0f4', dark: '#181b21' },
+] as const
+
+export type Tone = (typeof TONES)[number]['value']
+const DEFAULT_TONE: Tone = 'warm'
 
 /**
  * The UI fonts (`data-font` swaps `--font` in styles.css; the web fonts are
@@ -39,6 +56,9 @@ export const FONTS = [
   { value: 'geist', label: 'Geist', family: 'var(--font-geist)' },
   { value: 'inter', label: 'Inter', family: 'var(--font-inter)' },
   { value: 'manrope', label: 'Manrope', family: 'var(--font-manrope)' },
+  { value: 'jakarta', label: 'Plus Jakarta Sans', family: 'var(--font-jakarta)' },
+  { value: 'dm-sans', label: 'DM Sans', family: 'var(--font-dm-sans)' },
+  { value: 'figtree', label: 'Figtree', family: 'var(--font-figtree)' },
   { value: 'plex', label: 'IBM Plex Sans', family: 'var(--font-plex)' },
   { value: 'system', label: 'System', family: 'var(--font-system)' },
 ] as const
@@ -74,6 +94,8 @@ export const themeInitScript = `(function () {
   if (accent && accent !== '${DEFAULT_ACCENT}') root.setAttribute('data-accent', accent);
   if (read('${MOTION_STORAGE_KEY}') === 'reduce') root.setAttribute('data-motion', 'reduce');
   if (read('${FRAME_STORAGE_KEY}') === 'plain') root.setAttribute('data-frame', 'plain');
+  var tone = read('${TONE_STORAGE_KEY}');
+  if (${JSON.stringify(TONES.map((tone) => tone.value).filter((value) => value !== DEFAULT_TONE))}.indexOf(tone) >= 0) root.setAttribute('data-tone', tone);
   var font = read('${FONT_STORAGE_KEY}');
   if (${JSON.stringify(FONTS.map((font) => font.value).filter((value) => value !== DEFAULT_FONT))}.indexOf(font) >= 0) {
     root.setAttribute('data-font', font);
@@ -227,6 +249,19 @@ export function applyFont(font: Font) {
   withViewTransition(() => {
     if (font === DEFAULT_FONT) delete document.documentElement.dataset.font
     else document.documentElement.dataset.font = font
+  })
+}
+
+export function readTone(): Tone {
+  const stored = read(TONE_STORAGE_KEY)
+  return TONES.some((tone) => tone.value === stored) ? (stored as Tone) : DEFAULT_TONE
+}
+
+export function applyTone(tone: Tone) {
+  write(TONE_STORAGE_KEY, tone === DEFAULT_TONE ? null : tone)
+  withViewTransition(() => {
+    if (tone === DEFAULT_TONE) delete document.documentElement.dataset.tone
+    else document.documentElement.dataset.tone = tone
   })
 }
 

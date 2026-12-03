@@ -42,7 +42,7 @@ const linkButton =
   'inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border px-4 text-sm font-medium whitespace-nowrap no-underline outline-none transition-[background-color,border-color,color,scale] duration-140 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring active:scale-[0.97] sm:h-9 [&_svg]:size-3.5'
 const primaryLink = cn(
   linkButton,
-  'border-transparent bg-primary text-primary-foreground shadow-[inset_0_-1px_0_rgb(0_0_0/12%)] hover:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))]',
+  'border-transparent bg-primary-fill text-primary-fill-foreground shadow-[inset_0_1px_0_rgb(255_255_255/14%),inset_0_-1px_0_rgb(0_0_0/14%),0_1px_2px_rgb(0_0_0/8%)] hover:bg-[color-mix(in_oklab,var(--accent-fill)_88%,var(--text))]',
 )
 const outlineLink = cn(linkButton, 'border-input bg-card text-foreground shadow-xs hover:bg-muted')
 
@@ -382,7 +382,7 @@ export function AppPreview() {
                   <ArrowLeftRight />
                   Settle up
                 </span>
-                <span className={cn(fakeButton, 'border-transparent bg-primary text-primary-foreground')}>
+                <span className={cn(fakeButton, 'border-transparent bg-primary-fill text-primary-fill-foreground')}>
                   <Plus />
                   Add expense
                 </span>
@@ -551,7 +551,7 @@ function FriendsVisual() {
 function AssistantVisual() {
   return (
     <div className="grid w-full max-w-sm gap-3">
-      <p className="m-0 max-w-[85%] justify-self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm text-primary-foreground">
+      <p className="m-0 max-w-[85%] justify-self-end rounded-2xl rounded-br-md bg-primary-fill px-3.5 py-2 text-sm text-primary-fill-foreground">
         Taxi 600 in the Goa trip, paid by Priya
       </p>
       <div className="flex items-start gap-2">
