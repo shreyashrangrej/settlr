@@ -73,8 +73,14 @@ Nothing a user made is removed on a downgrade.
 
 ## Setting it up
 
-`scripts/dodo-setup.mjs` creates the two products and the webhook on a Dodo
-account and prints the env vars to set:
+Settlr is a **brand** of the EntApex business on Dodo: it shares the
+business's verification and payouts, but checkout, invoices and card
+statements show Settlr's name and logo (`scripts/settlr-logo.png`). API keys
+and webhooks belong to the business, so the other brands' webhooks receive
+Settlr's events too and should skip unknown `brand_id`s or products.
+
+`scripts/dodo-setup.mjs` finds or creates the Settlr brand, creates the two
+products under it and the webhook, and prints the env vars to set:
 
 ```bash
 # from packages/backend
