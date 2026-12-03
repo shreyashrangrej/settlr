@@ -692,9 +692,9 @@ type PlanCard = {
 
 const PRO_POINTS = [
   'The AI assistant and receipt scans, up to 100 a day',
-  'Recurring expenses, email reminders and your own inbox',
+  'Family members, recurring expenses and email reminders',
   'Category, group and multi-currency budgets, and insights',
-  'Claude and ChatGPT, 30-day restore and every theme',
+  'Claude and ChatGPT, an email inbox, 30-day restore and themes',
 ]
 
 const PLANS: ReadonlyArray<PlanCard> = [

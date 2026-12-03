@@ -78,7 +78,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 
 - `convex/`: the Convex backend, where all app data lives. `schema.ts`
   (friends, friendEntries, groups, groupExpenses, groupPayments,
-  personalExpenses, receipts, budgets, notifications, profiles, activity,
+  personalExpenses, familyMembers, receipts, budgets, notifications, profiles, activity,
   comments, trash, recurring, assistantChats/assistantMessages, inboxItems,
   usage),
   `friends.ts`, `groups.ts` (also invite/share links, activity, comments,
@@ -105,6 +105,11 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   actions, the signed `/dodo/webhook` that alone turns Pro on and off,
   `status`, and `grant` for complimentary Pro; `lib/plan.ts` has `isPro`,
   `requirePro` and the free limits; docs `development/billing.mdx`),
+  `family.ts` (family members, Pro: the people you pay for; their
+  expenses are personal expenses with `familyMemberId`, never split;
+  `overview` and `member` read a month per member, `remove` untags their
+  expenses in the background with `unlink`; `lib/family.ts` has
+  `familyField`, the Pro check personal and recurring mutations use),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
   `notifyEmail.ts` (emails; the digest's signed `/unsubscribe` link), `expenses.ts` (`month`: every expense you're part of in
@@ -253,6 +258,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (`FormDialog`: a header button that opens a form, e.g. Settle up) and
   `expense-filters.tsx` (`ExpenseFilters`, the shared search/category/
   who-paid/sort bar, and `useListSearch` for its URL),
+  `personal-expenses.tsx` (the Personal page's stats, by-category card and
+  rows, shared with each family member's page), `family.tsx`
+  (`AddFamilyMember`, `EditFamilyMember`; the pages are `(app)/family`),
   `categories-dialog.tsx` (`CategoriesDialog`, "Your categories": add,
   rename, recolour and delete your own; opened from the expense dialog's
   category menu and the budget card; `useCustomCategories()`),

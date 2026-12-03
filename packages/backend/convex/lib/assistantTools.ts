@@ -19,6 +19,8 @@ import type { ToolDefinition } from './openrouter'
 export type Context = {
   name: string
   friends: Array<{ id: Id<'friends'>; name: string }>
+  /** Family members (Settlr Pro): people the user pays for, nothing split. */
+  family: Array<{ id: Id<'familyMembers'>; name: string }>
   groups: Array<{
     id: Id<'groups'>
     name: string
@@ -92,8 +94,17 @@ const fields = {
 
 export const tools = {
   add_personal_expense: {
-    description: 'Record spending that is just the user’s, not shared with anyone.',
-    args: z.object(fields),
+    description:
+      'Record spending that is just the user’s, not shared with anyone, including what they paid for a family member.',
+    args: z.object({
+      ...fields,
+      for_family_member: z
+        .string()
+        .optional()
+        .describe(
+          'The family member’s name, from the family list, when the user paid for them (e.g. "medicines for Mom"). Leave out for the user’s own spending.',
+        ),
+    }),
   },
   add_friend_expense: {
     description: 'Record a one-on-one expense shared with one friend.',
@@ -340,6 +351,7 @@ export const fail = (error: string): ToolOutcome => ({ result: { ok: false, erro
 async function refreshContext(ctx: ActionCtx, context: Context) {
   const fresh: Context = await ctx.runQuery(internal.assistant.context, {})
   context.friends = fresh.friends
+  context.family = fresh.family
   context.groups = fresh.groups
 }
 
@@ -540,12 +552,17 @@ export async function runTool(
       const parsed = tools[name].args.safeParse(rawArgs)
       if (!parsed.success) return fail(z.prettifyError(parsed.error))
       const a = parsed.data
+      const member = a.for_family_member
+        ? findByName(context.family, a.for_family_member, 'family member')
+        : undefined
+      if (typeof member === 'string') return fail(member)
       const id = await ctx.runMutation(api.personal.add, {
         description: a.description,
         amountCents: toCents(a.amount),
         currency: a.currency ?? defaults.currency,
         category: a.category,
         date: a.date ?? defaults.today,
+        familyMemberId: member?.id,
       })
       return await added(ctx, `personal:${id}`)
     }

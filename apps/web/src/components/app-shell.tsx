@@ -440,6 +440,8 @@ function Breadcrumbs() {
   const inFriend = parts[0] === 'friends' && parts[1] !== undefined
   const { data: groups } = useQuery(convexQuery(api.groups.list, {}))
   const { data: friends } = useQuery(convexQuery(api.friends.list, inFriend ? {} : 'skip'))
+  const inFamily = parts[0] === 'family' && parts[1] !== undefined
+  const { data: family } = useQuery(convexQuery(api.family.list, inFamily ? {} : 'skip'))
 
   type Crumb = { label: React.ReactNode; href?: string }
   const crumbs: Array<Crumb> = []
@@ -468,6 +470,9 @@ function Breadcrumbs() {
     } else if (inFriend) {
       const friend = friends?.find((f) => f.id === parts[1])
       crumbs.push({ label: friend?.name ?? 'Friend' })
+    } else if (inFamily) {
+      const member = family?.find((m) => m.id === parts[1])
+      crumbs.push({ label: member?.name ?? 'Family member' })
     }
   } else if (parts[0] === 'notifications') {
     crumbs.push({ label: 'Notifications' })

@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useConvexAction, useConvexMutation } from '@convex-dev/react-query'
+import { convexQuery, useConvexAction, useConvexMutation } from '@convex-dev/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight,
   ChevronDown,
+  HeartHandshake,
   Pencil,
   Plus,
   Repeat as RepeatIcon,
@@ -92,6 +94,7 @@ import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { api } from '@settlr/backend/convex/_generated/api'
 
 export type PersonalExpense = PersonalMonth['items'][number]
+type FamilyMemberTag = { id: string; name: string }
 export type FriendExpense = Extract<FriendEntry, { kind: 'expense' }>
 
 /**
@@ -105,6 +108,8 @@ export type ExpenseTarget =
       expense?: PersonalExpense
       /** The month on screen, so a new expense saved to another one can say where it went. */
       month?: string
+      /** A new expense for this family member (from their page). */
+      familyMember?: FamilyMemberTag
     }
   | { kind: 'friend'; friend: Friend; expense?: FriendExpense }
   | { kind: 'group'; group: Group; expense?: GroupExpense }
@@ -261,6 +266,13 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
   const [receipt, setReceipt] = useState<ReceiptValue>(() => existingReceipt(expense?.receiptId))
   const [tags, setTags] = useState((expense?.tags ?? []).join(', '))
   const [repeat, setRepeat] = useState<Repeat>('never')
+  // Personal: who it was for, if not you (a family member, Pro).
+  const [forMember, setForMember] = useState<FamilyMemberTag | null>(
+    target.kind === 'personal'
+      ? (target.expense ? target.expense.familyMember : target.familyMember) ?? null
+      : null,
+  )
+  const familyMemberId = (forMember?.id ?? null) as Id<'familyMembers'> | null
   const [savedTo, setSavedTo] = useState<string | null>(null)
 
   // Personal and friend expenses pick a currency; a group's is fixed.
@@ -368,6 +380,7 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
             expenseId: target.expense.id,
             ...input,
             customCategoryId,
+            familyMemberId,
             receiptId: receiptId ?? null,
           })
         }
@@ -380,11 +393,12 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
             currency: input.currency,
             category: input.category,
             customCategoryId,
+            familyMemberId: familyMemberId ?? undefined,
             frequency: repeat,
             startDate: input.date,
           })
         }
-        return addPersonal({ ...input, customCategoryId, receiptId })
+        return addPersonal({ ...input, customCategoryId, familyMemberId, receiptId })
       }
       if (target.kind === 'friend') {
         const input = friendExpenseInput.parse({
@@ -734,6 +748,7 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
             />
             <DatePicker aria-label="Date" value={date} onChange={setDate} variant="chip" />
             {!editing && <RepeatChip value={repeat} onChange={setRepeat} />}
+            {target.kind === 'personal' && <ForChip value={forMember} onChange={setForMember} />}
           </div>
           {repeat !== 'never' && <p className="text-xs text-faint">{REPEAT_HINT}</p>}
         </div>
@@ -833,7 +848,11 @@ function TargetLine({ target }: { target: ExpenseTarget }) {
         <span className="grid size-4 shrink-0 place-items-center rounded-sm bg-primary-soft text-primary [&_svg]:size-2.5">
           <Wallet />
         </span>
-        <span className="truncate">Personal · just yours, not split</span>
+        <span className="truncate">
+          {target.familyMember
+            ? `Personal · for ${target.familyMember.name}, not split`
+            : 'Personal · just yours, not split'}
+        </span>
       </>
     )
   }
@@ -945,6 +964,56 @@ function CategoryChip({
       </DropdownMenu>
       <CategoriesDialog open={managing} onOpenChange={setManaging} />
     </>
+  )
+}
+
+/**
+ * Who a personal expense was for, as a chip: you, or one of your family
+ * members (Settlr Pro). Shown once you have any (or the expense has one).
+ */
+function ForChip({
+  value,
+  onChange,
+}: {
+  value: FamilyMemberTag | null
+  onChange: (value: FamilyMemberTag | null) => void
+}) {
+  const { data: members = [] } = useQuery(convexQuery(api.family.list, {}))
+  const options = value && !members.some((m) => m.id === value.id) ? [value, ...members] : members
+  if (options.length === 0) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={cn(chip, !value && 'text-muted-foreground')}
+            aria-label="For"
+          />
+        }
+      >
+        <HeartHandshake className={value ? 'text-primary' : 'text-faint'} />
+        {value ? `For ${value.name}` : 'For you'}
+        <ChevronDown className="text-faint" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-80 w-52">
+        <DropdownMenuRadioGroup
+          value={value?.id ?? 'me'}
+          onValueChange={(next: string) => onChange(options.find((m) => m.id === next) ?? null)}
+        >
+          <DropdownMenuRadioItem value="me">You</DropdownMenuRadioItem>
+          <DropdownMenuSeparator />
+          {options.map((m) => (
+            <DropdownMenuRadioItem key={m.id} value={m.id}>
+              <PersonAvatar name={m.name} size="sm" />
+              <span className="truncate">{m.name}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

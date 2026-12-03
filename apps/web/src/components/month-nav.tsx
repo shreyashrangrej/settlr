@@ -13,7 +13,7 @@ export function MonthNav({
   month,
   thisMonth,
 }: {
-  to: '/personal' | '/budget' | '/expenses' | '/recap'
+  to: '/personal' | '/budget' | '/expenses' | '/recap' | '/family' | `/family/${string}`
   month: string
   thisMonth: string
 }) {

@@ -80,6 +80,38 @@ export type CategoryIcon = (typeof CATEGORY_ICONS)[number]
 export const CATEGORY_NAME_MAX = 30
 export const MAX_CUSTOM_CATEGORIES = 40
 
+/**
+ * Family members (Settlr Pro): people you pay for, like a parent or a
+ * child. Their expenses are yours, tagged with who they were for; nothing
+ * is split.
+ */
+export const FAMILY_RELATIONS = [
+  'partner',
+  'child',
+  'parent',
+  'sibling',
+  'grandparent',
+  'relative',
+  'other',
+] as const
+export type FamilyRelation = (typeof FAMILY_RELATIONS)[number]
+export const FAMILY_RELATION_LABELS: Record<FamilyRelation, string> = {
+  partner: 'Partner',
+  child: 'Child',
+  parent: 'Parent',
+  sibling: 'Sibling',
+  grandparent: 'Grandparent',
+  relative: 'Relative',
+  other: 'Other',
+}
+export const FAMILY_NAME_MAX = 40
+export const MAX_FAMILY_MEMBERS = 20
+
+export const familyMemberForm = z.object({
+  name: z.string().trim().min(1, 'Give them a name.').max(FAMILY_NAME_MAX),
+  relation: z.enum(FAMILY_RELATIONS),
+})
+
 /** A custom category as expenses carry it. */
 export type CustomCategory = { id: string; name: string; icon: string; hue: string }
 

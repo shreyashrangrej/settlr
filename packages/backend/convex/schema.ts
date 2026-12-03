@@ -5,6 +5,7 @@ import {
   category,
   currency,
   customCategory,
+  familyRelation,
   frequency,
   groupSplit,
   original,
@@ -276,6 +277,14 @@ export default defineSchema({
     hue: v.string(),
   }).index('by_userId', ['userId']),
 
+  // People you pay for (Settlr Pro, see family.ts). Their expenses are
+  // personal expenses with `familyMemberId`: yours, tagged, never split.
+  familyMembers: defineTable({
+    userId: v.string(),
+    name: v.string(),
+    relation: familyRelation,
+  }).index('by_userId', ['userId']),
+
   // Monthly budget for your personal spending, one per currency. It applies
   // to every month.
   budgets: defineTable({
@@ -297,9 +306,12 @@ export default defineSchema({
     receiptId: v.optional(v.id('receipts')),
     tags,
     recurringId: v.optional(v.id('recurring')),
+    // Who it was for, if not you (family.ts).
+    familyMemberId: v.optional(v.id('familyMembers')),
   })
     .index('by_userId_and_date', ['userId', 'date'])
     .index('by_customCategory_id', ['customCategory.id'])
+    .index('by_familyMemberId_and_date', ['familyMemberId', 'date'])
     .searchIndex('search_description', {
       searchField: 'description',
       filterFields: ['userId'],
@@ -376,6 +388,7 @@ export default defineSchema({
           receiptId: v.optional(v.id('receipts')),
           tags,
           recurringId: v.optional(v.id('recurring')),
+          familyMemberId: v.optional(v.id('familyMembers')),
         }),
       }),
       v.object({
@@ -436,6 +449,8 @@ export default defineSchema({
     paidBy: v.optional(v.string()),
     split: v.optional(v.union(v.literal('equal'), v.literal('full'))),
     splitAmong: v.optional(v.array(v.string())),
+    // Personal: who it's for, if not you.
+    familyMemberId: v.optional(v.id('familyMembers')),
     frequency,
     // The day of the month it was set up on, so a 31st survives February.
     anchorDay: v.number(),
@@ -444,6 +459,7 @@ export default defineSchema({
   })
     .index('by_customCategory_id', ['customCategory.id'])
     .index('by_userId', ['userId'])
+    .index('by_familyMemberId', ['familyMemberId'])
     .index('by_paused_and_nextDate', ['paused', 'nextDate']),
 
   // Saved assistant conversations.

@@ -134,9 +134,30 @@ Comments on a group expense, oldest first: `groupId`, `expenseId`,
 ### `personalExpenses`
 
 `userId`, `description`, `amountCents`, `currency`, `category`, `date`,
-optional `customCategory`, `tags`, `receiptId` and `recurringId`. Indexes:
-`by_userId_and_date`, `by_customCategory_id`, and the `search_description`
-search index (filterable by `userId`) for universal search.
+optional `customCategory`, `tags`, `receiptId`, `recurringId` and
+`familyMemberId` (who it was for, see below). Indexes:
+`by_userId_and_date`, `by_customCategory_id`, `by_familyMemberId_and_date`,
+and the `search_description` search index (filterable by `userId`) for
+universal search.
+
+### `familyMembers`
+
+The people a user pays for (Settlr Pro, `family.ts`): `userId`, `name` and
+`relation` (`FAMILY_RELATIONS` in `@settlr/shared/schemas`). Index:
+`by_userId`; at most 20 each.
+
+An expense for one is a personal expense with `familyMemberId`: still the
+user's, in their personal totals and budget, never split. `personal.add`
+and `personal.update` take an optional `familyMemberId`: an id, `null` for
+the user, or left out (older clients, the Android app) to keep the current
+one. Setting a new one needs Pro; keeping or clearing one doesn't
+(`familyField` in `lib/family.ts`). Personal `recurring` templates carry it
+too (index `by_familyMemberId`), and so does a trashed personal expense,
+which comes back untagged if the member was removed. `family.remove`
+schedules `family.unlink`, which pages through both indexes and removes the
+tag, so the expenses stay as the user's own. `family.overview` and
+`family.member` read a month per member through
+`by_familyMemberId_and_date`.
 
 ### `categories`
 

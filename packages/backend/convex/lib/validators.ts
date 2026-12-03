@@ -1,6 +1,6 @@
 import { v, type Infer } from 'convex/values'
 
-import type { Category, Currency } from '@settlr/shared/schemas'
+import type { Category, Currency, FamilyRelation } from '@settlr/shared/schemas'
 
 // Convex validators for the enums in packages/shared/src/schemas.ts. The type checks
 // below fail the build if the two lists drift apart.
@@ -30,6 +30,16 @@ export const category = v.union(
   v.literal('other'),
 )
 
+export const familyRelation = v.union(
+  v.literal('partner'),
+  v.literal('child'),
+  v.literal('parent'),
+  v.literal('sibling'),
+  v.literal('grandparent'),
+  v.literal('relative'),
+  v.literal('other'),
+)
+
 // A copy of one of the user's own categories, kept on each expense in it
 // (see categories.ts, which keeps the copies current).
 export const customCategory = v.object({
@@ -43,8 +53,10 @@ export type CustomCategorySnapshot = Infer<typeof customCategory>
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const currenciesMatch: Same<Infer<typeof currency>, Currency> = true
 const categoriesMatch: Same<Infer<typeof category>, Category> = true
+const relationsMatch: Same<Infer<typeof familyRelation>, FamilyRelation> = true
 void currenciesMatch
 void categoriesMatch
+void relationsMatch
 
 // A group expense split some other way than equally: what each member owes
 // (member id -> cents, adding up to the amount), plus what was typed into

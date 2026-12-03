@@ -15,6 +15,7 @@ import {
   type SearchResult,
 } from './lib/assistantTools'
 import { requireUser } from './lib/auth'
+import { familyMembers } from './lib/family'
 import {
   friendView,
   groupView,
@@ -65,9 +66,11 @@ export const context = internalQuery({
       .order('desc')
       .take(MAX_FRIENDS)
     const groups = (await myGroups(ctx, userId)).slice(0, MAX_GROUPS)
+    const family = await familyMembers(ctx, userId)
     return {
       name,
       friends: friends.map((f) => ({ id: f._id, name: f.name })),
+      family: family.map((m) => ({ id: m._id, name: m.name })),
       groups: groups.map((g) => ({
         id: g._id,
         name: g.name,
@@ -341,6 +344,9 @@ function systemPrompt(context: Context, today: string, defaultCurrency: Currency
   const friends = context.friends.length
     ? context.friends.map((f) => JSON.stringify(f.name)).join(', ')
     : '(none yet)'
+  const family = context.family.length
+    ? context.family.map((m) => JSON.stringify(m.name)).join(', ')
+    : '(none)'
   const groups = context.groups.length
     ? context.groups
         .map((g) => {
@@ -358,11 +364,13 @@ Today is ${weekday}, ${today}. The user is ${JSON.stringify(context.name)}. Thei
 
 Their friends: ${friends}
 
+Their family members (people they pay for; nothing is split): ${family}
+
 Their groups (currency, then members):
 ${groups}
 
 Kinds of expense:
-- Personal: spending that's just theirs. Use this when nobody else is involved.
+- Personal: spending that's just theirs. Use this when nobody else is involved. When they paid for one of their family members ("medicines for Mom"), it's personal with for_family_member; it isn't split or owed.
 - With a friend: a one-on-one expense with someone from the friends list. paid_by is "me" when the user paid and "friend" when the friend did. split is "equal" when they share it, "full" when the person who didn't pay owes all of it (e.g. "I paid for Sam's lunch" is paid_by "me", split "full").
 - In a group: when the user names a group, or several people from one group. It's always in the group's currency.
 

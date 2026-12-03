@@ -28,8 +28,8 @@ const MAX_CONNECTIONS = 200
 
 const INSTRUCTIONS = `Settlr tracks and splits expenses. These tools act as the signed-in Settlr user.
 
-- Call list_friends_and_groups first: it gives their friends, their groups (with members and currency), their default currency and today's date.
-- Kinds of expense: personal (just theirs; use when nobody else is involved), with a friend (one-on-one with someone from the friends list), or in a group (always in the group's currency).
+- Call list_friends_and_groups first: it gives their friends, their family members, their groups (with members and currency), their default currency and today's date.
+- Kinds of expense: personal (just theirs; use when nobody else is involved; when they paid for a family member, pass for_family_member: it isn't split), with a friend (one-on-one with someone from the friends list), or in a group (always in the group's currency).
 - With a friend, paid_by is "me" when the user paid and "friend" when the friend did; split is "equal" when they share it and "full" when the person who didn't pay owes all of it ("I paid for Sam's lunch" is paid_by "me", split "full").
 - create_group makes a new group; its members are just names (the user is added automatically), so they don't need to be friends or have accounts. add_friend adds someone for one-on-one expenses. You can create a group and add expenses to it in one go.
 - Never guess an amount, or who an expense is with: ask. Amounts are in the currency's main unit (12.5 means 12.50).
@@ -167,6 +167,7 @@ async function callTool(ctx: ActionCtx, name: string, args: unknown): Promise<To
         today,
         default_currency: currency,
         friends: context.friends.map((f) => f.name),
+        family_members: context.family.map((m) => m.name),
         groups: context.groups.map((g) => ({
           name: g.name,
           currency: g.currency,

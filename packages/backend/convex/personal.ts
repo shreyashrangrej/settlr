@@ -7,15 +7,18 @@ import { mutation, query, type QueryCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
+import { familyField, familyMemberArg, familyMembers, memberTag, type MemberTag } from './lib/family'
 import { attachReceipt } from './lib/receipts'
 import { category, currency } from './lib/validators'
 
 // Enough for any realistic month; the page says so if a month has more.
 const MAX_PER_MONTH = 1000
 
-/** One month of the caller's own spending, newest first, with totals. */
-// One expense as `month` and `expense` return it.
-function expenseView(e: Doc<'personalExpenses'>) {
+/**
+ * One expense as `month` and `expense` (and family.ts) return it.
+ * `members` looks up who it was for; a member deleted since is left out.
+ */
+export function expenseView(e: Doc<'personalExpenses'>, members: Map<string, MemberTag>) {
   return {
     id: e._id,
     description: e.description,
@@ -27,6 +30,45 @@ function expenseView(e: Doc<'personalExpenses'>) {
     receiptId: e.receiptId ?? null,
     tags: e.tags ?? [],
     recurring: e.recurringId !== undefined,
+    familyMember: (e.familyMemberId && members.get(e.familyMemberId)) || null,
+  }
+}
+
+/** The caller's family members by id, for `expenseView`. */
+export async function memberMap(ctx: QueryCtx, userId: string) {
+  const rows = await familyMembers(ctx, userId)
+  return new Map(rows.map((row) => [row._id as string, memberTag(row)]))
+}
+
+type Row = Pick<Doc<'personalExpenses'>, 'category' | 'currency'> & {
+  key: string
+  customCategory: Doc<'personalExpenses'>['customCategory'] | null
+  cents: number
+}
+
+/** Totals per currency and per category (and currency), biggest first. */
+export function summarize(items: Array<Doc<'personalExpenses'>>) {
+  const totals = new Map<Doc<'personalExpenses'>['currency'], number>()
+  const byCategory = new Map<string, Row>()
+  for (const e of items) {
+    totals.set(e.currency, (totals.get(e.currency) ?? 0) + e.amountCents)
+    const category = categoryKey(e)
+    const key = `${e.currency}:${category}`
+    const row: Row = byCategory.get(key) ?? {
+      key: category,
+      category: e.category,
+      customCategory: e.customCategory ?? null,
+      currency: e.currency,
+      cents: 0,
+    }
+    row.cents += e.amountCents
+    byCategory.set(key, row)
+  }
+  return {
+    totals: [...totals]
+      .map(([currency, cents]) => ({ currency, cents }))
+      .sort((a, b) => b.cents - a.cents),
+    byCategory: [...byCategory.values()].sort((a, b) => b.cents - a.cents),
   }
 }
 
@@ -40,7 +82,9 @@ export const expense = query({
     const { userId } = await requireUser(ctx)
     const id = ctx.db.normalizeId('personalExpenses', args.id)
     const expense = id ? await ctx.db.get('personalExpenses', id) : null
-    return expense && expense.userId === userId ? expenseView(expense) : null
+    return expense && expense.userId === userId
+      ? expenseView(expense, await memberMap(ctx, userId))
+      : null
   },
 })
 
@@ -60,37 +104,12 @@ export const month = query({
       .order('desc')
       .take(MAX_PER_MONTH + 1)
     const items = rows.slice(0, MAX_PER_MONTH)
-
-    type Row = Pick<Doc<'personalExpenses'>, 'category' | 'currency'> & {
-      key: string
-      customCategory: Doc<'personalExpenses'>['customCategory'] | null
-      cents: number
-    }
-    const totals = new Map<Doc<'personalExpenses'>['currency'], number>()
-    const byCategory = new Map<string, Row>()
-    for (const e of items) {
-      totals.set(e.currency, (totals.get(e.currency) ?? 0) + e.amountCents)
-      const category = categoryKey(e)
-      const key = `${e.currency}:${category}`
-      const row: Row = byCategory.get(key) ?? {
-        key: category,
-        category: e.category,
-        customCategory: e.customCategory ?? null,
-        currency: e.currency,
-        cents: 0,
-      }
-      row.cents += e.amountCents
-      byCategory.set(key, row)
-    }
-
+    const members = await memberMap(ctx, userId)
     return {
       month,
-      items: items.map(expenseView),
+      items: items.map((e) => expenseView(e, members)),
       truncated: rows.length > MAX_PER_MONTH,
-      totals: [...totals]
-        .map(([currency, cents]) => ({ currency, cents }))
-        .sort((a, b) => b.cents - a.cents),
-      byCategory: [...byCategory.values()].sort((a, b) => b.cents - a.cents),
+      ...summarize(items),
     }
   },
 })
@@ -105,6 +124,8 @@ const fields = {
   customCategoryId: customCategoryArg,
   date: v.string(),
   tags: v.optional(v.array(v.string())),
+  // Who it was for (Pro): a family member, null for you; left out keeps it.
+  familyMemberId: familyMemberArg,
 }
 
 async function requireExpense(ctx: QueryCtx, userId: string, expenseId: Id<'personalExpenses'>) {
@@ -128,6 +149,7 @@ export const add = mutation({
       date: input.isoDate(args.date),
       receiptId: await attachReceipt(ctx, userId, args.receiptId),
       tags: input.tags(args.tags),
+      familyMemberId: await familyField(ctx, userId, args.familyMemberId),
     })
   },
 })
@@ -150,6 +172,7 @@ export const update = mutation({
       date: input.isoDate(args.date),
       receiptId: await attachReceipt(ctx, userId, args.receiptId, expense.receiptId),
       tags: input.tags(args.tags),
+      familyMemberId: await familyField(ctx, userId, args.familyMemberId, expense.familyMemberId),
     })
     return null
   },
@@ -179,6 +202,7 @@ export const remove = mutation({
           receiptId: expense.receiptId,
           tags: expense.tags,
           recurringId: expense.recurringId,
+          familyMemberId: expense.familyMemberId,
         },
       },
     })

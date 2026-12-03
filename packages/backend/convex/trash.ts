@@ -107,7 +107,14 @@ export const restore = mutation({
     // The category may have been renamed or deleted since.
     item.expense.customCategory = await freshSnapshot(ctx, item.expense.customCategory)
     if (item.kind === 'personal') {
-      await ctx.db.insert('personalExpenses', { userId: me.userId, ...item.expense })
+      // So may the family member it was for.
+      const memberId = item.expense.familyMemberId
+      const member = memberId ? await ctx.db.get('familyMembers', memberId) : null
+      await ctx.db.insert('personalExpenses', {
+        userId: me.userId,
+        ...item.expense,
+        familyMemberId: member?.userId === me.userId ? member._id : undefined,
+      })
     } else if (item.kind === 'friend') {
       const friend = await requireFriend(ctx, me.userId, item.friendId).catch(() => null)
       if (!friend) throw new ConvexError('That friend has been removed, so it can’t come back.')

@@ -1,5 +1,6 @@
 import {
   ChartPie,
+  HeartHandshake,
   Inbox,
   LayoutDashboard,
   Repeat,
@@ -65,6 +66,15 @@ export const APP_SECTIONS: ReadonlyArray<{
     icon: Wallet,
     exact: false,
     mobile: true,
+    place: 'money',
+  },
+  {
+    to: '/family',
+    label: 'Family',
+    short: 'Family',
+    icon: HeartHandshake,
+    exact: false,
+    mobile: false,
     place: 'money',
   },
   {

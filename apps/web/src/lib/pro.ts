@@ -39,9 +39,10 @@ export const PLAN_COMPARISON: ReadonlyArray<{
     ],
   },
   {
-    group: 'Automation and budgets',
+    group: 'Tracking, budgets and automation',
     rows: [
       { feature: 'A monthly budget', free: true, pro: true },
+      { feature: 'Family members: what you spend on each of them', free: false, pro: true },
       { feature: 'Recurring expenses for rent, bills and subscriptions', free: false, pro: true },
       { feature: 'Your own categories, category and multi-currency budgets', free: false, pro: true },
       { feature: 'Group budgets and group insights', free: false, pro: true },
@@ -73,6 +74,7 @@ export const FREE_FEATURES = [
 /** What Pro adds. */
 export const PRO_FEATURES = [
   'The AI assistant and receipt scanning, up to 100 a day',
+  'Family members: track what you spend on parents, kids and partners',
   'Recurring expenses for rent, bills and subscriptions',
   'Your own categories, category and multi-currency budgets',
   'Group budgets and group insights',

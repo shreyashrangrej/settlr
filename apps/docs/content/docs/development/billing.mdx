@@ -59,6 +59,7 @@ pnpm exec convex run billing:grant '{"email":"someone@example.com","on":true}'
 | Feature | Where |
 | --- | --- |
 | AI: 10 assistant messages and 5 scans per 30 days on Free | `usage.ai` (`kind: 'chat' \| 'scan'`), plus the daily cap for everyone |
+| Family members, and tagging an expense with one (keeping, clearing, renaming and removing stay free) | `family.create`; `familyField` in `lib/family.ts` (`personal.add`/`update`, `recurring.create`) |
 | New recurring expenses | `recurring.create` |
 | New categories (rename/delete stay free) | `categories.create` |
 | A second budget currency, category limits | `budgets.set`, `budgets.setCategory` |

@@ -25,6 +25,7 @@ Track shared expenses with friends, flatmates and trips, then settle up with the
 | 👥 **Groups** | Trips and flats with up to 20 people, split to the cent, with a settle-up plan that uses the fewest payments |
 | 🤝 **Friends** | One-on-one ledgers per currency, shared with the other person once they accept a friend request |
 | 💳 **Personal and budget** | Your own spending by month and category, and a monthly budget that counts your share of everything |
+| 👪 **Family** (Pro) | Track what you spend on your parents, children or partner, person by person, without splitting anything |
 | 🔎 **Search** | Ctrl/⌘ K on the web, or the search button on Android: every expense, friend and group you're part of, as you type |
 | 🧾 **Receipts** | Attach a photo or PDF to any expense |
 | ✨ **Assistant** | "Taxi 600 in the Goa trip, paid by Priya": add, find and edit expenses in plain language |

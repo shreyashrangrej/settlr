@@ -9,6 +9,7 @@ import { requireUser } from './lib/auth'
 import { requirePro } from './lib/plan'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
+import { familyField } from './lib/family'
 import { category, currency, frequency } from './lib/validators'
 
 // Recurring expenses (rent, subscriptions): a template that a daily cron
@@ -60,6 +61,12 @@ export const list = query({
         const group = await ctx.db.get('groups', r.groupId)
         where = group?.name ?? 'A deleted group'
         href = `/groups/${r.groupId}`
+      } else if (r.familyMemberId) {
+        const member = await ctx.db.get('familyMembers', r.familyMemberId)
+        if (member) {
+          where = `For ${member.name}`
+          href = `/family/${member._id}`
+        }
       }
       out.push({
         id: r._id,
@@ -122,6 +129,8 @@ export const create = mutation({
     paidBy: v.optional(v.string()),
     split: v.optional(v.union(v.literal('equal'), v.literal('full'))),
     splitAmong: v.optional(v.array(v.string())),
+    // Personal: a family member it's for (Pro, like all of this).
+    familyMemberId: v.optional(v.id('familyMembers')),
     frequency,
     startDate: v.string(),
   },
@@ -152,7 +161,7 @@ export const create = mutation({
     }
     let row: Omit<Doc<'recurring'>, '_id' | '_creationTime'>
     if (args.kind === 'personal') {
-      row = base
+      row = { ...base, familyMemberId: await familyField(ctx, me.userId, args.familyMemberId) }
     } else if (args.kind === 'friend') {
       if (!args.friendId) throw new ConvexError('Pick a friend.')
       const friend = await requireFriend(ctx, me.userId, args.friendId)
@@ -233,6 +242,7 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
       currency: row.currency,
       ...common,
       customCategory,
+      familyMemberId: row.familyMemberId,
     })
     return true
   }
