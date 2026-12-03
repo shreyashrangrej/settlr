@@ -51,7 +51,7 @@ async function brand() {
 }
 
 const FEATURES =
-  'the AI assistant and receipt scanning, recurring expenses, your own categories, group budgets and insights, email reminders, the email inbox, connecting Claude or ChatGPT, 30-day undo and every theme.'
+  'the AI assistant and receipt scanning, family members, recurring expenses, your own categories, group budgets and insights, email reminders, the email inbox, connecting Claude or ChatGPT, 30-day undo and every theme.'
 
 async function product(name, interval, price) {
   const made = await dodo('POST', '/products', {
