@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { convexQuery, useConvexAction } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { FunctionReturnType } from 'convex/server'
@@ -11,13 +11,11 @@ import { PageIcon } from '#/components/expense-page'
 import { useAction } from '#/components/ledger'
 import { PageHeader } from '#/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
-import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
-import { Card, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { Progress } from '#/components/ui/progress'
 import { Spinner } from '#/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
-import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES, type ProInterval } from '#/lib/pro'
+import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES, YEARLY_SAVING, type ProInterval } from '#/lib/pro'
 import { cn } from '#/lib/utils'
 import { formatDate } from '@settlr/shared/format'
 import { api } from '@settlr/backend/convex/_generated/api'
@@ -33,13 +31,6 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
  */
 export function ProView({ returned, interval }: { returned: boolean; interval: ProInterval }) {
   const { data: status } = useSuspenseQuery(convexQuery(api.billing.status, {}))
-  const portal = useConvexAction(api.billing.portal)
-  const manage = useAction(
-    async () => {
-      window.location.href = await portal({ origin: window.location.origin })
-    },
-    { toastErrors: true },
-  )
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -51,14 +42,6 @@ export function ProView({ returned, interval }: { returned: boolean; interval: P
         }
         title="Settlr Pro"
         description="Splitting and settling up are free, with no limit on expenses. Pro adds AI, automation and the extras."
-        actions={
-          status.canManage && (
-            <Button variant="outline" disabled={manage.pending} onClick={() => void manage.run()}>
-              {manage.pending ? <Spinner /> : <CreditCard />}
-              Manage billing
-            </Button>
-          )
-        }
       />
 
       {returned && !status.pro && (
@@ -74,10 +57,15 @@ export function ProView({ returned, interval }: { returned: boolean; interval: P
 
       {status.pro ? <CurrentPlan status={status} /> : <Lapsed status={status} />}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="mt-7 grid gap-x-4 gap-y-7 md:grid-cols-2">
         <FreeCard status={status} />
         <ProCard status={status} initial={interval} />
       </div>
+      <p className="mt-4 mb-0 text-center text-xs text-muted-foreground">
+        {status.available
+          ? 'Prices in Indian rupees, tax included. Secure checkout by Dodo Payments: UPI, cards and more. Cancel any time.'
+          : 'Payments aren’t set up on this server yet.'}
+      </p>
     </div>
   )
 }
@@ -117,9 +105,9 @@ function Lapsed({ status }: { status: Status }) {
   )
 }
 
-function FeatureList({ items, className }: { items: ReadonlyArray<string>; className?: string }) {
+function FeatureList({ items }: { items: ReadonlyArray<string> }) {
   return (
-    <ul className={cn('m-0 grid list-none gap-2.5 p-0', className)}>
+    <ul className="m-0 grid list-none gap-2.5 border-t p-0 pt-5">
       {items.map((item) => (
         <li key={item} className="flex gap-2 text-sm leading-snug">
           <Check className="mt-0.5 size-4 shrink-0 text-positive" strokeWidth={2.2} />
@@ -130,19 +118,93 @@ function FeatureList({ items, className }: { items: ReadonlyArray<string>; class
   )
 }
 
+/**
+ * A plan, in the landing page's shape: name, the price, one action, then
+ * what's in it. `tag` sits on the top edge; `featured` rings the card.
+ */
+function PlanCard({
+  id,
+  title,
+  blurb,
+  tag,
+  featured,
+  price,
+  per,
+  note,
+  aside,
+  action,
+  children,
+}: {
+  id: string
+  title: ReactNode
+  blurb: string
+  tag?: { label: string; primary: boolean }
+  featured?: boolean
+  price: string
+  per: string
+  note: string
+  aside?: ReactNode
+  action: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className={cn(
+        'relative flex flex-col gap-5 rounded-xl border bg-card p-5 sm:p-6',
+        featured && 'border-primary shadow-[0_0_0_1px_var(--accent)]',
+      )}
+    >
+      {tag && (
+        <span
+          className={cn(
+            'absolute -top-3 left-5 inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium sm:left-6',
+            tag.primary ? 'bg-primary text-primary-foreground' : 'border bg-muted text-foreground',
+          )}
+        >
+          {tag.label}
+        </span>
+      )}
+      <div className="grid gap-1">
+        <h2 id={id} className="m-0 flex items-center gap-1.5 text-base font-semibold">
+          {title}
+        </h2>
+        <p className="m-0 text-sm text-muted-foreground">{blurb}</p>
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="grid gap-1.5">
+          <p className="m-0 flex items-baseline gap-x-2">
+            <span className="text-[2.5rem] leading-none font-semibold tracking-[-0.04em] tabular-nums">
+              {price}
+            </span>
+            <span className="text-sm text-muted-foreground">{per}</span>
+          </p>
+          <p className="m-0 text-xs text-muted-foreground">{note}</p>
+        </div>
+        {aside}
+      </div>
+      {action}
+      {children}
+    </section>
+  )
+}
+
 function FreeCard({ status }: { status: Status }) {
   return (
-    <Card className="flex flex-col gap-4">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>Free</CardTitle>
-          {!status.pro && <Badge variant="secondary">Your plan</Badge>}
-        </div>
-        <CardDescription>Everything you need to split with friends, forever.</CardDescription>
-      </CardHeader>
-      <p className="m-0 text-2xl font-semibold tabular-nums">
-        ₹0 <span className="text-sm font-normal text-muted-foreground">for ever</span>
-      </p>
+    <PlanCard
+      id="plan-free"
+      title="Free"
+      blurb="Everything you need to split with friends, forever."
+      tag={status.pro ? undefined : { label: 'Your plan', primary: false }}
+      price="₹0"
+      per="for ever"
+      note="No card needed"
+      action={
+        <Button size="lg" variant="outline" disabled className="w-full">
+          {status.pro ? 'Included in Pro' : 'Your current plan'}
+        </Button>
+      }
+    >
       <FeatureList items={FREE_FEATURES} />
       {!status.pro && (
         // The window's end depends on the clock, so this is browser-only.
@@ -150,7 +212,7 @@ function FreeCard({ status }: { status: Status }) {
           <FreeUsage status={status} />
         </ClientOnly>
       )}
-    </Card>
+    </PlanCard>
   )
 }
 
@@ -179,7 +241,10 @@ function FreeUsage({ status }: { status: Status }) {
 }
 
 function ProCard({ status, initial }: { status: Status; initial: ProInterval }) {
-  const [interval, setInterval] = useState<ProInterval>(initial)
+  const sub = status.subscription
+  const [interval, setInterval] = useState<ProInterval>(
+    status.pro && sub && !sub.complimentary ? (sub.interval === 'year' ? 'year' : 'month') : initial,
+  )
   const checkout = useConvexAction(api.billing.checkout)
   const upgrade = useAction(
     async () => {
@@ -187,54 +252,79 @@ function ProCard({ status, initial }: { status: Status; initial: ProInterval }) 
     },
     { toastErrors: true },
   )
+  const portal = useConvexAction(api.billing.portal)
+  const manage = useAction(
+    async () => {
+      window.location.href = await portal({ origin: window.location.origin })
+    },
+    { toastErrors: true },
+  )
   const price = PRO_PRICES[interval]
 
+  let action: ReactNode
+  if (!status.pro) {
+    action = (
+      <Button
+        size="lg"
+        className="w-full"
+        disabled={upgrade.pending || !status.available}
+        onClick={() => void upgrade.run()}
+      >
+        {upgrade.pending ? <Spinner /> : <Sparkles />}
+        Upgrade to Pro, {price.label} a {price.per}
+      </Button>
+    )
+  } else if (status.canManage) {
+    action = (
+      <Button
+        size="lg"
+        variant="outline"
+        className="w-full"
+        disabled={manage.pending}
+        onClick={() => void manage.run()}
+      >
+        {manage.pending ? <Spinner /> : <CreditCard />}
+        Manage billing
+      </Button>
+    )
+  } else {
+    action = (
+      <Button size="lg" variant="outline" disabled className="w-full">
+        Your current plan
+      </Button>
+    )
+  }
+
   return (
-    <Card className="flex flex-col gap-4 border-primary/40">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-1.5">
-            <Sparkles className="size-4 text-primary" />
-            Pro
-          </CardTitle>
-          {status.pro ? <Badge>Your plan</Badge> : <Badge variant="positive">Save 33% yearly</Badge>}
-        </div>
-        <CardDescription>Everything in Free, plus:</CardDescription>
-      </CardHeader>
-      {!status.pro && (
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <p className="m-0 text-2xl font-semibold tabular-nums">
-            {price.label}{' '}
-            <span className="text-sm font-normal text-muted-foreground">
-              a {price.per} · {price.note}
-            </span>
-          </p>
-          <Tabs value={interval} onValueChange={(value: ProInterval) => setInterval(value)}>
-            <TabsList aria-label="Billing period">
-              <TabsTrigger value="month">Monthly</TabsTrigger>
-              <TabsTrigger value="year">Yearly</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-      )}
+    <PlanCard
+      id="plan-pro"
+      title={
+        <>
+          <Sparkles className="size-4 text-primary" />
+          Pro
+        </>
+      }
+      blurb="Everything in Free, plus:"
+      tag={
+        status.pro
+          ? { label: 'Your plan', primary: true }
+          : { label: `Save ${YEARLY_SAVING.percent} yearly`, primary: true }
+      }
+      featured
+      price={price.label}
+      per={`a ${price.per}`}
+      note={price.note}
+      aside={
+        <Tabs value={interval} onValueChange={(value: ProInterval) => setInterval(value)}>
+          <TabsList aria-label="Billing period">
+            <TabsTrigger value="month">Monthly</TabsTrigger>
+            <TabsTrigger value="year">Yearly</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      }
+      action={action}
+    >
       <FeatureList items={PRO_FEATURES} />
-      {!status.pro && (
-        <div className="mt-auto grid gap-2">
-          <Button
-            size="lg"
-            disabled={upgrade.pending || !status.available}
-            onClick={() => void upgrade.run()}
-          >
-            {upgrade.pending ? <Spinner /> : <Sparkles />}
-            Upgrade to Pro, {price.label} a {price.per}
-          </Button>
-          <p className="m-0 text-center text-xs text-muted-foreground">
-            {status.available
-              ? 'Secure checkout by Dodo Payments: UPI, cards and more. Cancel any time.'
-              : 'Payments aren’t set up on this server yet.'}
-          </p>
-        </div>
-      )}
-    </Card>
+    </PlanCard>
   )
 }

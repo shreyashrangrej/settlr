@@ -104,6 +104,11 @@ test('with Pro, the extras work', async ({ user: { page, email } }) => {
   await expect(main.getByText('You’re on Settlr Pro')).toBeVisible()
   await expect(main.getByText('Given to you by the Settlr team.')).toBeVisible()
   await expect(main.getByRole('button', { name: /Upgrade to Pro/ })).toHaveCount(0)
+  // Pro is marked as your plan, with nothing to buy.
+  const proPlan = main.getByRole('region', { name: 'Pro' })
+  await expect(proPlan.getByText('Your plan')).toBeVisible()
+  await expect(proPlan.getByRole('button', { name: 'Your current plan' })).toBeDisabled()
+  await expect(main.getByRole('region', { name: 'Free' }).getByRole('button', { name: 'Included in Pro' })).toBeDisabled()
   await expect(page.getByRole('link', { name: 'Settlr Pro' }).first()).toBeVisible()
 
   // A repeating expense is set up.
