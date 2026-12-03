@@ -161,7 +161,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   sheet that also edits); pushed screens are `groups/new`,
   `groups/[groupId]` (+ `/balances`), `friends/new`, `friends/[friendId]`,
   `expense` (any kind, by `kind`/`id`/`parent`), `settle` and `settled`,
-  `notifications`, `profile`, `budget`, `assistant` (`?prompt=` fills its
+  `notifications`, `profile`, `budget`, `family/index`, `family/[memberId]`
+  and the `family/new` sheet (Settlr Pro, from Spending's Family card; Add
+  expense's For chip, `?for=<id>`), `assistant` (`?prompt=` fills its
   box), `search` (universal search, from the search button on each tab;
   recent searches in prefs, `lib/search.ts`); signed out:
   `welcome`, `sign-in`, `verify`. `src/theme/` the Tally tokens

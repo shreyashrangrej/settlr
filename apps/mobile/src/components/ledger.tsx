@@ -27,6 +27,8 @@ export type MonthItem = {
   where: { id: string; name: string } | null
   hasReceipt: boolean
   tags: Array<string>
+  /** Personal: the family member it was for (older backends leave it out). */
+  forMember?: { id: string; name: string } | null
 }
 
 export function openExpense(
@@ -59,7 +61,7 @@ export function MonthItemRow({ item, today, mode = 'effect' }: { item: MonthItem
   const where = item.where?.name ?? 'Personal'
   const sub =
     item.source === 'personal'
-      ? `Personal · ${shortDate(item.date, today)}`
+      ? `${item.forMember ? `For ${item.forMember.name}` : 'Personal'} · ${shortDate(item.date, today)}`
       : `${where} · ${paidByYou ? 'you' : item.paidBy} paid ${money(item.amountCents, item.currency)}`
   let end
   if (mode === 'share' || item.source === 'personal') {

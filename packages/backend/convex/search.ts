@@ -7,6 +7,7 @@ import { friendItem, groupItem, personalItem, type MonthItem } from './expenses'
 import { toFriend } from './friends'
 import { myGroups, myNet, viewerMemberId } from './groups'
 import { requireUser } from './lib/auth'
+import { memberMap } from './lib/family'
 
 // Universal search (the web's Ctrl/⌘ K palette and the Android app's search
 // screen): your friends and groups by name (a group also by a member's
@@ -105,8 +106,9 @@ export const everything = query({
         s.search('description', text).eq('userId', userId),
       )
       .take(take)
+    const members = await memberMap(ctx, userId)
     for (const e of personal) {
-      if (matchesAll(needles, e.description)) expenses.push(personalItem(e))
+      if (matchesAll(needles, e.description)) expenses.push(personalItem(e, members))
     }
 
     const entries = await ctx.db

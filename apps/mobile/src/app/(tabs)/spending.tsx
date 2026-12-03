@@ -14,8 +14,9 @@ import { Ring } from '@/components/ring'
 import { Screen, TabHeader } from '@/components/screen'
 import { Bar, Card, Empty, Rise, Row, Rows, Section, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
-import { CategoryTile } from '@/components/tiles'
+import { CategoryTile, Tile } from '@/components/tiles'
 import { categoryLook } from '@/lib/category'
+import { totalsText } from '@/lib/family'
 import { localIsoDate, money, monthName } from '@/lib/format'
 import { usePrefs } from '@/lib/prefs'
 import { cardShadow, useColors, useIsDark } from '@/theme'
@@ -36,6 +37,7 @@ export default function SpendingScreen() {
   const [picked, setPicked] = useState<Currency | null>(null)
 
   const budgets = useQuery(api.budgets.list)
+  const family = useQuery(api.family.overview, { month })
   const list = useQuery(api.expenses.month, {
     month,
     q: '',
@@ -174,6 +176,27 @@ export default function SpendingScreen() {
         </Card>
       </Rise>
 
+      {family ? (
+        <Rise index={3}>
+          <Card onPress={() => router.push('/family')} accessibilityLabel="Family" style={styles.family}>
+            <Tile hue="rose" size={40} radius={13} icon={Icons.family} iconSize={18} />
+            <View style={styles.grow}>
+              <Text weight={700} size={15}>
+                Family
+              </Text>
+              <Sub numberOfLines={1}>
+                {family.members.length === 0
+                  ? 'Track what you spend on the people you look after'
+                  : family.count === 0
+                    ? `Nothing on ${family.members.length === 1 ? family.members[0]?.name : `your ${family.members.length} family members`} this month`
+                    : `${totalsText(family.totals)} on ${family.members.length === 1 ? family.members[0]?.name : `${family.members.length} people`}`}
+              </Sub>
+            </View>
+            <Icons.chevR color={colors.faint} size={18} />
+          </Card>
+        </Rise>
+      ) : null}
+
       {source === 'all' && row && row.total > 0 ? (
         <Rise index={3}>
           <Card style={styles.where}>
@@ -302,6 +325,7 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 4 },
   monthNav: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 46, paddingHorizontal: 4, borderRadius: 999 },
   budget: { marginTop: 14, marginHorizontal: 16, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 18 },
+  family: { marginTop: 12, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   where: { marginTop: 12, marginHorizontal: 16, paddingVertical: 16, paddingHorizontal: 18 },
   stacked: { flexDirection: 'row', gap: 3, marginTop: 12 },
   legend: { flexDirection: 'row', gap: 8, marginTop: 12 },

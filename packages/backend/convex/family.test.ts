@@ -229,6 +229,60 @@ describe('family members', () => {
     })
   })
 
+  test('the month list and search say who a personal expense was for', async () => {
+    const t = setup()
+    const { alice, momId } = await withMom(t)
+    await alice.mutation(api.personal.add, spent({ familyMemberId: momId }))
+    await alice.mutation(api.personal.add, spent({ description: 'Coffee', amountCents: 8000 }))
+    const friendId = await alice.mutation(api.friends.create, { name: 'Sam' })
+    await alice.mutation(api.friends.addExpense, {
+      friendId,
+      description: 'Medicines for Sam',
+      amountCents: 2000,
+      currency: 'INR',
+      category: 'health',
+      date: today(),
+      paidBy: 'me',
+      split: 'equal',
+    })
+
+    const list = await alice.query(api.expenses.month, {
+      month: month(),
+      q: '',
+      category: 'all',
+      source: 'all',
+      sort: 'date',
+      order: 'desc',
+      limit: 10,
+    })
+    const forOf = (d: string) => list.items.find((i) => i.description === d)?.forMember
+    expect(forOf('Medicines')).toEqual({ id: momId, name: 'Mom' })
+    expect(forOf('Coffee')).toBeNull()
+    expect(forOf('Medicines for Sam')).toBeNull()
+
+    const found = await alice.query(api.search.everything, { q: 'medicines' })
+    expect(found.expenses.map((e) => [e.description, e.forMember?.name ?? null])).toEqual(
+      expect.arrayContaining([
+        ['Medicines', 'Mom'],
+        ['Medicines for Sam', null],
+      ]),
+    )
+
+    // Once she's removed, the expense is just yours again.
+    await alice.mutation(api.family.remove, { memberId: momId })
+    await settle(t)
+    const after = await alice.query(api.expenses.month, {
+      month: month(),
+      q: 'Medicines',
+      category: 'all',
+      source: 'personal',
+      sort: 'date',
+      order: 'desc',
+      limit: 10,
+    })
+    expect(after.items.map((i) => i.forMember)).toEqual([null])
+  })
+
   test('a restored expense comes back to its member, unless they were removed', async () => {
     const t = setup()
     const { alice, momId } = await withMom(t)

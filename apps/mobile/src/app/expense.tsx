@@ -39,6 +39,8 @@ type Detail = {
   people: Array<Person>
   splitLabel: string
   hasReceipt: boolean
+  /** Personal: the family member it was for. */
+  forMember?: { id: string; name: string } | null
 }
 
 /** One expense: what, who paid, how it's split, the receipt and comments. */
@@ -158,6 +160,11 @@ export default function ExpenseScreen() {
                   Personal
                 </Badge>
               )}
+              {detail.forMember ? (
+                <Badge size="md" tone="accent" icon={Icons.family}>
+                  {`For ${detail.forMember.name}`}
+                </Badge>
+              ) : null}
               <Badge size="md" icon={Icons.cal}>
                 {dateChip(detail.date, today)}
               </Badge>
@@ -415,6 +422,7 @@ function useDetail(params: Params): Detail | null | undefined {
     people: [],
     splitLabel: '',
     hasReceipt: e.receiptId !== null,
+    forMember: e.familyMember ?? null,
   }
 }
 

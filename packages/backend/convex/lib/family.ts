@@ -10,7 +10,7 @@ import { requirePro } from './plan'
 
 /**
  * The argument personal expense mutations take: a family member, null for
- * you, or left out (older clients, the Android app) to keep what the
+ * you, or left out (older Android releases) to keep what the
  * expense has.
  */
 export const familyMemberArg = v.optional(v.union(v.id('familyMembers'), v.null()))
@@ -49,3 +49,9 @@ export function memberTag(row: Doc<'familyMembers'>) {
   return { id: row._id, name: row.name, relation: row.relation }
 }
 export type MemberTag = ReturnType<typeof memberTag>
+
+/** The caller's family members by id, for tagging expenses in lists. */
+export async function memberMap(ctx: QueryCtx, userId: string) {
+  const rows = await familyMembers(ctx, userId)
+  return new Map(rows.map((row) => [row._id as string, memberTag(row)]))
+}

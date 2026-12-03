@@ -59,6 +59,8 @@ type Params = {
   edit?: string
   parent?: string
   date?: string
+  /** Personal: the family member it's for (from their page). */
+  for?: string
 }
 
 /** Add (or edit) an expense: amount first on a big keypad, everything else a chip. */
@@ -114,7 +116,17 @@ function AddExpenseScreenForm() {
   const [currency, setCurrency] = useState<Currency>(prefs.currency)
   const [groupSplit, setGroupSplit] = useState<GroupSplit | null>(null)
   const [friendSplit, setFriendSplit] = useState<FriendSplit>({ paidBy: 'me', split: 'equal', owedCents: 0 })
-  const [sheet, setSheet] = useState<'where' | 'split' | 'category' | 'currency' | null>(null)
+  const [sheet, setSheet] = useState<'where' | 'split' | 'category' | 'currency' | 'for' | null>(null)
+  // Personal: who it was for, if not you (a family member, Settlr Pro).
+  const family = useQuery(api.family.list)
+  const [forMember, setForMember] = useState<{ id: string; name: string } | null>(null)
+  const [forLoaded, setForLoaded] = useState(false)
+  useEffect(() => {
+    if (forLoaded || editing || !family) return
+    const preset = params.for ? family.find((m) => m.id === params.for) : undefined
+    if (preset) setForMember({ id: preset.id, name: preset.name })
+    setForLoaded(true)
+  }, [editing, family, forLoaded, params.for])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -162,6 +174,7 @@ function AddExpenseScreenForm() {
     setCurrency(existing.currency ?? group?.currency ?? prefs.currency)
     if (existing.kind === 'group' && group) setGroupSplit(splitFromSaved(existing.saved, order))
     if (existing.kind === 'friend') setFriendSplit(existing.split)
+    if (existing.kind === 'personal') setForMember(existing.familyMember ?? null)
     setLoaded(true)
   }, [existing, group, loaded, order, prefs.currency])
 
@@ -206,7 +219,7 @@ function AddExpenseScreenForm() {
     shareLine = effect > 0 ? `${name} owes you ${money(effect, currency)}` : `You owe ${name} ${money(effect, currency)}`
     shareColor = effect > 0 ? colors.owed : colors.owe
   } else if (target.kind === 'personal') {
-    shareLine = 'Just you · counts toward your budget'
+    shareLine = forMember ? `For ${firstName(forMember.name)} · not split, counts toward your budget` : 'Just you · counts toward your budget'
   }
 
   const splitChip =
@@ -251,13 +264,14 @@ function AddExpenseScreenForm() {
     if (editing && !existing) return setError('This expense isn’t there any more. It may have been deleted.')
     const common = { description: desc, amountCents: cents, category, date }
     const customCategoryId = (customCategory?.id ?? null) as Id<'categories'> | null
+    const familyMemberId = (forMember?.id ?? null) as Id<'familyMembers'> | null
     setPending(true)
     try {
       if (target.kind === 'personal') {
         if (editing && existing?.kind === 'personal') {
-          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, customCategoryId, currency, receiptId: existing.receiptId as Id<'receipts'> | null })
+          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, customCategoryId, familyMemberId, currency, receiptId: existing.receiptId as Id<'receipts'> | null })
         } else {
-          await addPersonal({ ...common, customCategoryId, currency })
+          await addPersonal({ ...common, customCategoryId, familyMemberId, currency })
         }
       } else if (target.kind === 'friend') {
         const args = friendArgs({ ...common, currency }, friendSplit)
@@ -276,8 +290,15 @@ function AddExpenseScreenForm() {
       }
       thud()
       if (!editing) setPrefs({ lastTarget: target })
-      const where = target.kind === 'personal' ? 'your spending' : targetName
-      const href: Href = target.kind === 'group' ? `/groups/${target.id}` : target.kind === 'friend' ? `/friends/${target.id}` : '/spending'
+      const where = target.kind === 'personal' ? (forMember ? `${firstName(forMember.name)}’s spending` : 'your spending') : targetName
+      const href: Href =
+        target.kind === 'group'
+          ? `/groups/${target.id}`
+          : target.kind === 'friend'
+            ? `/friends/${target.id}`
+            : forMember
+              ? `/family/${forMember.id}`
+              : '/spending'
       router.back()
       toast(editing ? 'Expense updated' : `Expense added to ${where}`, editing ? {} : { action: { label: 'View', onPress: () => router.push(href) } })
     } catch (err) {
@@ -401,6 +422,17 @@ function AddExpenseScreenForm() {
               </Chip>
             </>
           ) : null}
+          {target.kind === 'personal' && (forMember || (family?.length ?? 0) > 0) ? (
+            <Chip
+              icon={Icons.family}
+              tone={forMember ? 'accent' : 'neutral'}
+              iconRight={Icons.chevD}
+              onPress={() => setSheet('for')}
+              accessibilityLabel={`For: ${forMember ? forMember.name : 'you'}`}
+            >
+              {forMember ? `For ${firstName(forMember.name)}` : 'For you'}
+            </Chip>
+          ) : null}
           {target.kind !== 'group' ? (
             <Chip iconRight={Icons.chevD} onPress={() => setSheet('currency')} accessibilityLabel={`Currency: ${currency}`}>
               {`${currencySymbol(currency)} ${currency}`}
@@ -509,6 +541,29 @@ function AddExpenseScreenForm() {
           })}
         </View>
       </Sheet>
+      <Sheet open={sheet === 'for'} onClose={() => setSheet(null)} label="Who it was for">
+        <SheetTitle kicker="Not split: it stays your spending">Who was it for?</SheetTitle>
+        <View style={{ paddingVertical: 8 }}>
+          {[
+            null,
+            ...(forMember && !family?.some((m) => m.id === forMember.id) ? [forMember] : []),
+            ...(family ?? []).map((m) => ({ id: m.id, name: m.name })),
+          ].map((m) => (
+            <Row
+              key={m?.id ?? 'me'}
+              minHeight={56}
+              leading={m ? <Avatar id={m.id} name={m.name} size="sm" /> : <Avatar name="You" me size="sm" />}
+              title={m ? m.name : 'You'}
+              accessibilityLabel={m ? m.name : 'You'}
+              end={(forMember?.id ?? null) === (m?.id ?? null) ? <Icons.check color={colors.accent} size={20} /> : null}
+              onPress={() => {
+                setForMember(m)
+                setSheet(null)
+              }}
+            />
+          ))}
+        </View>
+      </Sheet>
       <Sheet open={sheet === 'currency'} onClose={() => setSheet(null)} label="Currency">
         <SheetTitle>Currency</SheetTitle>
         <View style={{ paddingVertical: 8 }}>
@@ -532,7 +587,7 @@ function AddExpenseScreenForm() {
 }
 
 type Existing =
-  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null }
+  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; familyMember?: { id: string; name: string } | null }
   | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; split: FriendSplit }
   | {
       kind: 'group'

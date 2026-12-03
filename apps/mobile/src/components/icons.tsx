@@ -26,6 +26,7 @@ import {
   EllipsisVertical,
   Globe,
   Hash,
+  HeartHandshake,
   House,
   Layers,
   LogOut,
@@ -153,6 +154,7 @@ export const Icons = {
   phone: lucide(Smartphone),
   hash: lucide(Hash),
   qr: lucide(QrCode),
+  family: lucide(HeartHandshake),
 } satisfies Record<string, IconComponent>
 
 export type IconName = keyof typeof Icons

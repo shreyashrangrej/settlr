@@ -7,7 +7,9 @@ import { mutation, query, type QueryCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
-import { familyField, familyMemberArg, familyMembers, memberTag, type MemberTag } from './lib/family'
+import { familyField, familyMemberArg, memberMap, type MemberTag } from './lib/family'
+
+export { memberMap }
 import { attachReceipt } from './lib/receipts'
 import { category, currency } from './lib/validators'
 
@@ -34,11 +36,6 @@ export function expenseView(e: Doc<'personalExpenses'>, members: Map<string, Mem
   }
 }
 
-/** The caller's family members by id, for `expenseView`. */
-export async function memberMap(ctx: QueryCtx, userId: string) {
-  const rows = await familyMembers(ctx, userId)
-  return new Map(rows.map((row) => [row._id as string, memberTag(row)]))
-}
 
 type Row = Pick<Doc<'personalExpenses'>, 'category' | 'currency'> & {
   key: string

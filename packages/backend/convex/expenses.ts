@@ -6,6 +6,7 @@ import type { Doc } from './_generated/dataModel'
 import { query, type QueryCtx } from './_generated/server'
 import { myGroups, viewerMemberId } from './groups'
 import { requireUser } from './lib/auth'
+import { memberMap } from './lib/family'
 import * as input from './lib/input'
 import { myFriendShare, shares } from './lib/ledger'
 import { categoryFilterArg } from './lib/categoryFilter'
@@ -43,13 +44,22 @@ export type MonthItem = {
   paidBy: string
   /** Where it lives: the group or friend (null for personal). */
   where: { id: string; name: string } | null
+  /** Personal: the family member it was for, if not you. */
+  forMember: { id: string; name: string } | null
   hasReceipt: boolean
   tags: Array<string>
   _creationTime: number
 }
 
-/** A personal expense as a `MonthItem`. */
-export function personalItem(e: Doc<'personalExpenses'>): MonthItem {
+/**
+ * A personal expense as a `MonthItem`. `members` (the owner's family, by
+ * id) names who it was for.
+ */
+export function personalItem(
+  e: Doc<'personalExpenses'>,
+  members: Map<string, { id: string; name: string }>,
+): MonthItem {
+  const member = e.familyMemberId ? members.get(e.familyMemberId) : undefined
   return {
     key: `personal:${e._id}`,
     source: 'personal',
@@ -63,6 +73,7 @@ export function personalItem(e: Doc<'personalExpenses'>): MonthItem {
     shareCents: e.amountCents,
     paidBy: 'You',
     where: null,
+    forMember: member ? { id: member.id, name: member.name } : null,
     hasReceipt: e.receiptId !== undefined,
     tags: e.tags ?? [],
     _creationTime: e._creationTime,
@@ -87,6 +98,7 @@ export function friendItem(
     shareCents: myFriendShare(e),
     paidBy: e.paidBy === 'me' ? 'You' : friend.name,
     where: { id: friend._id, name: friend.name },
+    forMember: null,
     hasReceipt: e.receiptId !== undefined,
     tags: e.tags ?? [],
     _creationTime: e._creationTime,
@@ -109,6 +121,7 @@ export function groupItem(e: Doc<'groupExpenses'>, group: Doc<'groups'>, me: str
     shareCents: shares(e, group.members.map((m) => m.id)).get(me) ?? 0,
     paidBy: payer ?? 'Someone',
     where: { id: group._id, name: group.name },
+    forMember: null,
     hasReceipt: e.receiptId !== undefined,
     tags: e.tags ?? [],
     _creationTime: e._creationTime,
@@ -129,7 +142,8 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
     )
     .take(MAX_PERSONAL + 1)
   truncated ||= personal.length > MAX_PERSONAL
-  for (const e of personal.slice(0, MAX_PERSONAL)) all.push(personalItem(e))
+  const members = await memberMap(ctx, userId)
+  for (const e of personal.slice(0, MAX_PERSONAL)) all.push(personalItem(e, members))
 
   const entries = await ctx.db
     .query('friendEntries')
