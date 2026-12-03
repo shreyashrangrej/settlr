@@ -9,6 +9,56 @@ export const PRO_PRICES = {
 
 export type ProInterval = keyof typeof PRO_PRICES
 
+/** A year of Pro against twelve months of it: ₹389 less, 33% off. */
+export const YEARLY_SAVING = { amount: '₹389', percent: '33%' } as const
+
+/**
+ * Free and Pro row by row, for the landing page's comparison table: `true`
+ * is included, `false` isn't, a string says how much.
+ */
+export const PLAN_COMPARISON: ReadonlyArray<{
+  group: string
+  rows: ReadonlyArray<{ feature: string; free: boolean | string; pro: boolean | string }>
+}> = [
+  {
+    group: 'Splitting and settling up',
+    rows: [
+      { feature: 'Expenses, groups and friends', free: 'Unlimited', pro: 'Unlimited' },
+      { feature: 'Equal, exact, percent, share and item splits', free: true, pro: true },
+      { feature: 'Settle up over UPI, with payment confirmation', free: true, pro: true },
+      { feature: 'Comments, activity, search and notifications', free: true, pro: true },
+      { feature: 'Receipt photos, Splitwise import and CSV export', free: true, pro: true },
+    ],
+  },
+  {
+    group: 'AI',
+    rows: [
+      { feature: 'AI assistant messages', free: '10 a month', pro: 'Up to 100 a day' },
+      { feature: 'Receipt scans that fill in the form', free: '5 a month', pro: 'Up to 100 a day' },
+      { feature: 'Use Settlr from Claude or ChatGPT', free: false, pro: true },
+    ],
+  },
+  {
+    group: 'Automation and budgets',
+    rows: [
+      { feature: 'A monthly budget', free: true, pro: true },
+      { feature: 'Recurring expenses for rent, bills and subscriptions', free: false, pro: true },
+      { feature: 'Your own categories, category and multi-currency budgets', free: false, pro: true },
+      { feature: 'Group budgets and group insights', free: false, pro: true },
+      { feature: 'Email reminders to friends who aren’t on Settlr', free: false, pro: true },
+      { feature: 'An email inbox for forwarded receipts', free: false, pro: true },
+    ],
+  },
+  {
+    group: 'Everything else',
+    rows: [
+      { feature: 'Restore deleted expenses', free: 'For 7 days', pro: 'For 30 days' },
+      { feature: 'Light and dark themes', free: true, pro: true },
+      { feature: 'Accent colours, fonts and frame styles', free: false, pro: true },
+    ],
+  },
+]
+
 /** Free forever: everything you need to split and settle up. */
 export const FREE_FEATURES = [
   'Unlimited expenses, groups and friends',

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
+import { z } from 'zod'
 
 import {
   AppPreview,
@@ -11,15 +12,26 @@ import {
   Pricing,
 } from '#/components/landing'
 import { LoginForm } from '#/components/login-form'
+import { PRO_PRICES } from '#/lib/pro'
+import { parseSearch } from '#/lib/search'
 import { cn } from '#/lib/utils'
 import { getAuthSession } from '#/server/auth.server'
 
 export const metadata: Metadata = { title: 'Settlr · Shared expenses, settled' }
 
+type Props = { searchParams: Promise<Record<string, string | Array<string> | undefined>> }
+
+const search = z.object({
+  // The pricing section's Pro buttons: sign in, then go on to /pro.
+  plan: z.enum(['month', 'year']).optional().catch(undefined),
+})
+
 // The landing page and sign-in form, fully rendered on the server.
-// Signed-in visitors go straight to their dashboard.
-export default async function HomePage() {
-  if ((await getAuthSession()).user) redirect('/dashboard')
+// Signed-in visitors go straight to their dashboard (or Pro, from ?plan=).
+export default async function HomePage({ searchParams }: Props) {
+  const { plan } = parseSearch(search, await searchParams)
+  const next = plan && `/pro?interval=${plan}`
+  if ((await getAuthSession()).user) redirect(next ?? '/dashboard')
   return (
     // Full width: cancels the signed-out <main>'s gutter and padding (the
     // `app-shell` rule in styles.css), so the footer's rule reaches the
@@ -33,8 +45,17 @@ export default async function HomePage() {
           )}
         >
           <HeroCopy />
-          <div className="w-full max-w-[25rem] justify-self-center lg:justify-self-end">
-            <LoginForm className="animate-rise-in [animation-delay:120ms]" />
+          <div
+            id="sign-in"
+            className="grid w-full max-w-[25rem] scroll-mt-24 gap-3 justify-self-center lg:justify-self-end"
+          >
+            {plan && (
+              <p role="status" className="m-0 rounded-lg bg-primary-soft px-3 py-2 text-sm">
+                Sign in, then pick up Settlr Pro {plan === 'year' ? 'yearly' : 'monthly'} at{' '}
+                {PRO_PRICES[plan].label} a {PRO_PRICES[plan].per}.
+              </p>
+            )}
+            <LoginForm next={next} className="animate-rise-in [animation-delay:120ms]" />
           </div>
         </div>
         <div className={cn(LANDING_WIDTH, 'animate-rise-in pb-4 [animation-delay:200ms]')}>
@@ -59,7 +80,10 @@ export default async function HomePage() {
       </section>
 
       <section aria-labelledby="pricing-title" className={cn(LANDING_WIDTH, 'pb-20 sm:pb-28')}>
-        <header className="mb-8 grid max-w-2xl gap-2 sm:mb-10">
+        <header className="mx-auto mb-10 grid max-w-2xl justify-items-center gap-3 text-center sm:mb-12">
+          <p className="m-0 inline-flex h-6 items-center rounded-full border px-2.5 text-xs font-medium text-muted-foreground">
+            Pricing
+          </p>
           <h2
             id="pricing-title"
             className="m-0 text-[clamp(1.75rem,3.6vw,2.5rem)] leading-tight font-semibold tracking-[-0.035em] text-balance"
@@ -67,8 +91,8 @@ export default async function HomePage() {
             Free to split. Pro for the extras.
           </h2>
           <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Add as many expenses as you like, for free, for ever. Pro adds the AI, automation and
-            a few nice touches.
+            Add as many expenses as you like, free for ever. Pro adds the AI, automation and a few
+            nice touches, by the month or the year.
           </p>
         </header>
         <Pricing />

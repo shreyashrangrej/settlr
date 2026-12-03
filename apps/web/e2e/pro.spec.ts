@@ -1,16 +1,55 @@
-import { addExpense, createGroup, expect, test } from './fixtures'
-import { givePro } from './admin'
+import { addExpense, createGroup, expect, test, uniqueEmail } from './fixtures'
+import { givePro, signInCode } from './admin'
 
 // Settlr Pro. Splitting stays free; the extras point to /pro until the
 // account has Pro, and then just work. (The test backend has no Dodo keys,
 // so Pro is given with the backend's complimentary grant; checkout itself
 // is covered by the backend tests and the preview deployment.)
 
-test('the landing page shows both plans', async ({ page }) => {
+test('the landing page shows Free, Pro monthly and Pro yearly, and the Pro buttons lead to checkout', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Free to split. Pro for the extras.' })).toBeVisible()
-  await expect(page.getByText('Unlimited expenses, groups and friends')).toBeVisible()
-  await expect(page.getByText('₹99')).toBeVisible()
+  const main = page.getByRole('main')
+  const pricing = main.getByRole('region', { name: 'Free to split. Pro for the extras.' })
+  await expect(pricing).toBeVisible()
+
+  // Three plans, with the yearly one marked as the best value.
+  const free = pricing.getByRole('article', { name: 'Free', exact: true })
+  const monthly = pricing.getByRole('article', { name: 'Pro monthly', exact: true })
+  const yearly = pricing.getByRole('article', { name: 'Pro yearly', exact: true })
+  await expect(free.getByText('₹0', { exact: true })).toBeVisible()
+  await expect(free.getByText('Unlimited expenses, groups and friends')).toBeVisible()
+  await expect(monthly.getByText('₹99', { exact: true })).toBeVisible()
+  await expect(yearly.getByText('₹799', { exact: true })).toBeVisible()
+  await expect(yearly.getByText('Best value · save 33%')).toBeVisible()
+  await expect(yearly.getByText('About ₹67 a month, billed once a year')).toBeVisible()
+
+  // The comparison table: free has a little AI, Pro has the rest.
+  const table = pricing.getByRole('table', { name: 'What Free and Pro include' })
+  const ai = table.getByRole('row', { name: /AI assistant messages/ })
+  await expect(ai.getByRole('cell')).toHaveText(['10 a month', 'Up to 100 a day'])
+  const recurring = table.getByRole('row', { name: /Recurring expenses/ })
+  await expect(recurring.getByRole('cell')).toHaveText(['Not included', 'Included'])
+
+  // "Get Pro yearly" goes to the sign-in form, then on to Pro with yearly picked.
+  await yearly.getByRole('link', { name: 'Get Pro yearly' }).click()
+  await expect(main.getByRole('status').filter({ hasText: 'Settlr Pro yearly' })).toBeVisible()
+  const email = uniqueEmail('yearly')
+  await main.getByLabel('Email').fill(email)
+  await main.getByRole('button', { name: 'Email me a code' }).click()
+  let code: string | null = null
+  await expect.poll(() => (code = signInCode(email))).not.toBeNull()
+  await main.getByLabel('One-time code').fill(code!)
+  await page.waitForURL('**/pro?interval=year')
+  await page.getByLabel('Full name').fill('Yara Test')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(main.getByRole('heading', { name: 'Settlr Pro', level: 1 })).toBeVisible()
+  await expect(main.getByRole('tab', { name: 'Yearly' })).toHaveAttribute('aria-selected', 'true')
+  await expect(main.getByRole('button', { name: 'Upgrade to Pro, ₹799 a year' })).toBeVisible()
+
+  // Signed in, the monthly link goes straight to Pro with monthly picked.
+  await page.goto('/?plan=month')
+  await page.waitForURL('**/pro?interval=month')
+  await expect(main.getByRole('button', { name: 'Upgrade to Pro, ₹99 a month' })).toBeVisible()
 })
 
 test('on Free, Pro features point to the upgrade page', async ({ user: { page } }) => {

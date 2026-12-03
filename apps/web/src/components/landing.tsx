@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   LayoutDashboard,
+  Minus,
   PiggyBank,
   Plus,
   QrCode,
@@ -19,7 +20,7 @@ import {
 import { GitHubMark, Logo, LogoMark, Wordmark } from '#/components/brand'
 import { CategoryIcon, avatarTint, labelTint } from '#/components/category'
 import { RobotIcon } from '#/components/robot-icon'
-import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES } from '#/lib/pro'
+import { PLAN_COMPARISON, PRO_PRICES, YEARLY_SAVING } from '#/lib/pro'
 import { DOCS_URL, REPO_URL } from '#/lib/site'
 import { cn } from '#/lib/utils'
 import { formatWholeMoney } from '@settlr/shared/format'
@@ -675,50 +676,214 @@ export function FeatureGrid() {
 // ---------------------------------------------------------------------------
 // Pricing
 
-function PlanList({ items }: { items: ReadonlyArray<string> }) {
+type PlanCard = {
+  name: string
+  blurb: string
+  price: string
+  per: string
+  /** A crossed-out price beside the real one. */
+  was?: string
+  note: string
+  points: ReadonlyArray<string>
+  cta: { label: string; href: string }
+  /** The plan the section points to: an accent border and a tag. */
+  tag?: string
+}
+
+const PRO_POINTS = [
+  'The AI assistant and receipt scans, up to 100 a day',
+  'Recurring expenses, email reminders and your own inbox',
+  'Category, group and multi-currency budgets, and insights',
+  'Claude and ChatGPT, 30-day restore and every theme',
+]
+
+const PLANS: ReadonlyArray<PlanCard> = [
+  {
+    name: 'Free',
+    blurb: 'Everything you need to split with friends.',
+    price: '₹0',
+    per: 'for ever',
+    note: 'No card needed',
+    points: [
+      'Unlimited expenses, groups and friends',
+      'Every kind of split, and settling up over UPI',
+      'A monthly budget, import and CSV export',
+      '10 AI messages and 5 receipt scans a month',
+    ],
+    cta: { label: 'Start for free', href: '/#sign-in' },
+  },
+  {
+    name: 'Pro monthly',
+    blurb: 'Every Pro feature, a month at a time.',
+    price: PRO_PRICES.month.label,
+    per: 'a month',
+    note: 'Billed monthly, cancel any time',
+    points: ['Everything in Free', ...PRO_POINTS],
+    cta: { label: 'Get Pro monthly', href: '/?plan=month#sign-in' },
+  },
+  {
+    name: 'Pro yearly',
+    blurb: 'Every Pro feature, for a whole year.',
+    price: PRO_PRICES.year.label,
+    per: 'a year',
+    was: inr(99 * 12),
+    note: `About ${inr(67)} a month, billed once a year`,
+    points: [`Everything in Pro monthly, for ${YEARLY_SAVING.amount} less`, ...PRO_POINTS],
+    cta: { label: 'Get Pro yearly', href: '/?plan=year#sign-in' },
+    tag: `Best value · save ${YEARLY_SAVING.percent}`,
+  },
+]
+
+function PlanCardView({ plan }: { plan: PlanCard }) {
+  const featured = Boolean(plan.tag)
+  const titleId = `plan-${plan.name.toLowerCase().replace(/\s+/g, '-')}`
   return (
-    <ul className="m-0 grid list-none gap-2.5 p-0">
-      {items.map((item) => (
-        <li key={item} className="flex gap-2 text-sm leading-snug">
-          <Check className="mt-0.5 size-4 shrink-0 text-positive" strokeWidth={2.2} />
-          <span>{item}</span>
-        </li>
-      ))}
-    </ul>
+    <article
+      aria-labelledby={titleId}
+      className={cn(
+        'relative flex flex-col gap-6 rounded-xl border bg-card p-6',
+        featured && 'border-primary shadow-[0_0_0_1px_var(--accent)] max-lg:mt-3',
+      )}
+    >
+      {plan.tag && (
+        <span className="absolute -top-3 left-6 inline-flex h-6 items-center rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground">
+          {plan.tag}
+        </span>
+      )}
+      <div className="grid gap-1">
+        <h3 id={titleId} className="m-0 flex items-center gap-1.5 text-base font-semibold">
+          {plan.name !== 'Free' && <Sparkles className="size-4 text-primary" />}
+          {plan.name}
+        </h3>
+        <p className="m-0 text-sm text-muted-foreground">{plan.blurb}</p>
+      </div>
+      <div className="grid gap-1.5">
+        <p className="m-0 flex flex-wrap items-baseline gap-x-2">
+          <span className="text-[2.75rem] leading-none font-semibold tracking-[-0.045em] tabular-nums">
+            {plan.price}
+          </span>
+          {plan.was && (
+            <s className="text-base text-faint tabular-nums">
+              <span className="sr-only">instead of </span>
+              {plan.was}
+            </s>
+          )}
+          <span className="text-sm text-muted-foreground">{plan.per}</span>
+        </p>
+        <p className="m-0 text-xs text-muted-foreground">{plan.note}</p>
+      </div>
+      <a href={plan.cta.href} className={cn(featured ? primaryLink : outlineLink, 'w-full')}>
+        {plan.cta.label}
+        <ArrowRight />
+      </a>
+      <ul className="m-0 grid list-none gap-2.5 border-t p-0 pt-5">
+        {plan.points.map((point, i) => (
+          <li
+            key={point}
+            className={cn('flex gap-2 text-sm leading-snug', i === 0 && plan.name !== 'Free' && 'font-medium')}
+          >
+            <Check className="mt-0.5 size-4 shrink-0 text-positive" strokeWidth={2.2} />
+            <span>{point}</span>
+          </li>
+        ))}
+      </ul>
+    </article>
   )
 }
 
-/** Free and Pro side by side (the in-app /pro page has checkout). */
+function Included({ value }: { value: boolean | string }) {
+  if (typeof value === 'string') return <span className="text-xs sm:text-sm">{value}</span>
+  return value ? (
+    <>
+      <Check aria-hidden="true" className="mx-auto size-4 text-positive" strokeWidth={2.2} />
+      <span className="sr-only">Included</span>
+    </>
+  ) : (
+    <>
+      <Minus aria-hidden="true" className="mx-auto size-4 text-faint" />
+      <span className="sr-only">Not included</span>
+    </>
+  )
+}
+
+/** Free and Pro feature by feature. */
+function Comparison() {
+  return (
+    <div className="mx-auto mt-14 grid w-full max-w-4xl gap-5">
+      <h3 className="m-0 text-center text-lg font-semibold tracking-[-0.02em]">Compare the plans</h3>
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <table className="w-full table-fixed border-collapse text-left">
+          <caption className="sr-only">What Free and Pro include</caption>
+          <thead>
+            <tr className="border-b">
+              <th scope="col" className="px-4 py-3 text-xs font-medium text-muted-foreground sm:px-5">
+                Feature
+              </th>
+              <th scope="col" className="w-[4.75rem] px-1.5 py-3 text-center text-sm font-semibold sm:w-40">
+                Free
+              </th>
+              <th
+                scope="col"
+                className="w-[5.25rem] bg-primary-soft px-1.5 py-3 text-center text-sm font-semibold sm:w-40"
+              >
+                <span className="inline-flex items-center gap-1">
+                  <Sparkles aria-hidden="true" className="size-3.5 text-primary" />
+                  Pro
+                </span>
+              </th>
+            </tr>
+          </thead>
+          {PLAN_COMPARISON.map(({ group, rows }) => (
+            <tbody key={group}>
+              <tr>
+                <th
+                  scope="colgroup"
+                  colSpan={2}
+                  className="bg-sunken px-4 pt-4 pb-2 text-2xs font-medium tracking-[0.06em] text-muted-foreground uppercase sm:px-5"
+                >
+                  {group}
+                </th>
+                <td aria-hidden="true" className="bg-[color-mix(in_srgb,var(--accent)_10%,var(--sunken))]" />
+              </tr>
+              {rows.map((row) => (
+                <tr key={row.feature} className="border-t border-divider first:border-t-0">
+                  <th scope="row" className="py-3 pr-2 pl-4 text-sm font-normal sm:px-5">
+                    {row.feature}
+                  </th>
+                  <td className="px-1.5 py-3 text-center text-muted-foreground">
+                    <Included value={row.free} />
+                  </td>
+                  <td className="bg-primary-soft px-1.5 py-3 text-center font-medium">
+                    <Included value={row.pro} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <p className="m-0 text-center text-xs text-muted-foreground">
+        Prices in Indian rupees, tax included. Payments by Dodo Payments: UPI, cards and more.
+        Downgrading never deletes anything you made.
+      </p>
+    </div>
+  )
+}
+
+/**
+ * The plans as cards (Free, and Pro by the month or the year), then Free
+ * and Pro side by side. The Pro buttons sign you in, then open /pro.
+ */
 export function Pricing() {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <div className="grid content-start gap-4 rounded-xl border bg-card p-6">
-        <div className="grid gap-1">
-          <h3 className="m-0 text-base font-semibold">Free</h3>
-          <p className="m-0 text-sm text-muted-foreground">Everything you need to split with friends.</p>
-        </div>
-        <p className="m-0 text-3xl font-semibold tracking-[-0.03em] tabular-nums">
-          ₹0 <span className="text-sm font-normal tracking-normal text-muted-foreground">for ever</span>
-        </p>
-        <PlanList items={FREE_FEATURES} />
+    <>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {PLANS.map((plan) => (
+          <PlanCardView key={plan.name} plan={plan} />
+        ))}
       </div>
-      <div className="grid content-start gap-4 rounded-xl border border-primary/40 bg-card p-6">
-        <div className="grid gap-1">
-          <h3 className="m-0 flex items-center gap-1.5 text-base font-semibold">
-            <Sparkles className="size-4 text-primary" />
-            Pro
-          </h3>
-          <p className="m-0 text-sm text-muted-foreground">Everything in Free, plus:</p>
-        </div>
-        <p className="m-0 text-3xl font-semibold tracking-[-0.03em] tabular-nums">
-          {PRO_PRICES.month.label}{' '}
-          <span className="text-sm font-normal tracking-normal text-muted-foreground">
-            a month, or {PRO_PRICES.year.label} a year
-          </span>
-        </p>
-        <PlanList items={PRO_FEATURES} />
-      </div>
-    </div>
+      <Comparison />
+    </>
   )
 }
 

@@ -31,7 +31,7 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
  * page) and the billing portal. Pro turns on from Dodo's webhook, so after
  * checkout (`returned`) this waits for the live status to flip.
  */
-export function ProView({ returned }: { returned: boolean }) {
+export function ProView({ returned, interval }: { returned: boolean; interval: ProInterval }) {
   const { data: status } = useSuspenseQuery(convexQuery(api.billing.status, {}))
   const portal = useConvexAction(api.billing.portal)
   const manage = useAction(
@@ -76,7 +76,7 @@ export function ProView({ returned }: { returned: boolean }) {
 
       <div className="grid gap-4 md:grid-cols-2">
         <FreeCard status={status} />
-        <ProCard status={status} />
+        <ProCard status={status} initial={interval} />
       </div>
     </div>
   )
@@ -178,8 +178,8 @@ function FreeUsage({ status }: { status: Status }) {
   )
 }
 
-function ProCard({ status }: { status: Status }) {
-  const [interval, setInterval] = useState<ProInterval>('year')
+function ProCard({ status, initial }: { status: Status; initial: ProInterval }) {
+  const [interval, setInterval] = useState<ProInterval>(initial)
   const checkout = useConvexAction(api.billing.checkout)
   const upgrade = useAction(
     async () => {
