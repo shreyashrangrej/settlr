@@ -174,7 +174,7 @@ function NewGroupScreenForm() {
                 onSubmitEditing={() => addMember()}
                 blurOnSubmit={false}
                 returnKeyType="done"
-                placeholder="Add a name"
+                placeholder="Add a name or email"
                 placeholderTextColor={colors.faint}
                 selectionColor={colors.accent}
                 style={[styles.addInput, { color: colors.text }]}
@@ -207,7 +207,7 @@ function NewGroupScreenForm() {
             </ChipRow>
           </>
         ) : null}
-        <Sub style={styles.note}>Members are just names. They don't need a Settlr account.</Sub>
+        <Sub style={styles.note}>Members can be just names: they don't need a Settlr account. Type someone's email to invite them; they join from their notifications.</Sub>
         {error ? (
           <Text weight={600} size={14} color="owe" style={styles.note} accessibilityRole="alert">
             {error}

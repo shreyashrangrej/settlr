@@ -33,13 +33,14 @@ import type { Currency } from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
 
-// Friend requests and notifications, shared by the header dropdown and the
+// Friend requests, group invites and notifications, shared by the header dropdown and the
 // notifications page. Both render only in the browser (the dropdown once
 // opened, the page is `ssr: 'data-only'`), so relative times are safe.
 
 export type Notifications = FunctionReturnType<typeof api.notifications.list>
 export type Notification = Notifications['items'][number]
 export type FriendRequest = Notifications['requests'][number]
+export type GroupInvite = Notifications['groupInvites'][number]
 
 /** A pending friend request with Accept and Decline. */
 export function RequestRow({
@@ -98,6 +99,75 @@ export function RequestRow({
         >
           {accept.pending && <Spinner />}
           Accept
+        </Button>
+      </ItemActions>
+    </Item>
+  )
+}
+
+/** A pending group invite (someone added you by email) with Join and Decline. */
+export function GroupInviteRow({
+  invite,
+  size,
+  onDone,
+}: {
+  invite: GroupInvite
+  size?: 'default' | 'sm'
+  /** Called after joining (which opens the group) or declining. */
+  onDone?: () => void
+}) {
+  const router = useAppRouter()
+  const accept = useAction(useConvexMutation(api.groups.acceptInvite), {
+    success: `You joined ${invite.groupName}`,
+    toastErrors: true,
+  })
+  const decline = useAction(useConvexMutation(api.groups.declineInvite), {
+    success: 'Invite declined',
+    toastErrors: true,
+  })
+  const busy = accept.pending || decline.pending
+  const buttonSize = size === 'sm' ? 'sm' : 'default'
+
+  return (
+    <Item size={size}>
+      <ItemMedia
+        variant="icon"
+        className="grid size-9 place-items-center rounded-lg bg-primary/12 text-primary"
+      >
+        <Users />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{invite.groupName}</ItemTitle>
+        <ItemDescription>
+          {invite.fromName} added you · {relativeTime(invite.sentAt)}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button
+          variant="ghost"
+          size={buttonSize}
+          disabled={busy}
+          aria-label={`Decline the invite to ${invite.groupName}`}
+          onClick={async () => {
+            if (await decline.run({ inviteId: invite.id })) onDone?.()
+          }}
+        >
+          {decline.pending && <Spinner />}
+          Decline
+        </Button>
+        <Button
+          size={buttonSize}
+          disabled={busy}
+          aria-label={`Join ${invite.groupName}`}
+          onClick={async () => {
+            const joined = await accept.run({ inviteId: invite.id })
+            if (!joined) return
+            onDone?.()
+            router.push(`/groups/${joined.value}`)
+          }}
+        >
+          {accept.pending && <Spinner />}
+          Join
         </Button>
       </ItemActions>
     </Item>

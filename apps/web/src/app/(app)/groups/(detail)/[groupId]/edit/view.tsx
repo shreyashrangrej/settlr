@@ -108,6 +108,8 @@ function EditGroupForm({ group }: { group: Group }) {
       friendId: keptLinks.has(m.id) ? KEEP_LINK : (friendOf[m.id] ?? null),
     })),
   )
+  // Added by email and not joined yet.
+  const invitedIds = new Set(group.members.filter((m) => m.invited).map((m) => m.id))
   const { data: friends } = useSuspenseQuery(convexQuery(api.friends.list, {}))
   const connected = friends.filter((f) => f.status === 'linked')
   const accountOptions = [
@@ -214,9 +216,10 @@ function EditGroupForm({ group }: { group: Group }) {
                 </span>
               </FieldLegend>
               <FieldDescription>
-                Link a member to a friend on Settlr and they can see this group,
-                add expenses and get notified. People who are part of an
-                expense can’t be removed until those expenses are deleted.
+                Link a member to a friend on Settlr, or type someone’s email to
+                invite them, and they can see this group, add expenses and get
+                notified. People who are part of an expense can’t be removed
+                until those expenses are deleted.
               </FieldDescription>
               <ul className="grid gap-2">
                 {members.map((member, i) => {
@@ -228,8 +231,8 @@ function EditGroupForm({ group }: { group: Group }) {
                       <Input
                         aria-label={`Member ${i + 1}`}
                         value={member.name}
-                        maxLength={40}
-                        placeholder="Name"
+                        maxLength={254}
+                        placeholder="Name or email"
                         disabled={isMe}
                         autoFocus={member.key === focusKey}
                         onChange={(e) =>
@@ -240,6 +243,15 @@ function EditGroupForm({ group }: { group: Group }) {
                           )
                         }
                       />
+                      {member.id && invitedIds.has(member.id) && (
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 text-muted-foreground"
+                          title="Added by email; they haven’t joined yet"
+                        >
+                          Invited
+                        </Badge>
+                      )}
                       {!isMe && (
                         <SelectField
                           aria-label={`${member.name || 'Member'}’s Settlr account`}

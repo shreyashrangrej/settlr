@@ -12,6 +12,8 @@ import {
 import { requireUser } from './lib/auth'
 import { requirePro } from './lib/plan'
 import { flip, linkedCounterpart, mirrorEntry, type NewEntry } from './lib/friendship'
+import { emailKey, sameEmail } from './lib/emailKey'
+import { emailInvite } from './lib/inviteEmail'
 import * as input from './lib/input'
 import { addToBalance, friendDelta, myFriendShare, settleUp } from './lib/ledger'
 import { REMIND_EVERY_MS, notify } from './lib/notify'
@@ -297,12 +299,12 @@ export const entry = query({
 
 // Sends a friend request from `friend` (which must have an email) to that
 // address. The recipient sees it in their notifications, now or once they
-// sign up with that email.
+// sign up with that email, and gets an email saying so.
 async function sendRequest(ctx: MutationCtx, me: User, friend: Doc<'friends'>) {
   if (!friend.email) throw new ConvexError('Add their email to send a friend request.')
   if (friend.linkedUserId) throw new ConvexError('You’re already connected.')
   if (!me.email) throw new ConvexError('Your account has no email address.')
-  if (friend.email === me.email) {
+  if (sameEmail(friend.email, me.email)) {
     throw new ConvexError('That’s your own email address.')
   }
   const existing = await ctx.db
@@ -320,10 +322,11 @@ async function sendRequest(ctx: MutationCtx, me: User, friend: Doc<'friends'>) {
     fromName: me.name,
     fromEmail: me.email,
     fromFriendId: friend._id,
-    toEmail: friend.email,
+    toEmail: emailKey(friend.email),
     status: 'pending',
   })
   await ctx.db.patch('friends', friend._id, { request: 'pending' })
+  await emailInvite(ctx, { to: friend.email, fromName: me.name, fromEmail: me.email })
 }
 
 /**
@@ -347,10 +350,10 @@ export const create = mutation({
     if (existing.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
       throw new ConvexError(`You already have a friend called ${name}.`)
     }
-    if (email && existing.some((f) => f.email === email)) {
+    if (email && existing.some((f) => f.email && sameEmail(f.email, email))) {
       throw new ConvexError(`You already have a friend with the email ${email}.`)
     }
-    if (email && email === me.email) {
+    if (email && me.email && sameEmail(email, me.email)) {
       throw new ConvexError('That’s your own email address.')
     }
 

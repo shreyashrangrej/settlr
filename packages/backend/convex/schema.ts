@@ -117,6 +117,7 @@ export default defineSchema({
     fromName: v.string(),
     fromEmail: v.string(),
     fromFriendId: v.id('friends'),
+    // `emailKey` of the address (older rows: the address, lowercased).
     toEmail: v.string(),
     status: v.union(v.literal('pending'), v.literal('accepted'), v.literal('declined')),
   })
@@ -209,6 +210,20 @@ export default defineSchema({
     userId: v.string(),
   })
     .index('by_userId', ['userId'])
+    .index('by_groupId', ['groupId']),
+
+  // A group member the owner added by email, waiting for that person to
+  // accept (they then become that member). Matched by `emailKey`, so it
+  // waits for them to sign up too. Deleted once answered, or when the
+  // member is removed or linked another way.
+  groupInvites: defineTable({
+    groupId: v.id('groups'),
+    memberId: v.string(),
+    toEmail: v.string(),
+    fromUserId: v.string(),
+    fromName: v.string(),
+  })
+    .index('by_toEmail', ['toEmail'])
     .index('by_groupId', ['groupId']),
 
   groupExpenses: defineTable({

@@ -17,6 +17,10 @@ export const REMINDER_EMAILS_PER_DAY = 20
 export const REMINDER_EMAILS_PER_DAY_TOTAL = 500
 export const COMMENTS_PER_HOUR = 60
 export const FRIEND_REQUESTS_PER_DAY = 30
+export const GROUP_INVITES_PER_DAY = 30
+// Emails telling someone about a friend request or a group invite, across
+// every account (each sender is held to the caps above).
+export const INVITE_EMAILS_PER_DAY_TOTAL = 500
 const SIGN_IN_CODES_PER_HOUR = 5
 
 /**

@@ -1,8 +1,10 @@
 import { ConvexError, v } from 'convex/values'
 
-import type { Id } from './_generated/dataModel'
-import { mutation, query } from './_generated/server'
+import type { Doc, Id } from './_generated/dataModel'
+import { mutation, query, type QueryCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
+import { emailKeys, sameEmail } from './lib/emailKey'
+import { pendingInvites } from './groups'
 import { ledgerOf, mirrorEntry, recomputeBalances } from './lib/friendship'
 import { notify } from './lib/notify'
 
@@ -10,39 +12,65 @@ const PAGE = 50
 // The badge shows "99+" past this.
 const COUNT_CAP = 99
 
+type Me = Awaited<ReturnType<typeof requireUser>>
+
+// Friend requests waiting for you, newest first. Never your own (the same
+// email on two accounts).
+async function pendingRequests(ctx: QueryCtx, me: Me, take: number) {
+  if (!me.email) return []
+  const rows: Array<Doc<'friendRequests'>> = []
+  for (const key of emailKeys(me.email)) {
+    rows.push(
+      ...(await ctx.db
+        .query('friendRequests')
+        .withIndex('by_toEmail_and_status', (q) => q.eq('toEmail', key).eq('status', 'pending'))
+        .order('desc')
+        .take(take)),
+    )
+  }
+  return rows
+    .filter((r) => r.fromUserId !== me.userId)
+    .sort((a, b) => b._creationTime - a._creationTime)
+    .slice(0, take)
+}
+
+/** Friend requests and group invites waiting for you, for the header bell. */
+async function pendingCount(ctx: QueryCtx, me: Me, cap: number) {
+  const requests = await pendingRequests(ctx, me, cap)
+  const invites = await pendingInvites(ctx, me, cap)
+  return requests.length + invites.length
+}
+
 /**
- * Friend requests waiting for you, and your recent notifications: up to
- * `limit` of each (the header dropdown shows a few, the page a full page).
+ * Friend requests and group invites waiting for you, and your recent
+ * notifications: up to `limit` of each (the header dropdown shows a few,
+ * the page a full page).
  */
 export const list = query({
   args: { limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
     const take = Math.min(Math.max(Math.floor(args.limit ?? PAGE), 1), PAGE)
-    const requests = me.email
-      ? await ctx.db
-          .query('friendRequests')
-          .withIndex('by_toEmail_and_status', (q) =>
-            q.eq('toEmail', me.email).eq('status', 'pending'),
-          )
-          .order('desc')
-          .take(take)
-      : []
+    const requests = await pendingRequests(ctx, me, take)
+    const invites = await pendingInvites(ctx, me, take)
     const items = await ctx.db
       .query('notifications')
       .withIndex('by_userId', (q) => q.eq('userId', me.userId))
       .order('desc')
       .take(take)
     return {
-      requests: requests
-        // Never show someone their own request (same email on two accounts).
-        .filter((r) => r.fromUserId !== me.userId)
-        .map((r) => ({
-          id: r._id,
-          fromName: r.fromName,
-          fromEmail: r.fromEmail,
-          sentAt: r._creationTime,
-        })),
+      requests: requests.map((r) => ({
+        id: r._id,
+        fromName: r.fromName,
+        fromEmail: r.fromEmail,
+        sentAt: r._creationTime,
+      })),
+      groupInvites: invites.map(({ invite, group }) => ({
+        id: invite._id,
+        fromName: invite.fromName,
+        groupName: group.name,
+        sentAt: invite._creationTime,
+      })),
       items: items.map(({ _id, _creationTime, userId: _, ...rest }) => ({
         ...rest,
         id: _id,
@@ -52,25 +80,17 @@ export const list = query({
   },
 })
 
-/** Pending friend requests plus unread notifications, for the header bell. */
+/** Pending requests and invites plus unread notifications, for the header bell. */
 export const unreadCount = query({
   args: {},
   handler: async (ctx) => {
     const me = await requireUser(ctx)
-    const requests = me.email
-      ? await ctx.db
-          .query('friendRequests')
-          .withIndex('by_toEmail_and_status', (q) =>
-            q.eq('toEmail', me.email).eq('status', 'pending'),
-          )
-          .take(COUNT_CAP + 1)
-      : []
+    const pending = await pendingCount(ctx, me, COUNT_CAP + 1)
     const unread = await ctx.db
       .query('notifications')
       .withIndex('by_userId_and_read', (q) => q.eq('userId', me.userId).eq('read', false))
       .take(COUNT_CAP + 1)
-    const mine = requests.filter((r) => r.fromUserId !== me.userId).length
-    return Math.min(mine + unread.length, COUNT_CAP + 1)
+    return Math.min(pending + unread.length, COUNT_CAP + 1)
   },
 })
 
@@ -93,7 +113,7 @@ async function requireRequest(
   requestId: Id<'friendRequests'>,
 ) {
   const request = await ctx.db.get('friendRequests', requestId)
-  if (!request || !email || request.toEmail !== email || request.status !== 'pending') {
+  if (!request || !email || !sameEmail(request.toEmail, email) || request.status !== 'pending') {
     throw new ConvexError('That friend request is no longer available.')
   }
   return request
@@ -127,7 +147,9 @@ export const acceptRequest = mutation({
     }
     // Reuse a friend you already track under their email, so your history
     // with them is kept and shared.
-    const existing = myFriends.find((f) => !f.linkedUserId && f.email === request.fromEmail)
+    const existing = myFriends.find(
+      (f) => !f.linkedUserId && f.email && sameEmail(f.email, request.fromEmail),
+    )
     const now = Date.now()
     const mineId =
       existing?._id ??

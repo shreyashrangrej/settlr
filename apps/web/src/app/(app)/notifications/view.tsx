@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { Bell, UserPlus } from 'lucide-react'
+import { Bell, UserPlus, Users } from 'lucide-react'
 
-import { NotificationRow, RequestRow } from '#/components/notifications'
+import { GroupInviteRow, NotificationRow, RequestRow } from '#/components/notifications'
 import { PageHeader } from '#/components/page-header'
 import {
   Card,
@@ -43,7 +43,7 @@ export function NotificationsView() {
       <PageHeader
         back={{ fallback: '/dashboard', label: 'Back' }}
         title="Notifications"
-        description="Friend requests, and expenses others shared with you."
+        description="Friend requests, group invites, and expenses others shared with you."
       />
 
       {data.requests.length > 0 && (
@@ -62,6 +62,28 @@ export function NotificationsView() {
             <ItemGroup>
               {data.requests.map((request) => (
                 <RequestRow key={request.id} request={request} />
+              ))}
+            </ItemGroup>
+          </CardContent>
+        </Card>
+      )}
+
+      {data.groupInvites.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="size-4 text-primary" aria-hidden="true" />
+              Group invites
+            </CardTitle>
+            <CardDescription>
+              Someone added you to their group by email. Join to see it and add
+              expenses; you take the place they added for you.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ItemGroup>
+              {data.groupInvites.map((invite) => (
+                <GroupInviteRow key={invite.id} invite={invite} />
               ))}
             </ItemGroup>
           </CardContent>

@@ -28,7 +28,9 @@ import { newToken } from './lib/tokens'
 import { categoryFields, customCategoryArg } from './lib/categories'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, groupSplitInput, original } from './lib/validators'
-import { COMMENTS_PER_HOUR, HOUR, withinLimit } from './usage'
+import { emailKey, looksLikeEmail, sameEmail } from './lib/emailKey'
+import { emailInvite } from './lib/inviteEmail'
+import { COMMENTS_PER_HOUR, DAY, GROUP_INVITES_PER_DAY, HOUR, withinLimit } from './usage'
 
 export const MAX_GROUPS = 200
 export const MAX_MEMBERS = 20
@@ -157,6 +159,14 @@ export const get = query({
       ctx,
       group.members.flatMap((m) => memberUserId(group, m) ?? []),
     )
+    const invited = new Set(
+      (
+        await ctx.db
+          .query('groupInvites')
+          .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
+          .take(MAX_MEMBERS * 2)
+      ).map((i) => i.memberId),
+    )
     return {
       id: group._id,
       name: group.name,
@@ -175,6 +185,8 @@ export const get = query({
           ...m,
           netCents: memberNet(m),
           linked: Boolean(memberUser) || m.id === group.meMemberId,
+          // Added by email and not joined yet.
+          invited: !memberUser && invited.has(m.id),
           upiId: settlrUser ? (upi.get(settlrUser) ?? null) : null,
         }
       }),
@@ -372,14 +384,120 @@ export const payments = query({
   },
 })
 
-/** Creates a group with the caller as its first member. */
+// A member typed into a group form: a name, or an email address. Someone
+// added by email is linked straight away if they're one of the owner's
+// connected friends (under the friend's name); anyone else is invited.
+type TypedMember = { name: string; userId?: string; inviteEmail?: string }
+
+function typedMember(raw: string, me: User, friends: Array<Doc<'friends'>>): TypedMember {
+  if (!looksLikeEmail(raw)) return { name: input.text(raw, 'Member name', 40) }
+  const email = input.email(raw)!
+  if (me.email && sameEmail(email, me.email)) {
+    throw new ConvexError('That’s your own email address. You’re already in the group.')
+  }
+  const friend = friends.find((f) => f.linkedUserId && f.email && sameEmail(f.email, email))
+  if (friend) return { name: friend.name, userId: friend.linkedUserId }
+  // Until they accept, the member goes by the address (or its first part,
+  // if the address is too long for a name).
+  const name = email.length <= 40 ? email : email.slice(0, email.indexOf('@')).slice(0, 40)
+  return { name, inviteEmail: email }
+}
+
+async function myFriendRows(ctx: QueryCtx, userId: string) {
+  return await ctx.db
+    .query('friends')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .take(500)
+}
+
+// Invites `email` to be member `memberId` of the group: the invite waits in
+// their notifications (now or once they sign up) and they get an email.
+async function inviteToGroup(
+  ctx: MutationCtx,
+  me: User,
+  group: Doc<'groups'>,
+  memberId: string,
+  email: string,
+) {
+  const toEmail = emailKey(email)
+  const invites = await ctx.db
+    .query('groupInvites')
+    .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
+    .take(MAX_MEMBERS * 2)
+  if (invites.some((i) => i.toEmail === toEmail && i.memberId !== memberId)) {
+    throw new ConvexError(`${email} is already invited to this group.`)
+  }
+  for (const old of invites) {
+    if (old.memberId === memberId) await ctx.db.delete('groupInvites', old._id)
+  }
+  if (!(await withinLimit(ctx, `group-invite:${me.userId}`, GROUP_INVITES_PER_DAY, DAY))) {
+    throw new ConvexError(`You can invite up to ${GROUP_INVITES_PER_DAY} people by email a day.`)
+  }
+  await ctx.db.insert('groupInvites', {
+    groupId: group._id,
+    memberId,
+    toEmail,
+    fromUserId: me.userId,
+    fromName: me.name,
+  })
+  if (me.email) {
+    await emailInvite(ctx, { to: email, fromName: me.name, fromEmail: me.email, groupName: group.name })
+  }
+}
+
+// Drops invites for members who are gone or now linked to an account.
+async function pruneInvites(ctx: MutationCtx, group: Doc<'groups'>) {
+  const open = new Set(group.members.filter((m) => !memberUserId(group, m)).map((m) => m.id))
+  const invites = await ctx.db
+    .query('groupInvites')
+    .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
+    .take(MAX_MEMBERS * 2)
+  for (const invite of invites) {
+    if (!open.has(invite.memberId)) await ctx.db.delete('groupInvites', invite._id)
+  }
+}
+
+/**
+ * Group invites waiting for `me`, newest first, with their groups. Leaves
+ * out any that no longer apply: the group or member is gone, someone has
+ * joined as that member, or you're in the group already.
+ */
+export async function pendingInvites(
+  ctx: QueryCtx,
+  me: { userId: string; email: string },
+  take: number,
+) {
+  if (!me.email) return []
+  const invites = await ctx.db
+    .query('groupInvites')
+    .withIndex('by_toEmail', (q) => q.eq('toEmail', emailKey(me.email)))
+    .order('desc')
+    .take(take)
+  const result: Array<{ invite: Doc<'groupInvites'>; group: Doc<'groups'> }> = []
+  for (const invite of invites) {
+    if (invite.fromUserId === me.userId) continue
+    const group = await ctx.db.get('groups', invite.groupId)
+    if (!group || viewerMemberId(group, me.userId) !== null) continue
+    const member = group.members.find((m) => m.id === invite.memberId)
+    if (!member || memberUserId(group, member)) continue
+    result.push({ invite, group })
+  }
+  return result
+}
+
+/**
+ * Creates a group with the caller as its first member. A member given as an
+ * email address is linked if they're a connected friend, otherwise invited.
+ */
 export const create = mutation({
   args: { name: v.string(), currency, members: v.array(v.string()) },
   handler: async (ctx, args): Promise<Id<'groups'>> => {
-    const { userId, name: myName } = await requireUser(ctx)
+    const me = await requireUser(ctx)
+    const { userId, name: myName } = me
     const name = input.text(args.name, 'Group name', 60)
-    const others = args.members.map((m) => input.text(m, 'Member name', 40))
-    const names = [myName, ...others]
+    const friends = args.members.some(looksLikeEmail) ? await myFriendRows(ctx, userId) : []
+    const others = args.members.map((m) => typedMember(m, me, friends))
+    const names = [myName, ...others.map((m) => m.name)]
     if (others.length < 1) {
       throw new ConvexError('Add at least one other member.')
     }
@@ -388,6 +506,10 @@ export const create = mutation({
     }
     if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) {
       throw new ConvexError('Member names must be unique.')
+    }
+    const linked = others.flatMap((m) => m.userId ?? [])
+    if (new Set(linked).size !== linked.length) {
+      throw new ConvexError('The same person is listed twice.')
     }
 
     const existing = await ctx.db
@@ -398,13 +520,17 @@ export const create = mutation({
       throw new ConvexError(`You can have up to ${MAX_GROUPS} groups.`)
     }
 
-    const members = names.map((memberName, i) => ({
-      id: `m${i + 1}`,
-      name: memberName,
-      paidCents: 0,
-      owedCents: 0,
-    }))
-    return await ctx.db.insert('groups', {
+    const members: Array<Member> = names.map((memberName, i) => {
+      const memberUser = i > 0 ? others[i - 1].userId : undefined
+      return {
+        id: `m${i + 1}`,
+        name: memberName,
+        paidCents: 0,
+        owedCents: 0,
+        ...(memberUser ? { userId: memberUser } : {}),
+      }
+    })
+    const groupId = await ctx.db.insert('groups', {
       userId,
       name,
       currency: args.currency,
@@ -415,6 +541,25 @@ export const create = mutation({
       byCategory: {},
       byMonth: {},
     })
+    const group = (await ctx.db.get('groups', groupId))!
+    if (linked.length > 0) {
+      await syncMemberships(ctx, group)
+      for (const memberUser of linked) {
+        await notify(ctx, {
+          userId: memberUser,
+          kind: 'group_added',
+          actorName: myName,
+          groupId,
+          groupName: name,
+        })
+      }
+    }
+    for (const [i, member] of others.entries()) {
+      if (member.inviteEmail) {
+        await inviteToGroup(ctx, me, group, members[i + 1].id, member.inviteEmail)
+      }
+    }
+    return groupId
   },
 })
 
@@ -445,7 +590,8 @@ export const update = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const { userId, name: myName } = await requireUser(ctx)
+    const me = await requireUser(ctx)
+    const { userId, name: myName } = me
     const group = await requireOwnedGroup(ctx, userId, args.groupId)
     const name = input.text(args.name, 'Group name', 60)
 
@@ -527,26 +673,37 @@ export const update = mutation({
     }
 
     // Links can only point at your own connected friends.
-    const myFriends = await ctx.db
-      .query('friends')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(500)
+    const myFriends = await myFriendRows(ctx, userId)
     const linkedUserOf = new Map(
       myFriends.flatMap((f) => (f.linkedUserId ? [[f._id, f.linkedUserId] as const] : [])),
     )
     const usedUsers = new Set<string>()
 
+    // People to invite by email once the group is saved.
+    const toInvite: Array<{ memberId: string; email: string }> = []
+
     const members = args.members.map((member): Member => {
       const isOwner = member.id === group.meMemberId
+      const before = member.id !== undefined ? current.get(member.id) : undefined
+      // A new member, or an unlinked one renamed, typed as an email address
+      // (and not given a friend to link): link or invite them.
+      const typed =
+        !isOwner &&
+        !member.friendId &&
+        !(member.friendId === undefined && before?.userId) &&
+        before?.name !== member.name.trim() &&
+        looksLikeEmail(member.name)
+          ? typedMember(member.name, me, myFriends)
+          : null
       const memberName = isOwner
-        ? current.get(member.id!)!.name
-        : input.text(member.name, 'Member name', 40)
-      const base =
-        member.id !== undefined
-          ? current.get(member.id)!
-          : { id: newMemberId(), paidCents: 0, owedCents: 0 }
+        ? before!.name
+        : (typed?.name ?? input.text(member.name, 'Member name', 40))
+      const base = before ?? { id: newMemberId(), paidCents: 0, owedCents: 0 }
       let memberUser: string | undefined
-      if (!isOwner && member.friendId === undefined) {
+      if (typed) {
+        memberUser = typed.userId
+        if (typed.inviteEmail) toInvite.push({ memberId: base.id, email: typed.inviteEmail })
+      } else if (!isOwner && member.friendId === undefined) {
         memberUser = (base as Member).userId
       } else if (!isOwner && member.friendId) {
         memberUser = linkedUserOf.get(member.friendId)
@@ -578,6 +735,10 @@ export const update = mutation({
 
     await ctx.db.patch('groups', group._id, { name, currency: args.currency, members })
     const updated = (await ctx.db.get('groups', group._id))!
+    await pruneInvites(ctx, updated)
+    for (const { memberId, email } of toInvite) {
+      await inviteToGroup(ctx, me, updated, memberId, email)
+    }
     const before = new Set(await syncMemberships(ctx, updated))
     for (const member of members) {
       if (member.userId && !before.has(member.userId)) {
@@ -605,6 +766,11 @@ export const remove = mutation({
       .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
       .take(MAX_MEMBERS * 2)
     for (const row of memberships) await ctx.db.delete('groupMembers', row._id)
+    const invites = await ctx.db
+      .query('groupInvites')
+      .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
+      .take(MAX_MEMBERS * 2)
+    for (const row of invites) await ctx.db.delete('groupInvites', row._id)
     await ctx.db.delete('groups', group._id)
     await ctx.scheduler.runAfter(0, internal.groups.deleteExpenses, {
       groupId: group._id,
@@ -1297,6 +1463,73 @@ export const join = mutation({
       groupName: group.name,
     })
     return group._id
+  },
+})
+
+// A group invite addressed to the caller, or an error.
+async function requireInvite(ctx: QueryCtx, me: User, inviteId: Id<'groupInvites'>) {
+  const invite = await ctx.db.get('groupInvites', inviteId)
+  if (!invite || !me.email || !sameEmail(invite.toEmail, me.email) || invite.fromUserId === me.userId) {
+    throw new ConvexError('That invite is no longer available.')
+  }
+  return invite
+}
+
+/**
+ * Accepts a group invite: you become the member you were added as (keeping
+ * their history), and the group shows up in your list.
+ */
+export const acceptInvite = mutation({
+  args: { inviteId: v.id('groupInvites') },
+  handler: async (ctx, args): Promise<Id<'groups'>> => {
+    const me = await requireUser(ctx)
+    const invite = await requireInvite(ctx, me, args.inviteId)
+    await ctx.db.delete('groupInvites', invite._id)
+    const group = await ctx.db.get('groups', invite.groupId)
+    if (group && viewerMemberId(group, me.userId) !== null) return group._id
+    const member = group?.members.find((m) => m.id === invite.memberId)
+    if (!group || !member || memberUserId(group, member)) {
+      throw new ConvexError('That invite is no longer available.')
+    }
+    // Added under their email address: take your name instead.
+    let joinedAs = member.name
+    if (looksLikeEmail(member.name)) {
+      const taken = new Set(
+        group.members.filter((m) => m.id !== member.id).map((m) => m.name.toLowerCase()),
+      )
+      joinedAs = me.name.slice(0, 40)
+      for (let n = 2; taken.has(joinedAs.toLowerCase()); n++) joinedAs = `${me.name.slice(0, 36)} ${n}`
+    }
+    const members = group.members.map((m) =>
+      m.id === member.id ? { ...m, name: joinedAs, userId: me.userId } : m,
+    )
+    await ctx.db.patch('groups', group._id, { members })
+    await syncMemberships(ctx, (await ctx.db.get('groups', group._id))!)
+    await logActivity(ctx, {
+      groupId: group._id,
+      actorName: me.name,
+      kind: 'member_joined',
+      description: 'Accepted the invite',
+    })
+    await notify(ctx, {
+      userId: group.userId,
+      kind: 'group_joined',
+      actorName: me.name,
+      groupId: group._id,
+      groupName: group.name,
+    })
+    return group._id
+  },
+})
+
+/** Declines a group invite. The member stays in the group, just unlinked. */
+export const declineInvite = mutation({
+  args: { inviteId: v.id('groupInvites') },
+  handler: async (ctx, args) => {
+    const me = await requireUser(ctx)
+    const invite = await requireInvite(ctx, me, args.inviteId)
+    await ctx.db.delete('groupInvites', invite._id)
+    return null
   },
 })
 

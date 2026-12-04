@@ -278,12 +278,26 @@ export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024
 // --- Form input -----------------------------------------------------------
 // The Convex functions re-check the same limits (convex/lib/input.ts).
 
+// A group member as typed: a name (up to 40 characters) or an email
+// address, which invites that person (or links them, if they're a
+// connected friend).
+const memberName = (required: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, required)
+    .max(254)
+    .refine(
+      (value) => value.length <= 40 || z.email().safeParse(value).success,
+      'Keep member names under 40 characters',
+    )
+
 export const createGroupInput = z.object({
   name: z.string().trim().min(1, 'Give the group a name').max(60),
   currency: z.enum(CURRENCIES),
   // Everyone except you; you're always the first member.
   members: z
-    .array(z.string().trim().min(1).max(40))
+    .array(memberName('Enter a name or email'))
     .min(1, 'Add at least one other member')
     .max(19, 'A group can have up to 20 members')
     .refine(
@@ -302,7 +316,7 @@ export const editGroupInput = z.object({
     .array(
       z.object({
         id: z.string().optional(),
-        name: z.string().trim().min(1, 'Every member needs a name').max(40),
+        name: memberName('Every member needs a name'),
         // One of your connected friends, or null for "not on Settlr".
         friendId: z.string().nullable(),
       }),

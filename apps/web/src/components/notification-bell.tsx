@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { ArrowRight, Bell } from 'lucide-react'
 
-import { NotificationRow, RequestRow } from '#/components/notifications'
+import { GroupInviteRow, NotificationRow, RequestRow } from '#/components/notifications'
 import { Button, buttonVariants } from '#/components/ui/button'
 import { ItemGroup } from '#/components/ui/item'
 import {
@@ -26,7 +26,8 @@ import { api } from '@settlr/backend/convex/_generated/api'
 const PREVIEW = 5
 
 /**
- * Header bell with the number of friend requests and unread notifications.
+ * Header bell with the number of friend requests, group invites and unread
+ * notifications.
  * It opens a dropdown with the latest ones; "More" goes to the full page.
  * The data loads in the browser (the server renders the bare bell) and then
  * updates live.
@@ -78,7 +79,7 @@ export function NotificationBell() {
         <PopoverHeader className="px-4 pt-3 pb-2">
           <PopoverTitle className="text-base font-semibold">Notifications</PopoverTitle>
           <PopoverDescription className="text-xs">
-            Friend requests, and expenses others shared with you.
+            Friend requests, group invites, and expenses others shared with you.
           </PopoverDescription>
         </PopoverHeader>
         <Separator />
@@ -87,7 +88,9 @@ export function NotificationBell() {
             <div className="grid place-items-center py-8">
               <Spinner />
             </div>
-          ) : data.requests.length === 0 && data.items.length === 0 ? (
+          ) : data.requests.length === 0 &&
+            data.groupInvites.length === 0 &&
+            data.items.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-muted-foreground">
               You’re all caught up.
             </p>
@@ -95,6 +98,9 @@ export function NotificationBell() {
             <ItemGroup className="gap-1">
               {data.requests.map((request) => (
                 <RequestRow key={request.id} request={request} size="sm" onDone={close} />
+              ))}
+              {data.groupInvites.map((invite) => (
+                <GroupInviteRow key={invite.id} invite={invite} size="sm" onDone={close} />
               ))}
               {data.items.map((item) => (
                 <NotificationRow

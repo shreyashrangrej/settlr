@@ -78,11 +78,14 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 
 - `convex/`: the Convex backend, where all app data lives. `schema.ts`
   (friends, friendEntries, groups, groupExpenses, groupPayments,
-  personalExpenses, familyMembers, receipts, budgets, notifications, profiles, activity,
+  personalExpenses, familyMembers, receipts, groupInvites, budgets, notifications, profiles, activity,
   comments, trash, recurring, assistantChats/assistantMessages, inboxItems,
   usage),
-  `friends.ts`, `groups.ts` (also invite/share links, activity, comments,
-  payment confirmation, archive, group budget),
+  `friends.ts`, `groups.ts` (also invite/share links, members added by email
+  (`groupInvites`, accepted from notifications), activity, comments,
+  payment confirmation, archive, group budget; friend requests and group
+  invites match addresses through `lib/emailKey.ts` and email the
+  recipient, `notifyEmail.ts`),
   `personal.ts`, `budgets.ts`, `notifications.ts`, `receipts.ts` (queries
   and mutations; receipts are served by the `/receipt` http route through
   links signed per viewer and expense (`lib/sign.ts`), never raw storage
@@ -90,7 +93,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `recurring.ts` (templates a daily cron in `crons.ts` turns into expenses),
   `usage.ts` (caps: 100 AI calls a day per user, 20 reminder emails a day
   (500 in all), 5 sign-in codes an hour per address, 100 uploads a day, 60
-  comments an hour, 30 friend requests a day), `retention.ts` (daily purge
+  comments an hour, 30 friend requests and 30 group invites a day, 500
+  invite emails a day in all), `retention.ts` (daily purge
   of old notifications, handled inbox items and ended usage windows),
   `profiles.ts` (UPI id, weekly digest, inbox address), `categories.ts`
   (your own categories on top of the 13 built-in ones; each expense in one

@@ -26,7 +26,10 @@ export default function NotificationsScreen() {
   const markAllRead = useMutation(api.notifications.markAllRead)
   const accept = useMutation(api.notifications.acceptRequest)
   const decline = useMutation(api.notifications.declineRequest)
+  const join = useMutation(api.groups.acceptInvite)
+  const declineInvite = useMutation(api.groups.declineInvite)
   const { run } = useRun()
+  const router = useRouter()
   const today = localIsoDate()
   const yesterday = addDays(today, -1)
 
@@ -91,11 +94,45 @@ export default function NotificationsScreen() {
         </Rise>
       ))}
 
+      {data?.groupInvites.map((g, i) => (
+        <Rise key={g.id} index={1 + (data?.requests.length ?? 0) + i}>
+          <View style={[styles.request, { backgroundColor: colors.accentSoft }]}>
+            <View style={styles.row}>
+              <Tile size={44} radius={14} bg={colors.surface} fg={colors.accentInk} icon={Icons.users} iconSize={20} />
+              <View style={styles.grow}>
+                <Text weight={700} size={15}>
+                  {g.groupName}
+                </Text>
+                <Text weight={500} size={13} color="accentInk">
+                  {firstName(g.fromName)} added you to this group
+                </Text>
+              </View>
+            </View>
+            <Sub style={{ marginTop: 10 }}>Joining shows you the group, so you can see the balances and add expenses.</Sub>
+            <View style={styles.buttons}>
+              <Button
+                size="md"
+                style={styles.grow}
+                onPress={async () => {
+                  const groupId = await run(() => join({ inviteId: g.id }), `You joined ${g.groupName}`)
+                  if (groupId) router.push(`/groups/${groupId}`)
+                }}
+              >
+                Join
+              </Button>
+              <Button size="md" style={styles.grow} colors={{ bg: colors.surface, fg: colors.text }} onPress={() => run(() => declineInvite({ inviteId: g.id }), 'Invite declined')}>
+                Decline
+              </Button>
+            </View>
+          </View>
+        </Rise>
+      ))}
+
       {data === undefined ? (
         <View style={{ marginHorizontal: 16, marginTop: 18 }}>
           <SkeletonRows count={4} />
         </View>
-      ) : data.items.length === 0 && data.requests.length === 0 ? (
+      ) : data.items.length === 0 && data.requests.length === 0 && data.groupInvites.length === 0 ? (
         <Card style={{ marginHorizontal: 16, marginTop: 18 }}>
           <Empty icon={Icons.bell} title="Nothing yet" hint="When friends add expenses with you or pay you back, you'll see it here." />
         </Card>
@@ -206,7 +243,7 @@ function describe(item: Item, colors: Colors): { text: Array<[string, boolean]>;
     case 'group_added':
       return { text: [[actor, true], [' added you to ', false], [item.groupName ?? 'a group', true]], sub: '', icon: Icons.users, bg: colors.accentSoft, fg: colors.accentInk }
     case 'group_joined':
-      return { text: [[actor, true], [' joined ', false], [item.groupName ?? 'your group', true], [' through your invite link', false]], sub: '', icon: Icons.userPlus, bg: colors.accentSoft, fg: colors.accentInk }
+      return { text: [[actor, true], [' joined ', false], [item.groupName ?? 'your group', true]], sub: '', icon: Icons.userPlus, bg: colors.accentSoft, fg: colors.accentInk }
     case 'request_accepted':
       return { text: [[actor, true], [' accepted your friend request', false]], sub: 'your ledgers are shared now', icon: Icons.check, bg: colors.accentSoft, fg: colors.accentInk }
   }

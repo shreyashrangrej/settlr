@@ -89,7 +89,10 @@ export function NewGroupView() {
 
               <FieldSet>
                 <FieldLegend variant="label">Members</FieldLegend>
-                <FieldDescription>Up to 20 people, including you.</FieldDescription>
+                <FieldDescription>
+                  Up to 20 people, including you. Type someone’s email to invite
+                  them: they get an email and join from their notifications.
+                </FieldDescription>
                 <div className="grid gap-2">
                   <div className="flex h-9 items-center gap-2.5 rounded-lg border bg-muted px-2.5 text-sm sm:h-7.5">
                     <PersonAvatar name={user?.name || 'You'} size="sm" />
@@ -101,8 +104,8 @@ export function NewGroupView() {
                       <Input
                         aria-label={`Member ${i + 2}`}
                         value={member}
-                        maxLength={40}
-                        placeholder={`Member ${i + 2}`}
+                        maxLength={254}
+                        placeholder="Name or email"
                         // Focus a row added with "Add member" (not the first one).
                         autoFocus={i > 0 && i === members.length - 1}
                         onChange={(event) =>
