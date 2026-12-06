@@ -8,7 +8,8 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, IconButton } from '@/components/button'
-import { Chip, ChipRow } from '@/components/controls'
+import { Chip, ChipRow, Switch } from '@/components/controls'
+import { DateField } from '@/components/date-field'
 import { Icons } from '@/components/icons'
 import { SheetPage } from '@/components/overlay'
 import { StatusBarScrim, TopBar } from '@/components/screen'
@@ -45,6 +46,9 @@ function NewGroupScreenForm() {
   const [members, setMembers] = useState<Array<string>>([])
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [trip, setTrip] = useState(false)
+  const [startDate, setStartDate] = useState<string | null>(null)
+  const [endDate, setEndDate] = useState<string | null>(null)
 
   const taken = new Set(members.map((m) => m.toLowerCase()))
   const suggestions = (friends ?? []).filter((f) => !taken.has(f.name.toLowerCase())).slice(0, 12)
@@ -72,8 +76,16 @@ function NewGroupScreenForm() {
       setError(parsed.error.issues[0]?.message ?? 'Check the group’s details.')
       return
     }
+    if (trip && (!startDate || !endDate)) {
+      setError('Give the trip both a first and a last day.')
+      return
+    }
+    if (trip && startDate && endDate && endDate < startDate) {
+      setError('The trip can’t end before it starts.')
+      return
+    }
     setError(null)
-    const id = await run(() => create(parsed.data))
+    const id = await run(() => create({ ...parsed.data, ...(trip && startDate && endDate ? { startDate, endDate } : {}) }))
     if (id) {
       router.dismiss()
       router.push(`/groups/${id}`)
@@ -207,6 +219,21 @@ function NewGroupScreenForm() {
             </ChipRow>
           </>
         ) : null}
+        <View style={styles.tripRow}>
+          <View style={styles.grow}>
+            <Text weight={700} size={15}>
+              It’s a trip
+            </Text>
+            <Sub size={12.5}>Day by day spending, and a nudge to settle when it ends.</Sub>
+          </View>
+          <Switch value={trip} onChange={setTrip} label="It’s a trip" />
+        </View>
+        {trip ? (
+          <View style={styles.tripDates}>
+            <DateField label="First day" value={startDate} onChange={setStartDate} max={endDate} />
+            <DateField label="Last day" value={endDate} onChange={setEndDate} min={startDate} />
+          </View>
+        ) : null}
         <Sub style={styles.note}>Members can be just names: they don't need a Settlr account. Type someone's email to invite them; they join from their notifications.</Sub>
         {error ? (
           <Text weight={600} size={14} color="owe" style={styles.note} accessibilityRole="alert">
@@ -251,5 +278,7 @@ const styles = StyleSheet.create({
   addField: { height: 52, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 6 },
   addInput: { flex: 1, fontFamily: fonts.sans[600], fontSize: 15.5 },
   note: { paddingHorizontal: 20, paddingTop: 14 },
+  tripRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 26 },
+  tripDates: { paddingHorizontal: 20, paddingTop: 10, gap: 10 },
   footer: { paddingHorizontal: 16, paddingTop: 12 },
 })

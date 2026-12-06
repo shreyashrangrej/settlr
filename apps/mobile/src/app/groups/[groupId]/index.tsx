@@ -1,6 +1,7 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { plural } from '@settlr/shared/format'
+import { tripDay } from '@settlr/shared/trip'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -19,7 +20,8 @@ import { Bar, Card, DayHeading, Empty, Rise, Row, RowEnd, Rows, Skeleton, Skelet
 import { Label, Sub, Text, Title } from '@/components/text'
 import { AvatarStack, CategoryTile, GroupTile, Tile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
-import { dayHeading, firstName, groupBy, localIsoDate, money } from '@/lib/format'
+import { dayHeading, firstName, groupBy, localIsoDate, money, shortDate } from '@/lib/format'
+import { isTrip, tripHeadline } from '@/lib/trip'
 import { tick } from '@/lib/haptics'
 import { useColors } from '@/theme'
 
@@ -161,16 +163,30 @@ export default function GroupScreen() {
               </Rise>
             ) : null}
 
+            {isTrip(group) ? (
+              <Rise index={2}>
+                <TripCard group={group} trip={group} today={today} />
+              </Rise>
+            ) : null}
+
             <Rise index={3} style={{ marginTop: 14 }}>
               <ChipRow>
                 <Chip tone="line" icon={Icons.swap} onPress={() => router.push(`/groups/${group.id}/balances`)}>
                   Balances
+                </Chip>
+                <Chip tone="line" icon={Icons.receipt} onPress={() => router.push({ pathname: '/bill/new', params: { groupId: group.id } })}>
+                  Split a bill
+                </Chip>
+                <Chip tone="line" icon={Icons.spark} onPress={() => router.push(`/groups/${group.id}/wrapped`)}>
+                  {isTrip(group) ? 'Trip Wrapped' : 'Wrapped'}
                 </Chip>
                 <Chip tone="line" icon={Icons.users} onPress={() => setMenu(true)}>
                   {plural(group.members.length, 'member')}
                 </Chip>
               </ChipRow>
             </Rise>
+
+            <OpenBills groupId={group.id} currency={group.currency} />
           </>
         )}
 
@@ -262,6 +278,93 @@ export default function GroupScreen() {
   )
 }
 
+/** Trip mode: which day it is, today's spending against a daily budget, and each day's bar. */
+function TripCard({ group, trip, today }: { group: Group; trip: { startDate: string; endDate: string }; today: string }) {
+  const colors = useColors()
+  const router = useRouter()
+  const daily = useQuery(api.trips.daily, { groupId: group.id })
+  const day = tripDay(trip, today)
+  const todayCents = daily?.days.find((d) => d.date === today)?.cents ?? 0
+  const budget = daily?.dailyBudgetCents ?? null
+  const max = Math.max(1, budget ?? 0, ...(daily?.days.map((d) => d.cents) ?? []))
+  return (
+    <Card
+      onPress={() => router.push(`/groups/${group.id}/wrapped`)}
+      accessibilityLabel={`${tripHeadline(trip, today)}, open Trip Wrapped`}
+      style={styles.trip}
+    >
+      <View style={styles.tripHead}>
+        <Tile hue="teal" size={40} radius={13} icon={Icons.cal} iconSize={18} />
+        <View style={styles.grow}>
+          <Text weight={800} size={16}>
+            {tripHeadline(trip, today)}
+          </Text>
+          <Sub numberOfLines={1}>
+            {shortDate(trip.startDate, today)} – {shortDate(trip.endDate, today)}
+            {budget ? ` · ${money(budget, group.currency)} a day` : ''}
+          </Sub>
+        </View>
+        <Icons.chevR color={colors.faint} size={18} />
+      </View>
+      {day.phase === 'during' ? (
+        <Text weight={700} size={14} tabular style={{ marginTop: 10 }}>
+          {money(todayCents, group.currency)}
+          <Text weight={600} size={14} color="muted">
+            {' today'}
+            {budget
+              ? todayCents > budget
+                ? `, ${money(todayCents - budget, group.currency)} over`
+                : `, ${money(budget - todayCents, group.currency)} left`
+              : ''}
+          </Text>
+        </Text>
+      ) : null}
+      {daily && daily.days.length <= 31 ? (
+        <View style={styles.bars} accessibilityLabel={`Spending per day: ${money(daily.totalCents, group.currency)} in all`}>
+          {daily.days.map((d) => (
+            <View
+              key={d.date}
+              style={[
+                styles.dayBar,
+                {
+                  height: `${Math.max(3, (d.cents / max) * 100)}%`,
+                  backgroundColor:
+                    budget && d.cents > budget ? colors.owe : d.date === today ? colors.accent : colors.surface3,
+                },
+              ]}
+            />
+          ))}
+        </View>
+      ) : null}
+    </Card>
+  )
+}
+
+/** Bills shared for the table to claim, until they're saved. */
+function OpenBills({ groupId, currency }: { groupId: string; currency: Group['currency'] }) {
+  const router = useRouter()
+  const bills = useQuery(api.bills.open, { groupId })
+  if (!bills?.length) return null
+  return (
+    <Rise index={3} style={{ marginTop: 14 }}>
+      <Card style={[styles.gutter, { paddingVertical: 4 }]}>
+        <Rows inset={74}>
+          {bills.map((bill) => (
+            <Row
+              key={bill.id}
+              leading={<Tile hue="amber" icon={Icons.receipt} />}
+              title={bill.description}
+              subtitle={`Being claimed · ${bill.claimedCount} of ${plural(bill.itemCount, 'item')}`}
+              end={<RowEnd amount={money(bill.totalCents, currency)} />}
+              onPress={() => router.push(`/bill/${bill.token}`)}
+            />
+          ))}
+        </Rows>
+      </Card>
+    </Rise>
+  )
+}
+
 function joinNames(names: Array<string>) {
   if (names.length <= 1) return names[0] ?? ''
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
@@ -337,8 +440,30 @@ function GroupMenu({ open, onClose, group }: { open: boolean; onClose: () => voi
             router.push(`/groups/${group.id}/balances`)
           }}
         />
+        <Row
+          minHeight={56}
+          leading={<Tile size={40} radius={13} icon={Icons.spark} iconSize={18} />}
+          title={isTrip(group) ? 'Trip Wrapped' : 'Wrapped'}
+          subtitle="The highlights, to share"
+          titleSize={15}
+          onPress={() => {
+            onClose()
+            router.push(`/groups/${group.id}/wrapped`)
+          }}
+        />
         {group.isOwner ? (
           <>
+            <Row
+              minHeight={56}
+              leading={<Tile size={40} radius={13} icon={Icons.cal} iconSize={18} />}
+              title="Trip dates"
+              subtitle={isTrip(group) ? 'And who was there when' : 'Make it a trip: day by day spending'}
+              titleSize={15}
+              onPress={() => {
+                onClose()
+                router.push(`/groups/${group.id}/trip`)
+              }}
+            />
             <Row
               minHeight={56}
               leading={<Tile size={40} radius={13} icon={Icons.archive} iconSize={18} />}
@@ -398,5 +523,9 @@ const styles = StyleSheet.create({
     elevation: 10,
     overflow: 'hidden',
   },
+  trip: { marginTop: 10, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16 },
+  tripHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 44, marginTop: 12 },
+  dayBar: { flex: 1, borderRadius: 3 },
   menuActions: { borderTopWidth: StyleSheet.hairlineWidth * 2, paddingTop: 6 },
 })

@@ -2,6 +2,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { CATEGORIES, CURRENCIES, type Category, type Currency, type CustomCategory } from '@settlr/shared/schemas'
+import { hasStayDates, presentOn } from '@settlr/shared/trip'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
@@ -29,7 +30,6 @@ import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles
 import { errorText } from '@/lib/actions'
 import { categoryLook, guessCategory } from '@/lib/category'
 import {
-  defaultGroupSplit,
   effectFor,
   friendArgs,
   friendEffect,
@@ -49,6 +49,7 @@ import { currencySymbol, dateChip, firstName, localIsoDate, money, signedMoney }
 import { thud } from '@/lib/haptics'
 import { amountCents, centsToAmount, cleanAmount, displayAmount, pressKey, type Key } from '@/lib/keypad'
 import { setPrefs, usePrefs, type Target } from '@/lib/prefs'
+import { habitTarget, nightsShares, startingSplit } from '@/lib/trip'
 import { fonts, useColors } from '@/theme'
 
 type Params = {
@@ -115,6 +116,8 @@ function AddExpenseScreenForm() {
   const [date, setDate] = useState(today)
   const [currency, setCurrency] = useState<Currency>(prefs.currency)
   const [groupSplit, setGroupSplit] = useState<GroupSplit | null>(null)
+  // Picked by hand: the split stops following the date (who was there).
+  const [splitTouched, setSplitTouched] = useState(false)
   const [friendSplit, setFriendSplit] = useState<FriendSplit>({ paidBy: 'me', split: 'equal', owedCents: 0 })
   const [sheet, setSheet] = useState<'where' | 'split' | 'category' | 'currency' | 'for' | null>(null)
   // Personal: who it was for, if not you (a family member, Settlr Pro).
@@ -140,9 +143,55 @@ function AddExpenseScreenForm() {
     setGroupSplit((current) =>
       current && current.included.every((id) => order.includes(id)) && order.includes(current.payer)
         ? current
-        : defaultGroupSplit(order, group.meMemberId),
+        : startingSplit(group.members, group.meMemberId, date),
     )
+    // Only when the group changes: the date has its own effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, order])
+
+  // On a trip where people came and went, a new expense is split between
+  // whoever was there on its date, until the split is picked by hand.
+  const stays = Boolean(group && !editing && hasStayDates(group.members))
+  useEffect(() => {
+    if (!group || !stays || splitTouched) return
+    setGroupSplit((current) => (current ? { ...current, mode: 'equal', inputs: {}, included: presentOn(group.members, date) } : current))
+  }, [date, group, splitTouched, stays])
+
+  // "Remembers what you usually do": past descriptions like the one typed.
+  const [typed, setTyped] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setTyped(description.trim()), 200)
+    return () => clearTimeout(timer)
+  }, [description])
+  const suggestions = useQuery(
+    api.habits.suggest,
+    !editing && typed.length >= 2 ? { target: habitTarget(target), q: typed } : 'skip',
+  )
+  const offered = (suggestions ?? []).filter((h) => h.description.toLowerCase() !== description.trim().toLowerCase())
+  function pickHabit(habit: NonNullable<typeof suggestions>[number]) {
+    setDescription(habit.description)
+    setCategory(habit.category)
+    setCustomCategory(habit.customCategory)
+    setCategoryPicked(true)
+    if (!habit.here) return
+    if (target.kind === 'friend') {
+      const paidBy = habit.paidBy === 'me' || habit.paidBy === 'friend' ? habit.paidBy : null
+      setFriendSplit((s) => ({ ...s, ...(paidBy ? { paidBy } : {}), ...(habit.split ? { split: habit.split } : {}) }))
+    }
+    if (target.kind === 'group') {
+      const among = habit.splitAmong?.filter((id) => order.includes(id))
+      setGroupSplit((current) =>
+        current
+          ? {
+              ...current,
+              ...(habit.paidBy && order.includes(habit.paidBy) ? { payer: habit.paidBy } : {}),
+              ...(among?.length ? { mode: 'equal' as const, inputs: {}, included: among } : {}),
+            }
+          : current,
+      )
+      setSplitTouched(true)
+    }
+  }
 
   // The currency follows the group; a friend starts on their open balance's.
   useEffect(() => {
@@ -398,6 +447,28 @@ function AddExpenseScreenForm() {
             </Badge>
           </Pressable>
         </View>
+        {offered.length > 0 ? (
+          <ScrollView
+            horizontal
+            style={{ flexGrow: 0 }}
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.chips}
+            accessibilityLabel="Suggestions"
+          >
+            {offered.map((habit) => (
+              <Chip
+                key={habit.description}
+                tone="accent"
+                icon={Icons.history}
+                onPress={() => pickHabit(habit)}
+                accessibilityLabel={`Use ${habit.description}, ${categoryLook(habit).name}`}
+              >
+                {habit.description}
+              </Chip>
+            ))}
+          </ScrollView>
+        ) : null}
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
           <Chip icon={Icons.cal} onPress={pickDate} accessibilityLabel={`Date: ${dateChip(date, today)}`}>
             {dateChip(date, today)}
@@ -470,6 +541,7 @@ function AddExpenseScreenForm() {
         onPick={(t) => {
           setTarget(t)
           setGroupSplit(null)
+          setSplitTouched(false)
           setFriendSplit({ paidBy: 'me', split: 'equal', owedCents: 0 })
           if (t.kind !== 'group') setCurrency(prefs.currency)
           setSheet(null)
@@ -490,8 +562,21 @@ function AddExpenseScreenForm() {
           amountCents={cents}
           description={description}
           split={groupSplit}
-          onChange={setGroupSplit}
+          onChange={(next) => {
+            setSplitTouched(true)
+            setGroupSplit(next)
+          }}
           editing={editing && existing?.kind === 'group' ? existing : null}
+          stays={stays}
+          nights={nightsShares(group.members, group)}
+          onItemByItem={
+            editing
+              ? undefined
+              : () => {
+                  setSheet(null)
+                  router.replace({ pathname: '/bill/new', params: { groupId: group.id } })
+                }
+          }
         />
       ) : null}
       {target.kind === 'friend' && friend ? (
@@ -778,6 +863,9 @@ function GroupSplitSheet({
   split,
   onChange,
   editing,
+  stays,
+  nights,
+  onItemByItem,
 }: {
   open: boolean
   onClose: () => void
@@ -790,6 +878,12 @@ function GroupSplitSheet({
   split: GroupSplit
   onChange: (split: GroupSplit) => void
   editing: { saved: Parameters<typeof splitFromSaved>[0]; amountCents: number } | null
+  /** On a trip where people came and went. */
+  stays: boolean
+  /** Shares by nights stayed, when they can be told. */
+  nights: Record<string, number> | null
+  /** Opens "Split a bill" instead, for the table to claim item by item. */
+  onItemByItem?: () => void
 }) {
   const colors = useColors()
   const order = members.map((m) => m.id)
@@ -846,9 +940,25 @@ function GroupSplitSheet({
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
         <Segmented value={split.mode} options={MODES} onChange={setMode} height={46} label="How to split" />
         <View style={styles.hintRow}>
-          <Sub style={styles.flex}>{mode.hint}</Sub>
+          <Sub style={styles.flex}>
+            {split.mode === 'equal' && stays ? 'On a trip, it starts with whoever was there that day.' : mode.hint}
+          </Sub>
           <Badge tone="accent">{`${owed.size} ${owed.size === 1 ? 'person' : 'people'}`}</Badge>
         </View>
+        {split.mode === 'shares' && nights ? (
+          <View style={styles.hintRow}>
+            <Chip icon={Icons.bed} tone="accent" onPress={() => onChange({ ...split, inputs: { ...Object.fromEntries(order.map((id) => [id, 0])), ...nights } })}>
+              By nights stayed
+            </Chip>
+          </View>
+        ) : null}
+        {onItemByItem && split.mode === 'equal' ? (
+          <View style={styles.hintRow}>
+            <Chip icon={Icons.receipt} tone="line" onPress={onItemByItem}>
+              Split item by item instead
+            </Chip>
+          </View>
+        ) : null}
       </View>
       <ScrollView style={styles.flex} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 4 }}>
         {members.map((m) => {

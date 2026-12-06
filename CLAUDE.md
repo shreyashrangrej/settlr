@@ -163,7 +163,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   and dark). `src/app/` routes: `(tabs)/` holds Home, Groups, Friends and
   Spending (the bar's middle + opens `add`, the amount-first Add expense
   sheet that also edits); pushed screens are `groups/new`,
-  `groups/[groupId]` (+ `/balances`), `friends/new`, `friends/[friendId]`,
+  `groups/[groupId]` (+ `/balances`, `/trip` for trip and stay dates, `/wrapped`), `bill/new` and `bill/[token]` (a bill the table claims item by item), `friends/new`, `friends/[friendId]`,
   `expense` (any kind, by `kind`/`id`/`parent`), `settle` and `settled`,
   `notifications`, `profile`, `budget`, `family/index`, `family/[memberId]`
   and the `family/new` sheet (Settlr Pro, from Spending's Family card; Add
@@ -181,7 +181,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (Android's press ripple, on every pressable; `pressedStyle()` is the web
   fallback), `toast()`, `confirm()`, `TabBar`, `Keypad`, `SlideToConfirm`, `icons`
   (Lucide via `lucide-react-native`)), `src/lib/` (unit-tested logic:
-  `balances`, `expense-form`, `keypad`, `format`, `version`; `prefs.ts` settings kept
+  `balances`, `expense-form`, `keypad`, `format`, `version`, `trip`, `bill`; `prefs.ts` settings kept
   on the phone in secure storage; `convex.ts`; `auth-client.ts`, Better
   Auth's `expoClient`, session in `expo-secure-store`). The root layout
   guards routes with `Stack.Protected` on the session, so signing in or

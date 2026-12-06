@@ -9,6 +9,7 @@ import { StyleSheet, View } from 'react-native'
 import { Button, IconButton } from '@/components/button'
 import { Icons } from '@/components/icons'
 import { openExpense, PaymentTile } from '@/components/ledger'
+import { usePayRequest } from '@/components/pay-request'
 import { confirm, Sheet, SheetTitle, toast } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
 import { Card, DayHeading, Empty, Rise, Row, RowEnd, Rows, Skeleton, SkeletonRows } from '@/components/surfaces'
@@ -44,6 +45,7 @@ export default function FriendScreen() {
   const { run, pending } = useRun()
   const today = localIsoDate()
   const prefs = usePrefs()
+  const request = usePayRequest()
 
   if (friend === null) {
     return (
@@ -159,6 +161,19 @@ export default function FriendScreen() {
                     Add expense
                   </Button>
                 </View>
+                {cents > 0 && currency ? (
+                  <Button
+                    size="md"
+                    variant="outline"
+                    icon={Icons.msg}
+                    wide
+                    style={{ marginTop: 8 }}
+                    accessibilityLabel={`Request ${money(cents, currency)} from ${friend.name}`}
+                    onPress={() => request.start({ kind: 'friend', friendId: friend.id }, friend.name, cents, currency)}
+                  >
+                    Request on WhatsApp
+                  </Button>
+                ) : null}
                 {canRemind ? (
                   <Button
                     size="md"
@@ -282,6 +297,7 @@ export default function FriendScreen() {
         </Rise>
       </Screen>
       {friend ? <FriendMenu open={menu} onClose={() => setMenu(false)} friend={friend} /> : null}
+      {request.sheet}
     </View>
   )
 }

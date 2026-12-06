@@ -1,12 +1,15 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
+import { settlePlanMessage } from '@settlr/shared/share'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Animated, Easing, StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
 import { Icons } from '@/components/icons'
+import { usePayRequest } from '@/components/pay-request'
+import { ShareSheet } from '@/components/share-sheet'
 import { Screen, TopBar } from '@/components/screen'
 import { Card, Empty, Rise, Row, Rows, Section, SkeletonRows } from '@/components/surfaces'
 import { Sub, Text, Title } from '@/components/text'
@@ -25,6 +28,8 @@ export default function GroupBalancesScreen() {
   const answer = useMutation(api.groups.answerPayment)
   const { run } = useRun()
   const today = localIsoDate()
+  const request = usePayRequest()
+  const [planText, setPlanText] = useState<string | null>(null)
 
   if (group === null) {
     return (
@@ -130,6 +135,23 @@ export default function GroupBalancesScreen() {
                         }
                         end={
                           <View style={styles.planEnd}>
+                            {s.to === meId ? (
+                              <IconButton
+                                icon={Icons.msg}
+                                label={`Request ${money(s.amountCents, group.currency)} from ${fromName}`}
+                                size={38}
+                                iconSize={18}
+                                bg={colors.surface}
+                                onPress={() =>
+                                  request.start(
+                                    { kind: 'group', groupId: group.id, groupName: group.name, memberId: s.from },
+                                    fromName,
+                                    s.amountCents,
+                                    group.currency,
+                                  )
+                                }
+                              />
+                            ) : null}
                             {s.to === meId && member(s.from)?.linked ? (
                               <IconButton
                                 icon={Icons.bellRing}
@@ -226,13 +248,42 @@ export default function GroupBalancesScreen() {
                 Record another payment
               </Button>
             ) : null}
+            {plan.length > 0 ? (
+              <Button
+                variant="outline"
+                icon={Icons.send}
+                onPress={() =>
+                  setPlanText(
+                    settlePlanMessage({
+                      groupName: group.name,
+                      lines: plan.map((s) => ({
+                        from: member(s.from)?.name ?? 'Former member',
+                        to: member(s.to)?.name ?? 'Former member',
+                        amount: money(s.amountCents, group.currency),
+                      })),
+                    }),
+                  )
+                }
+              >
+                Share plan on WhatsApp
+              </Button>
+            ) : null}
             <Sub align="center" style={{ paddingHorizontal: 20 }}>
-              The bell reminds someone who owes you. Payments you record move the balance now; whoever got the money is asked to
+              The message button asks someone who owes you to pay, on WhatsApp or anywhere. The bell reminds them in Settlr. Payments you record move the balance now; whoever got the money is asked to
               confirm.
             </Sub>
           </View>
         </>
       )}
+      {request.sheet}
+      <ShareSheet
+        open={planText !== null}
+        onClose={() => setPlanText(null)}
+        title="Share the plan"
+        kicker={group?.name}
+        text={planText ?? ''}
+        onChangeText={setPlanText}
+      />
     </Screen>
   )
 }
