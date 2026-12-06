@@ -425,6 +425,8 @@ const SUBPAGES: Record<string, string> = {
   new: 'New',
   edit: 'Edit',
   insights: 'Insights',
+  activity: 'Activity',
+  wrapped: 'Wrapped',
 }
 
 /**

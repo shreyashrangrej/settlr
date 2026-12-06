@@ -7,7 +7,9 @@
     "./format": "./src/format.ts",
     "./split": "./src/split.ts",
     "./csv": "./src/csv.ts",
-    "./search": "./src/search.ts"
+    "./search": "./src/search.ts",
+    "./trip": "./src/trip.ts",
+    "./share": "./src/share.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

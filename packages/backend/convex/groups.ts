@@ -26,11 +26,13 @@ import { upiIds } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
 import { newToken } from './lib/tokens'
 import { categoryFields, customCategoryArg } from './lib/categories'
+import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, groupSplitInput, original } from './lib/validators'
 import { emailKey, looksLikeEmail, sameEmail } from './lib/emailKey'
 import { emailInvite } from './lib/inviteEmail'
 import { COMMENTS_PER_HOUR, DAY, GROUP_INVITES_PER_DAY, HOUR, withinLimit } from './usage'
+import { daysBetween } from '@settlr/shared/trip'
 
 export const MAX_GROUPS = 200
 export const MAX_MEMBERS = 20
@@ -71,6 +73,25 @@ async function requireOwnedGroup(ctx: QueryCtx, userId: string, groupId: string)
     throw new ConvexError('Only the person who created this group can change it.')
   }
   return group
+}
+
+// A trip's dates as typed: both or neither, the end on or after the start.
+function tripDates(startDate: string | null | undefined, endDate: string | null | undefined) {
+  if (!startDate && !endDate) return { startDate: undefined, endDate: undefined }
+  if (!startDate || !endDate) throw new ConvexError('Give the trip both a first and a last day.')
+  input.isoDate(startDate)
+  input.isoDate(endDate)
+  if (endDate < startDate) throw new ConvexError('The trip can’t end before it starts.')
+  if (daysBetween(startDate, endDate) > 366) throw new ConvexError('A trip can last up to a year.')
+  return { startDate, endDate }
+}
+
+// A member's stay dates: either end may be open.
+function stayDates(name: string, from: string | null | undefined, to: string | null | undefined) {
+  if (from) input.isoDate(from)
+  if (to) input.isoDate(to)
+  if (from && to && to < from) throw new ConvexError(`${name} can’t leave before arriving.`)
+  return { from: from || undefined, to: to || undefined }
 }
 
 // Ids are never reused: a deleted expense in the trash or a recurring
@@ -174,6 +195,8 @@ export const get = query({
       isOwner,
       archived: group.archived ?? false,
       budgetCents: group.budgetCents ?? null,
+      startDate: group.startDate ?? null,
+      endDate: group.endDate ?? null,
       // Only the owner manages the links.
       inviteToken: isOwner ? (group.inviteToken ?? null) : null,
       shareToken: isOwner ? (group.shareToken ?? null) : null,
@@ -490,11 +513,19 @@ export async function pendingInvites(
  * email address is linked if they're a connected friend, otherwise invited.
  */
 export const create = mutation({
-  args: { name: v.string(), currency, members: v.array(v.string()) },
+  args: {
+    name: v.string(),
+    currency,
+    members: v.array(v.string()),
+    // A trip's first and last day (optional; both or neither).
+    startDate: v.optional(v.string()),
+    endDate: v.optional(v.string()),
+  },
   handler: async (ctx, args): Promise<Id<'groups'>> => {
     const me = await requireUser(ctx)
     const { userId, name: myName } = me
     const name = input.text(args.name, 'Group name', 60)
+    const trip = tripDates(args.startDate, args.endDate)
     const friends = args.members.some(looksLikeEmail) ? await myFriendRows(ctx, userId) : []
     const others = args.members.map((m) => typedMember(m, me, friends))
     const names = [myName, ...others.map((m) => m.name)]
@@ -540,6 +571,7 @@ export const create = mutation({
       totalCents: 0,
       byCategory: {},
       byMonth: {},
+      ...trip,
     })
     const group = (await ctx.db.get('groups', groupId))!
     if (linked.length > 0) {
@@ -586,8 +618,16 @@ export const update = mutation({
         // null to unlink them. Absent keeps their current link (people who
         // joined through the invite link aren't your friends).
         friendId: v.optional(v.union(v.id('friends'), v.null())),
+        // The days they were there: a date, null to clear it, or left out
+        // (older clients) to keep what they have.
+        from: v.optional(v.union(v.string(), v.null())),
+        to: v.optional(v.union(v.string(), v.null())),
       }),
     ),
+    // The trip's first and last day: dates, null to clear them, or left
+    // out to keep them.
+    startDate: v.optional(v.union(v.string(), v.null())),
+    endDate: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -719,10 +759,19 @@ export const update = mutation({
         }
         usedUsers.add(memberUser)
       }
-      const { userId: _, ...rest } = base as Member
-      return memberUser
-        ? { ...rest, name: memberName, userId: memberUser }
-        : { ...rest, name: memberName }
+      const { userId: _, from: oldFrom, to: oldTo, ...rest } = base as Member
+      const stay = stayDates(
+        memberName,
+        member.from === undefined ? oldFrom : member.from,
+        member.to === undefined ? oldTo : member.to,
+      )
+      return {
+        ...rest,
+        name: memberName,
+        ...(memberUser ? { userId: memberUser } : {}),
+        ...(stay.from ? { from: stay.from } : {}),
+        ...(stay.to ? { to: stay.to } : {}),
+      }
     })
 
     if (members.length < 2) throw new ConvexError('A group needs at least two members.')
@@ -733,7 +782,23 @@ export const update = mutation({
       throw new ConvexError('Member names must be unique.')
     }
 
-    await ctx.db.patch('groups', group._id, { name, currency: args.currency, members })
+    const trip =
+      args.startDate === undefined && args.endDate === undefined
+        ? null
+        : tripDates(
+            args.startDate === undefined ? group.startDate : args.startDate,
+            args.endDate === undefined ? group.endDate : args.endDate,
+          )
+    // New dates are a new trip: its end gets a nudge of its own.
+    const tripChanged =
+      trip !== null && (trip.endDate !== group.endDate || trip.startDate !== group.startDate)
+    await ctx.db.patch('groups', group._id, {
+      name,
+      currency: args.currency,
+      members,
+      ...(trip ?? {}),
+      ...(tripChanged ? { tripNudged: undefined, autoArchived: undefined } : {}),
+    })
     const updated = (await ctx.db.get('groups', group._id))!
     await pruneInvites(ctx, updated)
     for (const { memberId, email } of toInvite) {
@@ -771,6 +836,17 @@ export const remove = mutation({
       .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
       .take(MAX_MEMBERS * 2)
     for (const row of invites) await ctx.db.delete('groupInvites', row._id)
+    // Pay links and bills stop working with the group.
+    const payLinks = await ctx.db
+      .query('payLinks')
+      .withIndex('by_groupId_and_memberId', (q) => q.eq('groupId', group._id))
+      .take(MAX_MEMBERS * MAX_MEMBERS)
+    for (const row of payLinks) await ctx.db.delete('payLinks', row._id)
+    const bills = await ctx.db
+      .query('bills')
+      .withIndex('by_groupId_and_expenseId', (q) => q.eq('groupId', group._id))
+      .take(500)
+    for (const row of bills) await ctx.db.delete('bills', row._id)
     await ctx.db.delete('groups', group._id)
     await ctx.scheduler.runAfter(0, internal.groups.deleteExpenses, {
       groupId: group._id,
@@ -967,7 +1043,16 @@ export const addExpense = mutation({
       ...(await categoryFields(ctx, me.userId, args)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId),
     }
-    return await insertGroupExpense(ctx, me, group, expense)
+    const expenseId = await insertGroupExpense(ctx, me, group, expense)
+    await rememberHabit(ctx, me.userId, habitTarget.group(group._id), {
+      description: expense.description,
+      category: expense.category,
+      customCategoryId: expense.customCategory?.id,
+      paidBy: expense.paidBy,
+      // An equal split is remembered; others are typed fresh each time.
+      splitAmong: expense.split ? undefined : expense.splitAmong,
+    })
+    return expenseId
   },
 })
 

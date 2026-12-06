@@ -74,6 +74,9 @@ export function FriendsView() {
 | `/groups/import` | server shell | The Splitwise file is read in the browser |
 | `/join/[token]` | server, then browser | Signed out: the sign-in form, coming back here. Signed in: pick who you are and join |
 | `/share/[token]` | browser | Public read-only group page (no sign-in) |
+| `/pay/[token]` | browser | Public pay link (no sign-in): what one person owes, with Pay with UPI and "I've paid" (`payLinks.get`/`markPaid`) |
+| `/bill/[token]` | browser | Public bill the table claims item by item (`bills.get`/`claim`); who you are is kept in localStorage, and a signed-in member can save it |
+| `/groups/[groupId]/wrapped` | server | Trip Wrapped: `trips.wrapped` is prefetched and stays live |
 | `/settings` | browser | Preferences live in localStorage |
 | `/connect` | server | OAuth step for MCP clients: sign in, then approve the app |
 | `/api/health` | route handler | JSON liveness probe, with the build's commit |

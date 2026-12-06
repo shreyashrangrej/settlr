@@ -11,6 +11,7 @@
 import type * as assistant from "../assistant.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
+import type * as bills from "../bills.js";
 import type * as budgets from "../budgets.js";
 import type * as categories from "../categories.js";
 import type * as chats from "../chats.js";
@@ -23,6 +24,7 @@ import type * as family from "../family.js";
 import type * as friends from "../friends.js";
 import type * as fx from "../fx.js";
 import type * as groups from "../groups.js";
+import type * as habits from "../habits.js";
 import type * as http from "../http.js";
 import type * as imports from "../imports.js";
 import type * as inbox from "../inbox.js";
@@ -37,6 +39,7 @@ import type * as lib_extract from "../lib/extract.js";
 import type * as lib_family from "../lib/family.js";
 import type * as lib_friendship from "../lib/friendship.js";
 import type * as lib_groupSplit from "../lib/groupSplit.js";
+import type * as lib_habits from "../lib/habits.js";
 import type * as lib_input from "../lib/input.js";
 import type * as lib_inviteEmail from "../lib/inviteEmail.js";
 import type * as lib_ledger from "../lib/ledger.js";
@@ -51,6 +54,7 @@ import type * as lib_validators from "../lib/validators.js";
 import type * as mcp from "../mcp.js";
 import type * as notifications from "../notifications.js";
 import type * as notifyEmail from "../notifyEmail.js";
+import type * as payLinks from "../payLinks.js";
 import type * as personal from "../personal.js";
 import type * as profiles from "../profiles.js";
 import type * as receipts from "../receipts.js";
@@ -59,6 +63,7 @@ import type * as retention from "../retention.js";
 import type * as scan from "../scan.js";
 import type * as search from "../search.js";
 import type * as trash from "../trash.js";
+import type * as trips from "../trips.js";
 import type * as usage from "../usage.js";
 
 import type {
@@ -71,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   assistant: typeof assistant;
   auth: typeof auth;
   billing: typeof billing;
+  bills: typeof bills;
   budgets: typeof budgets;
   categories: typeof categories;
   chats: typeof chats;
@@ -83,6 +89,7 @@ declare const fullApi: ApiFromModules<{
   friends: typeof friends;
   fx: typeof fx;
   groups: typeof groups;
+  habits: typeof habits;
   http: typeof http;
   imports: typeof imports;
   inbox: typeof inbox;
@@ -97,6 +104,7 @@ declare const fullApi: ApiFromModules<{
   "lib/family": typeof lib_family;
   "lib/friendship": typeof lib_friendship;
   "lib/groupSplit": typeof lib_groupSplit;
+  "lib/habits": typeof lib_habits;
   "lib/input": typeof lib_input;
   "lib/inviteEmail": typeof lib_inviteEmail;
   "lib/ledger": typeof lib_ledger;
@@ -111,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   mcp: typeof mcp;
   notifications: typeof notifications;
   notifyEmail: typeof notifyEmail;
+  payLinks: typeof payLinks;
   personal: typeof personal;
   profiles: typeof profiles;
   receipts: typeof receipts;
@@ -119,6 +128,7 @@ declare const fullApi: ApiFromModules<{
   scan: typeof scan;
   search: typeof search;
   trash: typeof trash;
+  trips: typeof trips;
   usage: typeof usage;
 }>;
 

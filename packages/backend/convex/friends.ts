@@ -20,6 +20,7 @@ import { REMIND_EVERY_MS, notify } from './lib/notify'
 import { profileOf } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
 import { categoryFields, customCategoryArg } from './lib/categories'
+import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency } from './lib/validators'
 import { findGroup, insertGroupPayment, myGroups, viewerMemberId } from './groups'
@@ -408,6 +409,11 @@ export const remove = mutation({
       .withIndex('by_fromFriendId', (q) => q.eq('fromFriendId', friend._id))
       .take(50)
     for (const request of requests) await ctx.db.delete('friendRequests', request._id)
+    const payLinks = await ctx.db
+      .query('payLinks')
+      .withIndex('by_friendId_and_currency', (q) => q.eq('friendId', friend._id))
+      .take(50)
+    for (const link of payLinks) await ctx.db.delete('payLinks', link._id)
 
     await ctx.db.delete('friends', friend._id)
     await ctx.scheduler.runAfter(0, internal.friends.deleteEntries, {
@@ -548,19 +554,29 @@ export const addExpense = mutation({
     const me = await requireUser(ctx)
     const friend = await requireFriend(ctx, me.userId, args.friendId)
     const receiptId = await attachReceipt(ctx, me.userId, args.receiptId)
-    return await record(ctx, me, friend, {
+    const description = input.text(args.description, 'Description', 80)
+    const categories = await categoryFields(ctx, me.userId, args)
+    const entryId = await record(ctx, me, friend, {
       kind: 'expense',
       userId: me.userId,
       friendId: friend._id,
-      description: input.text(args.description, 'Description', 80),
+      description,
       ...checkSplit(args),
       currency: args.currency,
-      ...(await categoryFields(ctx, me.userId, args)),
+      ...categories,
       paidBy: args.paidBy,
       date: input.isoDate(args.date),
       receiptId,
       tags: input.tags(args.tags),
     })
+    await rememberHabit(ctx, me.userId, habitTarget.friend(friend._id), {
+      description,
+      category: categories.category,
+      customCategoryId: categories.customCategory?.id,
+      paidBy: args.paidBy,
+      split: args.split === 'exact' ? undefined : args.split,
+    })
+    return entryId
   },
 })
 

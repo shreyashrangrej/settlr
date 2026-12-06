@@ -44,7 +44,8 @@ function PageCounter() {
  * live WebSocket subscription, so pages update themselves after a mutation
  * or a change in another tab, with no refetching. `expectAuth` waits for the
  * auth token before running queries, so signed-in users never see a
- * signed-out flash.
+ * signed-out flash. Signed out there's no token to wait for, so public
+ * pages (a share, pay or bill link) run their queries straight away.
  */
 export function Providers({
   session,
@@ -56,7 +57,7 @@ export function Providers({
   // One set of clients per browser tab (and per request during SSR).
   const [{ convexQueryClient, queryClient }] = useState(() => {
     const convexQueryClient = new ConvexQueryClient(process.env.NEXT_PUBLIC_CONVEX_URL, {
-      expectAuth: true,
+      expectAuth: Boolean(session.token),
     })
     // During SSR, anything not prefetched runs over HTTP as this user.
     if (session.token) convexQueryClient.serverHttpClient?.setAuth(session.token)

@@ -51,6 +51,7 @@ import { ReceiptLink } from '#/components/receipts'
 import { StatCard, StatGrid } from '#/components/stat-card'
 import { UNDO_DESCRIPTION, useDeleteWithUndo } from '#/components/undo'
 import { UpiPay } from '#/components/upi'
+import { PayRequest } from '#/components/pay-request'
 import { Button } from '#/components/ui/button'
 import {
   Card,
@@ -133,6 +134,11 @@ export function FriendView({ friendId, search }: { friendId: string; search: Fri
     )
   }
 
+  // A currency they owe you in, for "Request".
+  const owedCurrency = (Object.keys(friend.balances) as Array<Currency>).find(
+    (c) => (friend.balances[c] ?? 0) > 0,
+  )
+
   return (
     <>
       <PageHeader
@@ -152,6 +158,15 @@ export function FriendView({ friendId, search }: { friendId: string; search: Fri
             )}
             {Object.values(friend.balances).some((c) => (c ?? 0) > 0) &&
               (friend.status === 'linked' || friend.email) && <RemindButton friend={friend} />}
+            {owedCurrency && (
+              <PayRequest
+                request={{ kind: 'friend', friendId: friend.id }}
+                name={friend.name}
+                amountCents={friend.balances[owedCurrency] ?? 0}
+                currency={owedCurrency}
+                size="default"
+              />
+            )}
             {friend.upiId && (friend.balances.INR ?? 0) < 0 && (
               <UpiPay
                 upiId={friend.upiId}

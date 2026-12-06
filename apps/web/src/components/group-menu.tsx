@@ -12,6 +12,7 @@ import {
   Ellipsis,
   History,
   Link2,
+  PartyPopper,
   PiggyBank,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -50,7 +51,7 @@ import { api } from '@settlr/backend/convex/_generated/api'
 
 /**
  * The group's secondary actions in one "⋯" menu: the activity log, links
- * for inviting and sharing, the budget, a CSV export and archiving.
+ * for inviting and sharing, the budget, Wrapped, a CSV export and archiving.
  */
 export function GroupMenu({ group }: { group: Group }) {
   const [dialog, setDialog] = useState<'links' | 'budget' | null>(null)
@@ -103,6 +104,10 @@ export function GroupMenu({ group }: { group: Group }) {
               {group.budgetCents ? 'Change budget' : 'Set a budget'}
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem render={<Link href={`/groups/${group.id}/wrapped`} />}>
+            <PartyPopper />
+            {group.startDate ? 'Trip Wrapped' : 'Wrapped'}
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => void exportCsv()}>
             <Download />
             Export CSV

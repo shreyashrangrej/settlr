@@ -16,6 +16,9 @@ crons.cron('sweep orphan uploads', '50 1 * * *', internal.receipts.sweepOrphanUp
 // Old read notifications, handled inbox items and spent rate-limit windows.
 crons.cron('purge old records', '10 2 * * *', internal.retention.purge, {})
 
+// Trips that have ended: nudge whoever owes, archive the square ones.
+crons.cron('end trips', '20 3 * * *', internal.trips.endTrips, {})
+
 // The weekly digest email, Monday mornings (UTC).
 crons.cron('weekly digest', '0 7 * * 1', internal.digest.sendAll, {})
 

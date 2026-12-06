@@ -24,6 +24,8 @@ import { GroupMenu } from '#/components/group-menu'
 import { RecentPayments, RecordPaymentDialog } from '#/components/group-payments'
 import { PersonAvatar, SignedAmount, useAction } from '#/components/ledger'
 import { UpiPay } from '#/components/upi'
+import { PayRequest, SharePlan } from '#/components/pay-request'
+import { OpenBills, TripCard } from '#/components/trip'
 import { Progress } from '#/components/ui/progress'
 import { PageHeader } from '#/components/page-header'
 import { StatCard, StatGrid } from '#/components/stat-card'
@@ -144,7 +146,9 @@ export function GroupLayoutView({ children }: { children: React.ReactNode }) {
         stats={<GroupStats group={group} />}
         aside={
           <>
+            {group.startDate && group.endDate && <TripCard group={group} />}
             <Balances group={group} />
+            <OpenBills group={group} />
             {group.budgetCents !== null && <BudgetCard group={group} />}
           </>
         }
@@ -275,6 +279,19 @@ function Balances({ group }: { group: Group }) {
                         note={`Settlr: ${group.name}`}
                       />
                     )}
+                  {s.to === group.meMemberId && (
+                    <PayRequest
+                      request={{
+                        kind: 'group',
+                        groupId: group.id,
+                        groupName: group.name,
+                        memberId: s.from,
+                      }}
+                      name={name(s.from)}
+                      amountCents={s.amountCents}
+                      currency={group.currency}
+                    />
+                  )}
                   {s.to === group.meMemberId && isLinked(s.from) && (
                     <RemindMember group={group} memberId={s.from} name={name(s.from)} />
                   )}
@@ -296,6 +313,17 @@ function Balances({ group }: { group: Group }) {
                 </li>
               ))}
             </ul>
+          )}
+          {group.settlements.length > 0 && (
+            <SharePlan
+              groupName={group.name}
+              currency={group.currency}
+              lines={group.settlements.map((s) => ({
+                from: memberName(group.members, s.from),
+                to: memberName(group.members, s.to),
+                amountCents: s.amountCents,
+              }))}
+            />
           )}
         </div>
 

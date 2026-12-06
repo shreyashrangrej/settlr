@@ -23,6 +23,7 @@ Track shared expenses with friends, flatmates and trips, then settle up with the
 | | |
 | --- | --- |
 | 👥 **Groups** | Trips and flats with up to 20 people, split to the cent, with a settle-up plan that uses the fewest payments |
+| ✈️ **Trips** | Trip dates and who was there when, each day's spending, a nudge to settle when it ends, and Trip Wrapped |
 | 🤝 **Friends** | One-on-one ledgers per currency, shared with the other person once they accept a friend request |
 | 💳 **Personal and budget** | Your own spending by month and category, and a monthly budget that counts your share of everything |
 | 👪 **Family** (Pro) | Track what you spend on your parents, children or partner, person by person, without splitting anything |
@@ -30,7 +31,7 @@ Track shared expenses with friends, flatmates and trips, then settle up with the
 | 🧾 **Receipts** | Attach a photo or PDF to any expense |
 | ✨ **Assistant** | "Taxi 600 in the Goa trip, paid by Priya": add, find and edit expenses in plain language |
 | 🔌 **MCP server** | Use Settlr from Claude, ChatGPT and other MCP clients, signed in with OAuth |
-| 🔁 **Bills and settling up** | Recurring expenses, Pay with UPI, reminders, payment confirmations, and a trash with undo |
+| 🔁 **Bills and settling up** | Request on WhatsApp with a pay link anyone can pay from, bills the table claims item by item, recurring expenses, Pay with UPI, reminders, payment confirmations, and a trash with undo |
 | 📦 **Bring your data** | Import a Splitwise group, export CSV, and forward receipts to your own inbox address |
 | 📱 **Android app** | The same account on your phone: [download the APK](https://github.com/shreyashrangrej/settlr/releases/latest) |
 

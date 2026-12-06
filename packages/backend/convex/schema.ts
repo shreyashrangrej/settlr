@@ -181,6 +181,10 @@ export default defineSchema({
         settledCents: v.optional(v.number()),
         // The Settlr user this member is, if linked.
         userId: v.optional(v.string()),
+        // The days they were there (YYYY-MM-DD, both included), for trips
+        // people join late or leave early. Either may be open.
+        from: v.optional(v.string()),
+        to: v.optional(v.string()),
       }),
     ),
     // The owner's member.
@@ -199,10 +203,18 @@ export default defineSchema({
     shareToken: v.optional(v.string()),
     // A spending budget for the whole group (a trip budget), in its currency.
     budgetCents: v.optional(v.number()),
+    // A trip's first and last day (YYYY-MM-DD), both or neither (trips.ts).
+    startDate: v.optional(v.string()),
+    endDate: v.optional(v.string()),
+    // The end-of-trip nudge went out; and the trip archived itself once
+    // everyone was square (never again, if someone unarchives it).
+    tripNudged: v.optional(v.boolean()),
+    autoArchived: v.optional(v.boolean()),
   })
     .index('by_userId', ['userId'])
     .index('by_inviteToken', ['inviteToken'])
-    .index('by_shareToken', ['shareToken']),
+    .index('by_shareToken', ['shareToken'])
+    .index('by_endDate', ['endDate']),
 
   // Linked (non-owner) members, so they can find the groups they're in.
   groupMembers: defineTable({
@@ -545,6 +557,80 @@ export default defineSchema({
   webhookEvents: defineTable({
     webhookId: v.string(),
   }).index('by_webhookId', ['webhookId']),
+
+  // A pay link (payLinks.ts): what one person owes `userId`, behind an
+  // unguessable token, for people who may not be on Settlr. Either a group
+  // member (`groupId`, `memberId`) or a friend in one currency (`friendId`,
+  // `currency`). The amount is worked out live when the link is opened.
+  payLinks: defineTable({
+    token: v.string(),
+    userId: v.string(),
+    // The name the person owed goes by on the link.
+    name: v.string(),
+    groupId: v.optional(v.id('groups')),
+    memberId: v.optional(v.string()),
+    friendId: v.optional(v.id('friends')),
+    currency: v.optional(currency),
+    // The payment the last "I've paid" recorded, so it isn't sent twice
+    // while it waits to be confirmed.
+    groupPaymentId: v.optional(v.id('groupPayments')),
+    friendEntryId: v.optional(v.id('friendEntries')),
+  })
+    .index('by_token', ['token'])
+    .index('by_groupId_and_memberId', ['groupId', 'memberId'])
+    .index('by_friendId_and_currency', ['friendId', 'currency']),
+
+  // A group bill whose items the people at the table claim themselves
+  // (bills.ts), behind an unguessable token. Saved, it becomes a group
+  // expense split by item (`expenseId`).
+  bills: defineTable({
+    token: v.string(),
+    groupId: v.id('groups'),
+    createdBy: v.string(),
+    description: v.string(),
+    // A member id.
+    paidBy: v.string(),
+    category,
+    date: v.string(),
+    // At most MAX_ITEMS. `memberIds`: who has claimed the item so far.
+    items: v.array(
+      v.object({ name: v.string(), amountCents: v.number(), memberIds: v.array(v.string()) }),
+    ),
+    // Tax, tip or service (negative for a discount), spread by what each had.
+    extraCents: v.number(),
+    expenseId: v.optional(v.id('groupExpenses')),
+  })
+    .index('by_token', ['token'])
+    // Open bills have no expenseId.
+    .index('by_groupId_and_expenseId', ['groupId', 'expenseId']),
+
+  // What you usually do with an expense (habits.ts): per description and
+  // where you added it ('personal', 'friend:<id>', 'group:<id>'), the
+  // category and split you picked last time, for the expense form to offer.
+  habits: defineTable({
+    userId: v.string(),
+    target: v.string(),
+    // The description, trimmed and lowercased.
+    key: v.string(),
+    description: v.string(),
+    category,
+    // One of your own categories; looked up when offered, so a renamed or
+    // deleted one is never stale.
+    customCategoryId: v.optional(v.id('categories')),
+    // Friend: 'me' or 'friend'. Group: a member id.
+    paidBy: v.optional(v.string()),
+    // Friend: how it was split.
+    split: v.optional(v.union(v.literal('equal'), v.literal('full'))),
+    // Group: who an equal split was between.
+    splitAmong: v.optional(v.array(v.string())),
+    count: v.number(),
+    lastUsedAt: v.number(),
+  })
+    .index('by_userId_and_target_and_key', ['userId', 'target', 'key'])
+    .searchIndex('search_description', {
+      searchField: 'description',
+      filterFields: ['userId'],
+    }),
 
   // Caps on things that cost money or reach other people's inboxes (see
   // usage.ts): how often `key` ("ai:<userId>", "signin:<email>", ...) was

@@ -5,8 +5,11 @@ import { convexQuery, useConvexAction, useConvexMutation } from '@convex-dev/rea
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight,
+  BedDouble,
   ChevronDown,
+  HandPlatter,
   HeartHandshake,
+  History,
   Pencil,
   Plus,
   Repeat as RepeatIcon,
@@ -58,6 +61,7 @@ import { Spinner } from '#/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { errorMessage } from '#/lib/errors'
 import { readPreferences } from '#/lib/preferences'
+import { useAppRouter } from '#/components/navigation-progress'
 import type { Friend, FriendEntry, Group, GroupExpense, PersonalMonth } from '#/lib/types'
 import { cn } from '#/lib/utils'
 import {
@@ -90,6 +94,8 @@ import {
   type FriendSplit as FriendSplitMode,
   type SplitMode,
 } from '@settlr/shared/split'
+import { hasStayDates, nightsStayed, presentOn } from '@settlr/shared/trip'
+import type { FunctionReturnType } from 'convex/server'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { api } from '@settlr/backend/convex/_generated/api'
 
@@ -263,6 +269,8 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
   )
   const customCategoryId = (customCategory?.id ?? null) as Id<'categories'> | null
   const [date, setDate] = useState(expense?.date ?? todayIsoDate)
+  // Suggestions from what you did before with a description like this one.
+  const [picked, setPicked] = useState(false)
   const [receipt, setReceipt] = useState<ReceiptValue>(() => existingReceipt(expense?.receiptId))
   const [tags, setTags] = useState((expense?.tags ?? []).join(', '))
   const [repeat, setRepeat] = useState<Repeat>('never')
@@ -316,9 +324,25 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
     target.kind === 'group' ? (target.expense?.paidBy ?? target.group.meMemberId) : '',
   )
   const [mode, setMode] = useState<SplitMode>(groupExpense?.split?.mode ?? 'equal')
-  const [splitAmong, setSplitAmong] = useState<Array<string>>(
-    () => groupExpense?.splitAmong ?? order,
+  // A trip with stay dates: a new expense is split between whoever was
+  // there that day, and follows the date until someone is ticked by hand.
+  const stays = target.kind === 'group' && !editing && hasStayDates(target.group.members)
+  const [splitAmong, setSplitAmongState] = useState<Array<string>>(
+    () =>
+      groupExpense?.splitAmong ??
+      (stays && target.kind === 'group' ? presentOn(target.group.members, todayIsoDate()) : order),
   )
+  const [splitTouched, setSplitTouched] = useState(false)
+  const setSplitAmong: React.Dispatch<React.SetStateAction<Array<string>>> = (next) => {
+    setSplitTouched(true)
+    setSplitAmongState(next)
+  }
+  function changeDate(next: string) {
+    setDate(next)
+    if (stays && !splitTouched && target.kind === 'group') {
+      setSplitAmongState(presentOn(target.group.members, next))
+    }
+  }
   const [inputs, setInputs] = useState<Record<string, string>>(() =>
     initialInputs(groupExpense?.split),
   )
@@ -517,7 +541,19 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
       setCategory(scanned.category)
       setCustomCategory(null)
     }
-    if (scanned.date) setDate(scanned.date)
+    if (scanned.date) changeDate(scanned.date)
+    // In the Items split, the bill's lines come in as items.
+    if (isItems && scanned.items?.length) {
+      setItems(
+        scanned.items.map((item) => ({
+          name: item.name,
+          amount: (item.amountCents / 100).toFixed(2),
+          memberIds: order,
+        })),
+      )
+      setExtra(scanned.extraCents ? (scanned.extraCents / 100).toFixed(2) : '')
+      return
+    }
     if (!scanned.amountCents) return
     const typed = (scanned.amountCents / 100).toFixed(2)
     if (target.kind !== 'group') {
@@ -686,10 +722,38 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
               value={description}
               maxLength={80}
               placeholder="What was it for?"
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => {
+                setDescription(e.target.value)
+                setPicked(false)
+              }}
               className="h-10 w-full rounded-b-xl border-0 border-t border-divider bg-transparent px-3.5 text-[0.9375rem] font-medium outline-none placeholder:font-normal placeholder:text-faint"
             />
           </div>
+          {!editing && !picked && (
+            <Suggestions
+              target={target}
+              typed={description}
+              onPick={(habit) => {
+                setPicked(true)
+                setDescription(habit.description)
+                setCategory(habit.category)
+                setCustomCategory(habit.customCategory)
+                if (!habit.here) return
+                if (target.kind === 'friend') {
+                  if (habit.paidBy === 'me' || habit.paidBy === 'friend') setFriendPaidBy(habit.paidBy)
+                  if (habit.split) setFriendSplit(habit.split)
+                }
+                if (target.kind === 'group') {
+                  if (habit.paidBy && order.includes(habit.paidBy)) setGroupPaidBy(habit.paidBy)
+                  const among = habit.splitAmong?.filter((id) => order.includes(id))
+                  if (among?.length) {
+                    setMode('equal')
+                    setSplitAmong(among)
+                  }
+                }
+              }}
+            />
+          )}
           {target.kind === 'group' && !isItems && (
             <label
               htmlFor="expense-foreign"
@@ -746,7 +810,7 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
                 setCustomCategory(custom)
               }}
             />
-            <DatePicker aria-label="Date" value={date} onChange={setDate} variant="chip" />
+            <DatePicker aria-label="Date" value={date} onChange={changeDate} variant="chip" />
             {!editing && <RepeatChip value={repeat} onChange={setRepeat} />}
             {target.kind === 'personal' && <ForChip value={forMember} onChange={setForMember} />}
           </div>
@@ -780,11 +844,27 @@ function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => 
             onSplitAmong={setSplitAmong}
             inputs={inputs}
             onInput={(id, value) => setInputs((current) => ({ ...current, [id]: value }))}
+            onInputs={setInputs}
             items={items}
             onItems={setItems}
             extra={extra}
             onExtra={setExtra}
             owed={owed}
+          />
+        )}
+        {isItems && !editing && target.kind === 'group' && (
+          <ClaimItems
+            group={target.group}
+            bill={{
+              description,
+              paidBy: groupPaidBy,
+              category,
+              date,
+              items,
+              extraCents,
+            }}
+            onError={setError}
+            onDone={onDone}
           />
         )}
 
@@ -1187,6 +1267,7 @@ function GroupSplit({
   onSplitAmong,
   inputs,
   onInput,
+  onInputs,
   items,
   onItems,
   extra,
@@ -1204,6 +1285,7 @@ function GroupSplit({
   onSplitAmong: React.Dispatch<React.SetStateAction<Array<string>>>
   inputs: Record<string, string>
   onInput: (id: string, value: string) => void
+  onInputs: (inputs: Record<string, string>) => void
   items: Array<Item>
   onItems: (items: Array<Item>) => void
   extra: string
@@ -1227,6 +1309,16 @@ function GroupSplit({
   const balanceAfter =
     balanceNow - oldEffect + (paidBy === me ? cents : 0) - (owed.get(me) ?? 0)
   const balanced = mode === 'percent' ? percentTotal === 100 && sumOwed === cents : sumOwed === cents
+  // A trip's shares by how many nights each person stayed.
+  const nights = (() => {
+    if (!group.startDate || !group.endDate) return null
+    const out: Record<string, string> = {}
+    for (const m of group.members) {
+      const n = nightsStayed(m, group)
+      if (n) out[m.id] = String(n)
+    }
+    return Object.keys(out).length ? out : null
+  })()
 
   return (
     <section className="grid gap-2.5">
@@ -1285,6 +1377,21 @@ function GroupSplit({
           </Tabs>
         </div>
         <p className="text-xs text-faint">{SPLIT_MODES.find((m) => m.value === mode)?.hint}</p>
+        {mode === 'equal' && hasStayDates(group.members) && (
+          <p className="text-xs text-faint">On a trip, it starts with whoever was there that day.</p>
+        )}
+        {mode === 'shares' && nights && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={() => onInputs(nights)}
+          >
+            <BedDouble />
+            By nights stayed
+          </Button>
+        )}
       </div>
 
       {mode === 'items' && (
@@ -1498,6 +1605,131 @@ function ItemsEditor({
           />
         </span>
       </div>
+    </div>
+  )
+}
+
+type Habit = FunctionReturnType<typeof api.habits.suggest>[number]
+
+const habitTarget = (target: ExpenseTarget) =>
+  target.kind === 'personal'
+    ? 'personal'
+    : target.kind === 'friend'
+      ? `friend:${target.friend.id}`
+      : `group:${target.group.id}`
+
+/**
+ * "Remembers what you usually do": as a description is typed, the ones
+ * you've used before, from here first. Picking one fills in its category,
+ * and from the same place also who paid and the split.
+ */
+function Suggestions({
+  target,
+  typed,
+  onPick,
+}: {
+  target: ExpenseTarget
+  typed: string
+  onPick: (habit: Habit) => void
+}) {
+  const [q, setQ] = useState(typed)
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(typed.trim()), 200)
+    return () => clearTimeout(timer)
+  }, [typed])
+  const { data } = useQuery({
+    ...convexQuery(api.habits.suggest, { target: habitTarget(target), q }),
+    enabled: q.length >= 2,
+  })
+  if (q.length < 2 || !data?.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="Suggestions">
+      <History className="size-3.5 text-faint" aria-hidden="true" />
+      {data.map((habit) => (
+        <button
+          key={habit.description}
+          type="button"
+          onClick={() => onPick(habit)}
+          className="flex max-w-full items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 text-xs transition-colors duration-140 hover:bg-muted"
+        >
+          <span className="truncate font-medium">{habit.description}</span>
+          <span className="text-faint">
+            {categoryName({ category: habit.category, customCategory: habit.customCategory })}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Instead of ticking who had what here: a link the table opens on their
+ * phones, where each person taps their own items. Saved as the expense
+ * once every item is claimed.
+ */
+function ClaimItems({
+  group,
+  bill,
+  onError,
+  onDone,
+}: {
+  group: Group
+  bill: {
+    description: string
+    paidBy: string
+    category: Category
+    date: string
+    items: Array<Item>
+    extraCents: number
+  }
+  onError: (message: string | null) => void
+  onDone: () => void
+}) {
+  const create = useConvexMutation(api.bills.create)
+  const router = useAppRouter()
+  const [pending, setPending] = useState(false)
+
+  async function start() {
+    const items = bill.items.map((item) => ({
+      name: item.name.trim(),
+      amountCents: parseAmountToCents(item.amount) ?? 0,
+    }))
+    if (!bill.description.trim()) return onError('Say what the bill was for')
+    if (items.some((item) => !item.name || item.amountCents <= 0)) {
+      return onError('Give every item a name and a price')
+    }
+    setPending(true)
+    try {
+      const { token } = await create({
+        groupId: group.id,
+        description: bill.description.trim(),
+        paidBy: bill.paidBy,
+        category: bill.category,
+        date: bill.date,
+        items,
+        extraCents: bill.extraCents || undefined,
+      })
+      onDone()
+      router.push(`/bill/${token}`)
+    } catch (err) {
+      onError(errorMessage(err))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-tile px-3 py-2.5">
+      <span className="grid min-w-0 flex-1 basis-56 gap-0.5">
+        <span className="text-sm font-medium">Let everyone claim their items</span>
+        <span className="text-xs text-muted-foreground">
+          Share a link: each person taps what they had, then it’s saved as this expense.
+        </span>
+      </span>
+      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void start()}>
+        {pending ? <Spinner /> : <HandPlatter />}
+        Share bill
+      </Button>
     </div>
   )
 }

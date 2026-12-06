@@ -39,6 +39,9 @@ export function NewGroupView() {
   const [currency, setCurrency] = useState<Currency>('USD')
   // Everyone but you; you're added as the first member.
   const [members, setMembers] = useState([''])
+  // Optional: a trip's first and last day.
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
 
   useEffect(() => setCurrency(readPreferences().defaultCurrency), [])
 
@@ -53,7 +56,14 @@ export function NewGroupView() {
       setError(parsed.error.issues[0]?.message ?? 'Check the form')
       return
     }
-    const created = await run(parsed.data)
+    if (Boolean(startDate) !== Boolean(endDate)) {
+      setError('A trip needs both a first and a last day')
+      return
+    }
+    const created = await run({
+      ...parsed.data,
+      ...(startDate && endDate ? { startDate, endDate } : {}),
+    })
     if (created) {
       router.push(`/groups/${created.value}`)
     }
@@ -141,6 +151,34 @@ export function NewGroupView() {
                     Add member
                   </Button>
                 )}
+              </FieldSet>
+              <FieldSet>
+                <FieldLegend variant="label">Trip dates</FieldLegend>
+                <FieldDescription>
+                  Optional. A trip shows each day’s spending, nudges everyone to settle when it
+                  ends, and gets a Trip Wrapped.
+                </FieldDescription>
+                <div className="flex flex-wrap gap-3">
+                  <Field className="w-44">
+                    <FieldLabel htmlFor="trip-start">First day</FieldLabel>
+                    <Input
+                      id="trip-start"
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                    />
+                  </Field>
+                  <Field className="w-44">
+                    <FieldLabel htmlFor="trip-end">Last day</FieldLabel>
+                    <Input
+                      id="trip-end"
+                      type="date"
+                      value={endDate}
+                      min={startDate || undefined}
+                      onChange={(e) => setEndDate(e.target.value)}
+                    />
+                  </Field>
+                </div>
               </FieldSet>
               {error && <FieldError>{error}</FieldError>}
             </FieldGroup>

@@ -7,6 +7,7 @@ import { mutation, query, type QueryCtx } from './_generated/server'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
+import { habitTarget, rememberHabit } from './lib/habits'
 import { familyField, familyMemberArg, memberMap, type MemberTag } from './lib/family'
 
 export { memberMap }
@@ -137,17 +138,25 @@ export const add = mutation({
   args: { ...fields, receiptId: v.optional(v.id('receipts')) },
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
-    return await ctx.db.insert('personalExpenses', {
+    const description = input.text(args.description, 'Description', 80)
+    const categories = await categoryFields(ctx, userId, args)
+    const expenseId = await ctx.db.insert('personalExpenses', {
       userId,
-      description: input.text(args.description, 'Description', 80),
+      description,
       amountCents: input.amount(args.amountCents),
       currency: args.currency,
-      ...(await categoryFields(ctx, userId, args)),
+      ...categories,
       date: input.isoDate(args.date),
       receiptId: await attachReceipt(ctx, userId, args.receiptId),
       tags: input.tags(args.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId),
     })
+    await rememberHabit(ctx, userId, habitTarget.personal, {
+      description,
+      category: categories.category,
+      customCategoryId: categories.customCategory?.id,
+    })
+    return expenseId
   },
 })
 

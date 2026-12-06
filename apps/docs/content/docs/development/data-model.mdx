@@ -79,6 +79,8 @@ so lookups try both. Sending one emails the address
 | `archived?` | Moved under *Archived*, out of the active list and the dashboard's totals |
 | `inviteToken?`, `shareToken?` | The secrets in the join link and the read-only link; absent while a link is off |
 | `budgetCents?` | A budget for the whole group, in its currency |
+| `startDate?`, `endDate?` | A trip's first and last day (both or neither). Members may then have `from?`/`to?` stay dates; `@settlr/shared/trip` has the day math |
+| `tripNudged?`, `autoArchived?` | Set by the daily `endTrips` cron once it has nudged the debtors of an ended trip, or archived it when square; changing the dates clears them |
 
 Indexes: `by_userId`, `by_inviteToken`, `by_shareToken`.
 
@@ -141,6 +143,41 @@ A group's log, written in the same mutation as each change: `groupId`,
 
 Comments on a group expense, oldest first: `groupId`, `expenseId`,
 `userId`, `name`, `body`. Index: `by_expenseId`.
+
+### `bills`
+
+A bill shared for the table to claim (`bills.ts`): `token` (the secret in
+`/bill/<token>`), `groupId`, `createdBy`, the expense to be (`description`,
+`paidBy`, `category`, `date`), `items` (`{ name, amountCents, memberIds }`,
+the ids filled in as people claim) and `extraCents` (tax, tip or a
+discount). `get` and `claim` are public by token, so people at the table
+needn't sign in; `save` (members only, once every item is claimed) turns it
+into an itemised group expense and sets `expenseId`. Indexes: `by_token`,
+`by_groupId_and_expenseId` (open bills have none). Deleting the group
+deletes them.
+
+### `payLinks`
+
+The link behind **Request on WhatsApp** (`payLinks.ts`): `token`, the
+`userId` owed and their `name`, and either `groupId` + `memberId` (the
+member who owes) or `friendId` + `currency`. `get` is public by token and
+works out the amount when read (the settle-up plan's payment to the owner,
+or the friend's balance), so a link never goes stale; `markPaid` records an
+unconfirmed payment from the payer (`groupPaymentId` or `friendEntryId`
+remembers it, so "I've paid" can't be pressed twice while it waits), capped
+at 5 a day per link. Indexes: `by_token`, `by_groupId_and_memberId`,
+`by_friendId_and_currency`. Deleting the group or friend deletes them.
+
+### `habits`
+
+What you usually do with a description, for the expense dialog's
+suggestions (`habits.ts`, written by `lib/habits.ts` when you add an
+expense): `userId`, `target` (`personal`, `friend:<id>` or `group:<id>`),
+`key` (the description lowercased with spaces collapsed), the last
+`description`, `category`/`customCategoryId?`, and from a friend or group
+`paidBy?`, `split?` (`equal` or `full`) and `splitAmong?`, plus `count` and
+`lastUsedAt`. Index: `by_userId_and_target_and_key`, and the
+`search_description` search index filtered by `userId`.
 
 ## Personal spending and budgets
 

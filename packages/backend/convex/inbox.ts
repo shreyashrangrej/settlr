@@ -129,10 +129,12 @@ export const read = internalAction({
       date?: string
     }
     try {
-      draft = await extractExpense(
+      // A draft is one expense; a bill's lines don't go with it.
+      const { items: _, extraCents: __, ...found } = await extractExpense(
         `From: ${args.from}\nSubject: ${args.subject}\n\n${args.text}`,
         { vision: false },
       )
+      draft = found
     } catch {
       draft = {
         description: args.subject.replace(/^(fwd?|re):\s*/i, '').slice(0, 80) || 'Forwarded email',

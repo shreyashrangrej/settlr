@@ -74,6 +74,9 @@ type MemberRow = {
   name: string
   // The connected friend this member is, if any.
   friendId: string | null
+  // On a trip: the days they arrived and left ('' for the trip's own).
+  from: string
+  to: string
 }
 
 const NOT_LINKED = 'none'
@@ -106,8 +109,15 @@ function EditGroupForm({ group }: { group: Group }) {
       id: m.id,
       name: m.name,
       friendId: keptLinks.has(m.id) ? KEEP_LINK : (friendOf[m.id] ?? null),
+      from: m.from ?? '',
+      to: m.to ?? '',
     })),
   )
+  const [startDate, setStartDate] = useState(group.startDate ?? '')
+  const [endDate, setEndDate] = useState(group.endDate ?? '')
+  const isTrip = Boolean(startDate && endDate)
+  const setStay = (key: string, patch: Partial<Pick<MemberRow, 'from' | 'to'>>) =>
+    setMembers((current) => current.map((m) => (m.key === key ? { ...m, ...patch } : m)))
   // Added by email and not joined yet.
   const invitedIds = new Set(group.members.filter((m) => m.invited).map((m) => m.id))
   const { data: friends } = useSuspenseQuery(convexQuery(api.friends.list, {}))
@@ -134,7 +144,7 @@ function EditGroupForm({ group }: { group: Group }) {
 
   function addMember() {
     const key = `new-${newKey.current++}`
-    setMembers((current) => [...current, { key, name: '', friendId: null }])
+    setMembers((current) => [...current, { key, name: '', friendId: null, from: '', to: '' }])
     setFocusKey(key)
   }
 
@@ -149,14 +159,23 @@ function EditGroupForm({ group }: { group: Group }) {
       setError(parsed.error.issues[0]?.message ?? 'Check the form')
       return
     }
+    if (Boolean(startDate) !== Boolean(endDate)) {
+      setError('A trip needs both a first and a last day')
+      return
+    }
     if (
       await run({
         groupId: group.id,
         ...parsed.data,
-        members: parsed.data.members.map((m) => ({
+        members: parsed.data.members.map((m, i) => ({
           ...m,
           friendId: m.friendId === KEEP_LINK ? undefined : (m.friendId as Id<'friends'> | null),
+          // Stay dates only mean something on a trip.
+          from: (isTrip && members[i].from) || null,
+          to: (isTrip && members[i].to) || null,
         })),
+        startDate: startDate || null,
+        endDate: endDate || null,
       })
     ) {
       router.push(`/groups/${group.id}`)
@@ -172,7 +191,7 @@ function EditGroupForm({ group }: { group: Group }) {
         <CardHeader>
           <CardTitle>Edit group</CardTitle>
           <CardDescription>
-            Rename the group, and add, rename or remove members.
+            Rename the group, add, rename or remove members, and set trip dates.
           </CardDescription>
         </CardHeader>
         <CardContent className="mt-4">
@@ -323,6 +342,85 @@ function EditGroupForm({ group }: { group: Group }) {
                 </Button>
               )}
             </FieldSet>
+            <FieldSet>
+              <FieldLegend variant="label">Trip dates</FieldLegend>
+              <FieldDescription>
+                Optional. A trip shows each day’s spending, nudges everyone to settle when it
+                ends, and gets a Trip Wrapped.
+              </FieldDescription>
+              <div className="flex flex-wrap items-end gap-3">
+                <Field className="w-44">
+                  <FieldLabel htmlFor="trip-start">First day</FieldLabel>
+                  <Input
+                    id="trip-start"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </Field>
+                <Field className="w-44">
+                  <FieldLabel htmlFor="trip-end">Last day</FieldLabel>
+                  <Input
+                    id="trip-end"
+                    type="date"
+                    value={endDate}
+                    min={startDate || undefined}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </Field>
+                {(startDate || endDate) && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-muted-foreground"
+                    onClick={() => {
+                      setStartDate('')
+                      setEndDate('')
+                    }}
+                  >
+                    Not a trip
+                  </Button>
+                )}
+              </div>
+            </FieldSet>
+
+            {isTrip && (
+              <FieldSet>
+                <FieldLegend variant="label">Who was there when</FieldLegend>
+                <FieldDescription>
+                  For anyone who came late or left early. New expenses are split between whoever
+                  was there that day, and shares can go by nights stayed.
+                </FieldDescription>
+                <ul className="grid gap-2">
+                  {members.map((member) => (
+                    <li key={member.key} className="flex flex-wrap items-center gap-2">
+                      <span className="w-32 truncate text-sm font-medium">
+                        {member.id === group.meMemberId ? 'You' : member.name || 'New member'}
+                      </span>
+                      <Input
+                        type="date"
+                        aria-label={`${member.name || 'Member'} arrived`}
+                        className="w-40"
+                        value={member.from}
+                        min={startDate}
+                        max={endDate}
+                        onChange={(e) => setStay(member.key, { from: e.target.value })}
+                      />
+                      <span className="text-xs text-muted-foreground">to</span>
+                      <Input
+                        type="date"
+                        aria-label={`${member.name || 'Member'} left`}
+                        className="w-40"
+                        value={member.to}
+                        min={member.from || startDate}
+                        max={endDate}
+                        onChange={(e) => setStay(member.key, { to: e.target.value })}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </FieldSet>
+            )}
             {error && <FieldError>{error}</FieldError>}
           </FieldGroup>
         </CardContent>
