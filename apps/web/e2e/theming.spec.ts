@@ -52,9 +52,10 @@ test('cards sit on the page panel and the primary button keeps a white label', a
     // The card is a different tone from the page behind it.
     expect(await background(page, card)).not.toBe(await background(page, 'body'))
     // A white label on the accent fill, in dark too (it was a dark label
-    // on a pastel fill).
+    // on a pastel fill). Wait for the 140ms background-color transition to settle.
     await expect(addButton).toHaveCSS('color', 'rgb(255, 255, 255)')
-    expect(await addButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    await expect(addButton).toHaveCSS(
+      'background-color',
       await resolve(page, 'var(--accent-fill)'),
     )
   }
