@@ -387,4 +387,78 @@ describe('the expense list', () => {
     expect(await names({ category: 'transport', paidBy: 'm1' })).toEqual(['Taxi'])
     expect(await names({})).toEqual(['Taxi', 'Dinner', 'Train', 'Lunch'])
   })
+
+  test('expenses.month prunes inactive groups via byMonth and tracks date edits, deletes and restores', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const janGroup = await alice.mutation(api.groups.create, {
+      name: 'Jan Trip',
+      currency: 'USD',
+      members: ['Bob'],
+    })
+    const febGroup = await alice.mutation(api.groups.create, {
+      name: 'Feb Trip',
+      currency: 'USD',
+      members: ['Bob'],
+    })
+    await alice.mutation(api.groups.create, {
+      name: 'Empty Group',
+      currency: 'USD',
+      members: ['Bob'],
+    })
+
+    await alice.mutation(api.groups.addExpense, {
+      groupId: janGroup,
+      description: 'Jan hotel',
+      amountCents: 10_000,
+      paidBy: 'm1',
+      splitAmong: ['m1', 'm2'],
+      category: 'lodging',
+      date: '2026-01-15',
+    })
+    const febExp = await alice.mutation(api.groups.addExpense, {
+      groupId: febGroup,
+      description: 'Feb dinner',
+      amountCents: 4_000,
+      paidBy: 'm1',
+      splitAmong: ['m1', 'm2'],
+      category: 'food',
+      date: '2026-02-10',
+    })
+
+    const monthItems = (month: string) =>
+      alice.query(api.expenses.month, {
+        month,
+        q: '',
+        category: 'all',
+        source: 'all',
+        sort: 'date',
+        order: 'desc',
+        limit: 20,
+      })
+
+    expect((await monthItems('2026-01')).items.map((i) => i.description)).toEqual(['Jan hotel'])
+    expect((await monthItems('2026-02')).items.map((i) => i.description)).toEqual(['Feb dinner'])
+    expect((await monthItems('2026-03')).items).toEqual([])
+
+    // Moving an expense to a different month updates byMonth so pruning follows it.
+    await alice.mutation(api.groups.updateExpense, {
+      expenseId: febExp,
+      description: 'March dinner',
+      amountCents: 4_000,
+      paidBy: 'm1',
+      splitAmong: ['m1', 'm2'],
+      category: 'food',
+      date: '2026-03-05',
+      receiptId: null,
+    })
+    expect((await monthItems('2026-02')).items).toEqual([])
+    expect((await monthItems('2026-03')).items.map((i) => i.description)).toEqual(['March dinner'])
+
+    // Deleting removes the month from byMonth; restoring puts it back.
+    const trashId = await alice.mutation(api.groups.removeExpense, { expenseId: febExp })
+    expect((await monthItems('2026-03')).items).toEqual([])
+    await alice.mutation(api.trash.restore, { trashId })
+    expect((await monthItems('2026-03')).items.map((i) => i.description)).toEqual(['March dinner'])
+  })
 })

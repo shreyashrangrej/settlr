@@ -206,13 +206,16 @@ export const summary = query({
 /**
  * Backfills `expenseSummary` on legacy `friends` rows created before
  * denormalization so `friends.summary` reads 1 doc instead of scanning entries.
+ * Processes one friend per mutation to stay safely within transaction limits
+ * even for long ledgers. Run after deploy with:
+ * `pnpm --filter @settlr/backend exec convex run friends:backfillSummary '{}'`
  */
 export const backfillSummary = internalMutation({
   args: { cursor: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const page = await ctx.db
       .query('friends')
-      .paginate({ numItems: 25, cursor: args.cursor ?? null })
+      .paginate({ numItems: 1, cursor: args.cursor ?? null })
     for (const friend of page.page) {
       if (friend.expenseSummary !== undefined) continue
       let expenseSummary: FriendExpenseSummary = {}

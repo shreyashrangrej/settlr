@@ -107,7 +107,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   palette and the Android search screen read it),
   `billing.ts` (Settlr Pro through Dodo Payments: `checkout` and `portal`
   actions, the signed `/dodo/webhook` that alone turns Pro on and off,
-  `status`, and `grant` for complimentary Pro; `lib/plan.ts` has `isPro`,
+  `plan` for the lightweight `usePlan()` subscription, `status` for `/pro`,
+  and `grant` for complimentary Pro; `lib/plan.ts` has `isPro`,
   `requirePro` and the free limits; docs `development/billing.mdx`),
   `family.ts` (family members, Pro: the people you pay for; their
   expenses are personal expenses with `familyMemberId`, never split;
@@ -215,7 +216,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   Android app. `android-redesign/` holds the Android app's Tally boards
   (`*.dc.html`, `settlr.css`).
 - `src/app/`: the App Router. `layout.tsx` is the root document (reads the
-  auth session, renders `<Providers>` and the `<AppShell>`), `page.tsx` the
+  auth session, wraps with `<SessionProvider>`, and renders `<SignedInShell>`
+  with `<Providers>` + `<AppShell>` when signed in, or `<SiteHeader>` +
+  `<Toaster>` when signed out so anonymous routes don't load the Convex/Query
+  clients), `page.tsx` the
   landing page (the hero beside `LoginForm`, in `AuthCard`: a borderless
   tray around a raised panel, with filled fields, shared by the name step
   in `name-form.tsx`; then the sections in
@@ -240,7 +244,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 - `src/server/`: server-only code (every file imports `server-only`).
   `auth.server.ts` (Better Auth's Next.js adapter: `handler`, `getToken`,
   `fetchAuthQuery`, and the per-request `getAuthSession()`) and
-  `convex.server.ts` (`prefetchQuery`) and `mcp.server.ts` (MCP token
+  `convex.server.ts` (`prefetchQuery`, `prefetchPublicQuery`) and `mcp.server.ts` (MCP token
   exchange, OAuth metadata proxy).
 - `src/lib/`: isomorphic code: `types.ts`, `dashboard.ts` (the recent
   expenses args the dashboard's page and view share),
@@ -263,7 +267,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   stats strip, list and side cards; `PageIcon`), `form-dialog.tsx`
   (`FormDialog`: a header button that opens a form, e.g. Settle up) and
   `expense-filters.tsx` (`ExpenseFilters`, the shared search/category/
-  who-paid/sort bar, and `useListSearch` for its URL),
+  who-paid/sort bar, and `useListSearch`, which updates the URL shallowly via
+  `window.history.replaceState(null, '', href)` so filter changes stay client-side
+  without triggering a full App Router RSC round-trip),
   `personal-expenses.tsx` (the Personal page's stats, by-category card and
   rows, shared with each family member's page), `family.tsx`
   (`AddFamilyMember`, `EditFamilyMember`; the pages are `(app)/family`),
@@ -308,8 +314,12 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   icon made with `createLucideIcon`, whose `.robot-eye`s can blink), `category.tsx` (category icons and colours, `categoryStyle`/`categoryName`/`CategoryIcon`
   take a built-in category plus an optional `customCategory`, `groupColor`),
   `group-tile.tsx`, `stat-card.tsx`. Framework glue:
-  `providers.tsx` (Convex + TanStack Query clients, `useSession()`),
-  `prefetched.tsx` (`<Prefetched>`), `client-only.tsx` (`<ClientOnly>`),
+  `providers.tsx` (Convex + TanStack Query clients), `session-provider.tsx`
+  (`useSession()`), `public-providers.tsx` (unauthenticated Convex + Query
+  providers for SSR public routes `/pay`, `/share`, `/bill`),
+  `prefetched.tsx` (`<Prefetched>`, seeds empty TanStack Query cache entries
+  synchronously during render so SSR and hydration match without clobbering
+  live WebSocket updates), `client-only.tsx` (`<ClientOnly>`),
   `nav-link.tsx` (`<NavLink>`, sets `data-status="active"`),
   `navigation-progress.tsx` (the top progress bar, `useAppRouter()`;
   it also runs while a skeleton renders `<NavigationPending />`),
@@ -331,8 +341,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `<html>`: Gr8r's accents plus orange, picked in Settings → Appearance with
   the theme, the base tone (`data-tone`: warm by default, neutral or cool
   neutrals, each a full light and dark set),
-  the font (`data-font` swaps `--font`; the other fonts are loaded in the
-  root layout, not preloaded), the frame (`data-frame="plain"` makes `frame-art` match the page instead
+  the font (`data-font` swaps `--font`; Pro fonts are self-hosted in
+  `public/fonts/` and loaded on demand by `src/lib/theme.ts`), the frame (`data-frame="plain"` makes `frame-art` match the page instead
   of taking the accent) and motion, all in `src/lib/theme.ts`),
   Gr8r's type scale (it overrides Tailwind's: `text-sm` is 13.5px, `text-ui`
   12.5px, `text-base` 14.5px, `text-2xl` 23px), its radii, the floating
@@ -363,7 +373,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 - **Data** goes through Convex, not server actions. A server `page.tsx`
   (or layout) prefetches with `await prefetchQuery(api.x.y, args)` and
   wraps its view in `<Prefetched queries={[result.entry]}>`; the view reads
-  with `useSuspenseQuery(convexQuery(api.x.y, args))`, which in the browser
+  with `useSuspenseQuery(convexQuery(api.x.y, args))` (or `useQuery` with
+  `placeholderData: keepPreviousData` on shallow-filtered lists), which in the browser
   becomes a live subscription, so don't call `router.refresh()` after
   mutations (`useConvexMutation`). Pass the args in the same key order on
   both sides: Convex hashes query keys with `JSON.stringify`. Queries that

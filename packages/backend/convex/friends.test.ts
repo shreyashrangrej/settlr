@@ -316,4 +316,136 @@ describe('denormalized friend summary', () => {
       truncated: false,
     })
   })
+
+  test('linked counterpart expenseSummary stays in sync through accept, add, edit, delete, restore and rejected payment', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const bob = as(t, 'Bob')
+
+    const aliceSideId = await alice.mutation(api.friends.create, {
+      name: 'Bob',
+      email: 'bob@example.com',
+    })
+    // Pre-link history: Alice pays 40 USD split equally.
+    await alice.mutation(api.friends.addExpense, {
+      friendId: aliceSideId,
+      ...dinner,
+      amountCents: 4000,
+      paidBy: 'me',
+      split: 'equal',
+    })
+
+    // Bob accepts -> recomputeBalances populates both sides' expenseSummary.
+    const { requests } = await bob.query(api.notifications.list, {})
+    const bobSideId = await bob.mutation(api.notifications.acceptRequest, {
+      requestId: requests[0].id,
+    })
+
+    const readSummary = (id: typeof aliceSideId) =>
+      t.run(async (ctx) => (await ctx.db.get('friends', id))?.expenseSummary)
+
+    expect(await readSummary(aliceSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+    })
+    expect(await readSummary(bobSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+    })
+
+    // Alice adds a full-split EUR expense -> Alice's share is 0, Bob's share is 1000.
+    const aliceEurId = await alice.mutation(api.friends.addExpense, {
+      friendId: aliceSideId,
+      ...dinner,
+      description: 'Ticket',
+      amountCents: 1000,
+      currency: 'EUR',
+      paidBy: 'me',
+      split: 'full',
+    })
+    expect(await readSummary(aliceSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      EUR: { count: 1, totalCents: 1000, shareCents: 0 },
+    })
+    expect(await readSummary(bobSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      EUR: { count: 1, totalCents: 1000, shareCents: 1000 },
+    })
+
+    // Bob edits his mirrored copy: EUR -> GBP, amount 2400, Bob paid, exact 600 owed by Alice.
+    const bobEntries = await bob.query(api.friends.entries, {
+      friendId: bobSideId,
+      q: '',
+      category: 'all',
+      paidBy: '',
+      sort: 'date',
+      order: 'desc',
+      limit: 20,
+    })
+    const bobMirror = bobEntries.items.find((e) => e.kind === 'expense' && e.currency === 'EUR')!
+    await bob.mutation(api.friends.updateExpense, {
+      entryId: bobMirror.id,
+      description: 'Hotel',
+      amountCents: 2400,
+      currency: 'GBP',
+      category: 'lodging',
+      paidBy: 'me',
+      split: 'exact',
+      owedCents: 600,
+      date: today(),
+      receiptId: null,
+    })
+    expect(await readSummary(bobSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      GBP: { count: 1, totalCents: 2400, shareCents: 1800 },
+    })
+    expect(await readSummary(aliceSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      GBP: { count: 1, totalCents: 2400, shareCents: 600 },
+    })
+
+    // Alice deletes the GBP expense -> removed on both sides; restore brings both back.
+    const trashId = await alice.mutation(api.friends.removeEntry, { entryId: aliceEurId })
+    expect(await readSummary(aliceSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+    })
+    expect(await readSummary(bobSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+    })
+    await alice.mutation(api.trash.restore, { trashId: trashId! })
+    expect(await readSummary(aliceSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      GBP: { count: 1, totalCents: 2400, shareCents: 600 },
+    })
+    expect(await readSummary(bobSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      GBP: { count: 1, totalCents: 2400, shareCents: 1800 },
+    })
+
+    // Unconfirmed payment added by Bob then rejected by Alice leaves expenseSummary untouched.
+    await bob.mutation(api.friends.addPayment, {
+      friendId: bobSideId,
+      amountCents: 500,
+      currency: 'USD',
+      paidBy: 'me',
+      date: today(),
+    })
+    const aliceEntries = await alice.query(api.friends.entries, {
+      friendId: aliceSideId,
+      q: '',
+      category: 'all',
+      paidBy: '',
+      sort: 'date',
+      order: 'desc',
+      limit: 20,
+    })
+    const payment = aliceEntries.items.find((e) => e.kind === 'payment')!
+    await alice.mutation(api.friends.answerPayment, { entryId: payment.id, confirm: false })
+    expect(await readSummary(aliceSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      GBP: { count: 1, totalCents: 2400, shareCents: 600 },
+    })
+    expect(await readSummary(bobSideId)).toEqual({
+      USD: { count: 1, totalCents: 4000, shareCents: 2000 },
+      GBP: { count: 1, totalCents: 2400, shareCents: 1800 },
+    })
+  })
 })

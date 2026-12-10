@@ -35,12 +35,12 @@ const PREVIEW = 5
 export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const { data: count = 0 } = useQuery(convexQuery(api.notifications.unreadCount, {}))
-  // Only subscribe to the notification feed while the dropdown is open; the
-  // badge uses the lightweight `unreadCount` query on every page.
-  const { data } = useQuery({
-    ...convexQuery(api.notifications.list, { limit: PREVIEW }),
-    enabled: open,
-  })
+  // Only subscribe to the notification feed while the dropdown is open; passing
+  // `'skip'` tells `ConvexQueryClient` not to open a WebSocket subscription
+  // until needed (TanStack's `enabled: false` still registers the Convex watch).
+  const { data } = useQuery(
+    convexQuery(api.notifications.list, open ? { limit: PREVIEW } : 'skip'),
+  )
   const markAllRead = useConvexMutation(api.notifications.markAllRead)
   // What was unread when the dropdown opened stays highlighted while it's
   // open, even though opening it marks everything read.

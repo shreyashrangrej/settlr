@@ -19,6 +19,7 @@ import { CommentsDialog } from '#/components/comments'
 import { UNDO_DESCRIPTION, useDeleteWithUndo } from '#/components/undo'
 import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import { ReceiptLink } from '#/components/receipts'
+import { TableSkeleton } from '#/components/skeletons'
 import { useGroup } from '#/components/use-group'
 import { formatMoney, memberName } from '@settlr/shared/format'
 import {
@@ -58,7 +59,8 @@ export function ExpensesView({
     id: GroupExpense['id']
     title: string
   } | null>(null)
-  if (!group || !page) return null
+  if (!group) return null
+  if (!page) return <TableSkeleton filters />
 
   const filtered = isFiltered(search)
   const moreHref = hrefFor({ ...search, limit: search.limit + LIST_STEP })

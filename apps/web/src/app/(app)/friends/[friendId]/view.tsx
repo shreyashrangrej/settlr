@@ -48,6 +48,7 @@ import { FormDialog } from '#/components/form-dialog'
 import { useAppRouter } from '#/components/navigation-progress'
 import { PageHeader } from '#/components/page-header'
 import { ReceiptLink } from '#/components/receipts'
+import { ExpensePageSkeleton } from '#/components/skeletons'
 import { StatCard, StatGrid } from '#/components/stat-card'
 import { UNDO_DESCRIPTION, useDeleteWithUndo } from '#/components/undo'
 import { UpiPay } from '#/components/upi'
@@ -142,7 +143,7 @@ export function FriendView({
       </Empty>
     )
   }
-  if (!ledger) return null
+  if (!ledger) return <ExpensePageSkeleton back />
   const moreHref = hrefFor({ ...search, limit: search.limit + LIST_STEP })
 
   // A currency they owe you in, for "Request".

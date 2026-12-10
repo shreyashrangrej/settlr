@@ -5,6 +5,8 @@ import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, CircleAlert } from 'lucide-react'
 
+import { EMAIL_RE } from '@settlr/shared/email'
+
 import { useSession } from '#/components/session-provider'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -15,9 +17,6 @@ import { cn } from '#/lib/utils'
 
 const RESEND_COOLDOWN_S = 30
 const OTP_LENGTH = 6
-// Matches `emailOtpRequest` / `emailOtpVerify` in `@settlr/shared/schemas`
-// without bundling Zod (111 KB) into the anonymous landing page.
-const EMAIL_RE = /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
 const OTP_RE = new RegExp(`^\\d{${OTP_LENGTH}}$`)
 
 // Loaded only after the visitor submits their email address, keeping

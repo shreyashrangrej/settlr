@@ -52,14 +52,11 @@ export const list = query({
         .take(MAX_GROUPS),
       isPro(ctx, userId),
     ])
-    // Only groups with at least one other linked Settlr user can contain
-    // expenses deleted by someone other than the owner.
-    const sharedOwned = owned.filter((group) =>
-      group.members.some((m) => m.userId !== undefined && m.userId !== userId),
-    )
+    // Check every owned group (even if no other member is currently linked, a
+    // former member may have deleted an expense before being unlinked/removed).
     const others = (
       await Promise.all(
-        sharedOwned.map((group) =>
+        owned.map((group) =>
           ctx.db
             .query('trash')
             .withIndex('by_groupId', (q) => q.eq('groupId', group._id))

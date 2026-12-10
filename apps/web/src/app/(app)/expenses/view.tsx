@@ -28,6 +28,7 @@ import { MonthNav } from '#/components/month-nav'
 import { useAppRouter } from '#/components/navigation-progress'
 import { PageHeader } from '#/components/page-header'
 import { ReceiptLink } from '#/components/receipts'
+import { ExpensePageSkeleton } from '#/components/skeletons'
 import { StatCard, StatGrid } from '#/components/stat-card'
 import { Button } from '#/components/ui/button'
 import {
@@ -93,7 +94,7 @@ export function AllExpensesView({
     }),
     placeholderData: keepPreviousData,
   })
-  if (!data) return null
+  if (!data) return <ExpensePageSkeleton />
   const filtered = isFiltered(search) || search.source !== 'all' || search.tag !== ''
   const total = data.totals.reduce((n, t) => n + t.count, 0)
   const clearHref = hrefFor({

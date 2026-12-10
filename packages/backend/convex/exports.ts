@@ -68,39 +68,8 @@ export const range = query({
       })
     }
 
-    const groups = allGroups
-      .filter((g) => !args.groupId || g._id === args.groupId)
-      .flatMap((group) => {
-        const me = viewerMemberId(group, userId)
-        return me ? [{ group, me }] : []
-      })
     const uniqueFriendIds = [...new Set(entries.map((e) => e.friendId))]
-
-    const [friendDocs, groupData] = await Promise.all([
-      Promise.all(uniqueFriendIds.map((id) => ctx.db.get('friends', id))),
-      Promise.all(
-        groups.map(async ({ group, me }) => {
-          const [expenses, payments] = await Promise.all([
-            group.expenseCount > 0
-              ? ctx.db
-                  .query('groupExpenses')
-                  .withIndex('by_groupId_and_date', (q) =>
-                    q.eq('groupId', group._id).gte('date', from).lte('date', to),
-                  )
-                  .take(MAX_ROWS + 1)
-              : Promise.resolve([]),
-            ctx.db
-              .query('groupPayments')
-              .withIndex('by_groupId_and_date', (q) =>
-                q.eq('groupId', group._id).gte('date', from).lte('date', to),
-              )
-              .take(MAX_ROWS + 1),
-          ])
-          return { group, me, expenses, payments }
-        }),
-      ),
-    ])
-
+    const friendDocs = await Promise.all(uniqueFriendIds.map((id) => ctx.db.get('friends', id)))
     const names = new Map(
       uniqueFriendIds.map((id, i) => [id, friendDocs[i]?.name ?? 'Friend'] as const),
     )
@@ -120,39 +89,74 @@ export const range = query({
       })
     }
 
-    for (const { group, me, expenses, payments } of groupData) {
-      const order = group.members.map((m) => m.id)
-      const nameOf = (id: string) =>
-        id === me ? 'You' : (group.members.find((m) => m.id === id)?.name ?? 'Former member')
-      for (const e of expenses) {
-        rows.push({
-          date: e.date,
-          type: 'expense',
-          description: e.description,
-          category: e.customCategory?.name ?? e.category,
-          where: group.name,
-          paidBy: nameOf(e.paidBy),
-          amountCents: e.amountCents,
-          currency: group.currency,
-          shareCents: shares(e, order).get(me) ?? 0,
-          tags: (e.tags ?? []).join(' '),
-        })
+    const groups = allGroups
+      .filter((g) => !args.groupId || g._id === args.groupId)
+      .flatMap((group) => {
+        const me = viewerMemberId(group, userId)
+        return me ? [{ group, me }] : []
+      })
+
+    // Query groups in small parallel batches and stop as soon as the export
+    // crosses `MAX_ROWS`, so large all-time exports stay well within Convex
+    // transaction read limits.
+    const GROUP_BATCH = 8
+    for (let i = 0; i < groups.length && rows.length <= MAX_ROWS; i += GROUP_BATCH) {
+      const batch = groups.slice(i, i + GROUP_BATCH)
+      const batchResults = await Promise.all(
+        batch.map(async ({ group, me }) => {
+          const [expenses, payments] = await Promise.all([
+            group.expenseCount > 0
+              ? ctx.db
+                  .query('groupExpenses')
+                  .withIndex('by_groupId_and_date', (q) =>
+                    q.eq('groupId', group._id).gte('date', from).lte('date', to),
+                  )
+                  .take(MAX_ROWS + 1)
+              : Promise.resolve([]),
+            ctx.db
+              .query('groupPayments')
+              .withIndex('by_groupId_and_date', (q) =>
+                q.eq('groupId', group._id).gte('date', from).lte('date', to),
+              )
+              .take(MAX_ROWS + 1),
+          ])
+          return { group, me, expenses, payments }
+        }),
+      )
+      for (const { group, me, expenses, payments } of batchResults) {
+        const order = group.members.map((m) => m.id)
+        const nameOf = (id: string) =>
+          id === me ? 'You' : (group.members.find((m) => m.id === id)?.name ?? 'Former member')
+        for (const e of expenses) {
+          rows.push({
+            date: e.date,
+            type: 'expense',
+            description: e.description,
+            category: e.customCategory?.name ?? e.category,
+            where: group.name,
+            paidBy: nameOf(e.paidBy),
+            amountCents: e.amountCents,
+            currency: group.currency,
+            shareCents: shares(e, order).get(me) ?? 0,
+            tags: (e.tags ?? []).join(' '),
+          })
+        }
+        for (const p of payments) {
+          rows.push({
+            date: p.date,
+            type: 'payment',
+            description: `${nameOf(p.from)} paid ${nameOf(p.to)}`,
+            category: '',
+            where: group.name,
+            paidBy: nameOf(p.from),
+            amountCents: p.amountCents,
+            currency: group.currency,
+            shareCents: null,
+            tags: '',
+          })
+        }
+        if (rows.length > MAX_ROWS) break
       }
-      for (const p of payments) {
-        rows.push({
-          date: p.date,
-          type: 'payment',
-          description: `${nameOf(p.from)} paid ${nameOf(p.to)}`,
-          category: '',
-          where: group.name,
-          paidBy: nameOf(p.from),
-          amountCents: p.amountCents,
-          currency: group.currency,
-          shareCents: null,
-          tags: '',
-        })
-      }
-      if (rows.length > MAX_ROWS) break
     }
     rows.sort((a, b) => a.date.localeCompare(b.date))
     return { rows: rows.slice(0, MAX_ROWS), truncated: rows.length > MAX_ROWS }

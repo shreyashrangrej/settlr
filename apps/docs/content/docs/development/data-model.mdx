@@ -27,6 +27,7 @@ A person you share one-on-one expenses with.
 | `request?` | `pending` or `declined` while a request from this row is unanswered |
 | `upiId?` | Their UPI id, for **Pay with UPI** when they aren't linked |
 | `lastRemindedAt?` | When you last reminded them, so reminders go at most once a day |
+| `expenseSummary?` | Currency code → `{ count, totalCents, shareCents }`, kept up to date by expense mutations so `friends.summary` avoids scanning `friendEntries` (older rows fall back to scanning until backfilled via `npx convex run friends:backfillSummary --prod`) |
 
 Indexes: `by_userId`, `by_userId_and_lastActivityAt`.
 

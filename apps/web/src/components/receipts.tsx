@@ -43,26 +43,32 @@ export function existingReceipt(id: Id<'receipts'> | null | undefined): ReceiptV
   return id ? { id, name: null, fresh: false } : null
 }
 
-// Large phone camera photos (>1.5 MB JPEG/PNG/WebP) are resized client-side to
-// at most 2048px on the longest edge before upload; animated GIFs, PDFs and
-// smaller files are uploaded untouched.
+// Large phone camera photos (>1.5 MB JPEG/PNG/WebP) are resized client-side
+// by total pixel budget (4 MP, preserving tall receipt aspect ratios for OCR)
+// before upload; animated GIFs, PDFs and smaller files are uploaded untouched.
 const COMPRESS_THRESHOLD_BYTES = 1.5 * 1024 * 1024
-const MAX_RECEIPT_DIMENSION = 2048
+const MAX_RAW_INPUT_BYTES = 50 * 1024 * 1024
+const MAX_RECEIPT_PIXELS = 4_000_000
+const MAX_CANVAS_EDGE = 8192
 const COMPRESSIBLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 async function maybeCompressReceipt(file: File): Promise<File> {
   if (
     !COMPRESSIBLE_IMAGE_TYPES.has(file.type) ||
     file.size <= COMPRESS_THRESHOLD_BYTES ||
+    file.size > MAX_RAW_INPUT_BYTES ||
     typeof createImageBitmap !== 'function'
   ) {
     return file
   }
   let bitmap: ImageBitmap | null = null
   try {
-    bitmap = await createImageBitmap(file)
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    const pixels = bitmap.width * bitmap.height
+    const pixelScale = pixels > MAX_RECEIPT_PIXELS ? Math.sqrt(MAX_RECEIPT_PIXELS / pixels) : 1
     const longest = Math.max(bitmap.width, bitmap.height)
-    const scale = longest > MAX_RECEIPT_DIMENSION ? MAX_RECEIPT_DIMENSION / longest : 1
+    const edgeScale = longest > MAX_CANVAS_EDGE ? MAX_CANVAS_EDGE / longest : 1
+    const scale = Math.min(1, pixelScale, edgeScale)
     const width = Math.max(1, Math.round(bitmap.width * scale))
     const height = Math.max(1, Math.round(bitmap.height * scale))
     const canvas = document.createElement('canvas')
@@ -70,8 +76,14 @@ async function maybeCompressReceipt(file: File): Promise<File> {
     canvas.height = height
     const ctx = canvas.getContext('2d')
     if (!ctx) return file
-    ctx.drawImage(bitmap, 0, 0, width, height)
     const outputType = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg'
+    // Transparent PNGs converted to JPEG would turn transparent regions black
+    // unless painted onto white first.
+    if (outputType === 'image/jpeg') {
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, width, height)
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height)
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, outputType, 0.85),
     )
@@ -134,13 +146,15 @@ export function ReceiptField({
       setError('Choose an image (JPEG, PNG, WebP or GIF) or a PDF.')
       return
     }
-    if (file.size > MAX_RECEIPT_BYTES) {
-      setError('Receipts can be up to 10 MB.')
-      return
-    }
     setPending(true)
     try {
+      // Compress large camera photos before checking the 10 MB upload cap so
+      // high-res mobile photos still succeed.
       const prepared = await maybeCompressReceipt(file)
+      if (prepared.size > MAX_RECEIPT_BYTES) {
+        setError('Receipts can be up to 10 MB.')
+        return
+      }
       const url = await generateUploadUrl({})
       const response = await fetch(url, {
         method: 'POST',

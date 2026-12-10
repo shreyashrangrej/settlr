@@ -99,6 +99,8 @@ export function ExpenseFilters<P extends string>({
           defaultValue={value.q}
         />
       </InputGroup>
+      {/* Keeps Enter-to-submit working alongside Base UI Select's hidden text inputs. */}
+      <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
       <SelectField
         aria-label="Category"
         size="sm"
@@ -149,13 +151,15 @@ export function useListSearch<T extends SearchValues>(
 ) {
   const searchParams = useSearchParams()
   const queryString = searchParams.toString()
-  const search = useMemo(
-    () =>
-      queryString
-        ? parseSearch(schema, Object.fromEntries(new URLSearchParams(queryString).entries()))
-        : schema.parse({}),
-    [schema, queryString],
-  )
+  const search = useMemo(() => {
+    if (!queryString) return schema.parse({})
+    // Keep the first value for repeated params to match server `parseSearch`.
+    const entries: Record<string, string> = {}
+    for (const [key, val] of new URLSearchParams(queryString)) {
+      if (!(key in entries)) entries[key] = val
+    }
+    return parseSearch(schema, entries)
+  }, [schema, queryString])
   const hrefFor = useCallback(
     (next: T) => searchHref(pathname, next, defaults),
     [pathname, defaults],
@@ -166,7 +170,11 @@ export function useListSearch<T extends SearchValues>(
     [hasLimit],
   )
   const replace = useCallback((href: string) => {
-    window.history.replaceState(window.history.state, '', href)
+    // Pass `null` (not `window.history.state`): Next.js 16's patched
+    // `replaceState` treats any state with `__NA: true` as already handled and
+    // skips updating `useSearchParams()`. Passing `null` lets Next copy its
+    // internal router state and notify `useSearchParams()` without an RSC fetch.
+    window.history.replaceState(null, '', href)
   }, [])
   const update = useCallback(
     (patch: Partial<T>) => replace(hrefFor({ ...search, ...reset, ...patch })),

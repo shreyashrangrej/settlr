@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { EMAIL_RE } from '@settlr/shared/email'
+import { emailOtpRequest } from '@settlr/shared/schemas'
 
 import { internal, api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -171,6 +173,35 @@ describe('deleting group expenses', () => {
     await expect(bob.mutation(api.trash.restore, { trashId })).rejects.toThrow(
       'no longer in your trash',
     )
+  })
+
+  test('the owner still sees and can restore a member’s deletion after unlinking everyone', async () => {
+    const t = setup()
+    const { alice, cara, groupId, expenseId } = await sharedGroup(t)
+    const trashId = await cara.mutation(api.groups.removeExpense, { expenseId })
+
+    // Alice unlinks both Bob and Cara so the group has no other linked members left.
+    await alice.mutation(api.groups.update, {
+      groupId,
+      name: 'Flat',
+      currency: 'INR',
+      members: [
+        { id: 'm1', name: 'Alice' },
+        { id: 'm2', name: 'Bob', friendId: null },
+        { id: 'm3', name: 'Cara', friendId: null },
+      ],
+    })
+
+    const trash = await alice.query(api.trash.list, {})
+    expect(trash).toHaveLength(1)
+    expect(trash[0]).toMatchObject({ id: trashId, deletedBy: 'Cara', description: 'Dinner' })
+
+    await alice.mutation(api.trash.restore, { trashId })
+    expect(net(await alice.query(api.groups.get, { groupId }))).toEqual({
+      m1: 60_000,
+      m2: -30_000,
+      m3: -30_000,
+    })
   })
 })
 
@@ -374,5 +405,36 @@ describe('emails and sign-in', () => {
     expect(isGoogleAuthorizationUrl('http://accounts.google.com/?state=x')).toBe(false)
     expect(isGoogleAuthorizationUrl('https://accounts.google.com.evil.example/')).toBe(false)
     expect(isGoogleAuthorizationUrl(undefined)).toBe(false)
+  })
+
+  test('the lightweight login EMAIL_RE matches Zod emailOtpRequest across edge cases', () => {
+    const cases = [
+      'alice@example.com',
+      'a.b+tag_1@sub.domain.co.uk',
+      "o'connor-1@example.io",
+      'a@b.co',
+      'UPPER@EXAMPLE.COM',
+      '',
+      ' ',
+      'not-an-email',
+      '@example.com',
+      'alice@',
+      'alice@localhost',
+      'alice@example.c',
+      '.alice@example.com',
+      'alice.@example.com',
+      'al..ice@example.com',
+      'alice@-example.com',
+      'alice@example..com',
+      'alice@ex ample.com',
+      'ali ce@example.com',
+      'alice@example.com.',
+      'alice@@example.com',
+    ]
+    for (const candidate of cases) {
+      expect(EMAIL_RE.test(candidate), candidate).toBe(
+        emailOtpRequest.safeParse({ email: candidate }).success,
+      )
+    }
   })
 })

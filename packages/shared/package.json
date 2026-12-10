@@ -9,7 +9,8 @@
     "./csv": "./src/csv.ts",
     "./search": "./src/search.ts",
     "./trip": "./src/trip.ts",
-    "./share": "./src/share.ts"
+    "./share": "./src/share.ts",
+    "./email": "./src/email.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
