@@ -15,7 +15,14 @@ import { flip, linkedCounterpart, mirrorEntry, type NewEntry } from './lib/frien
 import { emailKey, sameEmail } from './lib/emailKey'
 import { emailInvite } from './lib/inviteEmail'
 import * as input from './lib/input'
-import { addToBalance, friendDelta, myFriendShare, settleUp } from './lib/ledger'
+import {
+  addToBalance,
+  applyFriendExpenseSummary,
+  friendDelta,
+  myFriendShare,
+  settleUp,
+  type FriendExpenseSummary,
+} from './lib/ledger'
 import { REMIND_EVERY_MS, notify } from './lib/notify'
 import { profileOf } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
@@ -159,6 +166,18 @@ export const summary = query({
     const { userId } = await requireUser(ctx)
     const friend = await findFriend(ctx, userId, args.friendId)
     if (!friend) return null
+    if (friend.expenseSummary !== undefined) {
+      return {
+        totals: Object.entries(friend.expenseSummary)
+          .filter(([, row]) => row.count > 0)
+          .map(([currency, row]) => ({
+            currency: currency as Doc<'friendEntries'>['currency'],
+            ...row,
+          }))
+          .sort((a, b) => b.totalCents - a.totalCents),
+        truncated: false,
+      }
+    }
     const rows = await ctx.db
       .query('friendEntries')
       .withIndex('by_friendId_and_date', (q) => q.eq('friendId', friend._id))
@@ -181,6 +200,38 @@ export const summary = query({
         .sort((a, b) => b.totalCents - a.totalCents),
       truncated: rows.length > MAX_SUMMARY_ENTRIES,
     }
+  },
+})
+
+/**
+ * Backfills `expenseSummary` on legacy `friends` rows created before
+ * denormalization so `friends.summary` reads 1 doc instead of scanning entries.
+ */
+export const backfillSummary = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query('friends')
+      .paginate({ numItems: 25, cursor: args.cursor ?? null })
+    for (const friend of page.page) {
+      if (friend.expenseSummary !== undefined) continue
+      let expenseSummary: FriendExpenseSummary = {}
+      const entries = ctx.db
+        .query('friendEntries')
+        .withIndex('by_friendId_and_date', (q) => q.eq('friendId', friend._id))
+      for await (const entry of entries) {
+        if (entry.kind === 'expense') {
+          expenseSummary = applyFriendExpenseSummary(expenseSummary, entry, 1)
+        }
+      }
+      await ctx.db.patch('friends', friend._id, { expenseSummary })
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.friends.backfillSummary, {
+        cursor: page.continueCursor,
+      })
+    }
+    return null
   },
 })
 
@@ -363,6 +414,7 @@ export const create = mutation({
       name,
       email,
       balances: {},
+      expenseSummary: {},
       lastActivityAt: Date.now(),
     })
     if (email) {
@@ -506,6 +558,9 @@ export async function record(
   const now = Date.now()
   await ctx.db.patch('friends', friend._id, {
     balances: addToBalance(friend.balances, entry.currency, friendDelta(entry)),
+    ...(entry.kind === 'expense' && friend.expenseSummary !== undefined
+      ? { expenseSummary: applyFriendExpenseSummary(friend.expenseSummary, entry, 1) }
+      : {}),
     lastActivityAt: now,
   })
 
@@ -515,6 +570,9 @@ export async function record(
   const theirDelta = friendDelta(twin)
   await ctx.db.patch('friends', counterpart._id, {
     balances: addToBalance(counterpart.balances, twin.currency, theirDelta),
+    ...(twin.kind === 'expense' && counterpart.expenseSummary !== undefined
+      ? { expenseSummary: applyFriendExpenseSummary(counterpart.expenseSummary, twin, 1) }
+      : {}),
     lastActivityAt: now,
   })
   await notify(ctx, {
@@ -633,8 +691,17 @@ async function replaceEntry(
   const now = Date.now()
   await ctx.db.replace('friendEntries', entry._id, next)
   const balances = addToBalance(friend.balances, entry.currency, -friendDelta(entry))
+  const nextSummary =
+    friend.expenseSummary !== undefined && entry.kind === 'expense' && next.kind === 'expense'
+      ? applyFriendExpenseSummary(
+          applyFriendExpenseSummary(friend.expenseSummary, entry, -1),
+          next,
+          1,
+        )
+      : undefined
   await ctx.db.patch('friends', friend._id, {
     balances: addToBalance(balances, next.currency, friendDelta(next)),
+    ...(nextSummary !== undefined ? { expenseSummary: nextSummary } : {}),
     lastActivityAt: now,
   })
 
@@ -645,8 +712,19 @@ async function replaceEntry(
   await ctx.db.replace('friendEntries', twin._id, nextTwin)
   const theirs = addToBalance(theirFriend.balances, twin.currency, -friendDelta(twin))
   const theirDelta = friendDelta(nextTwin)
+  const theirSummary =
+    theirFriend.expenseSummary !== undefined &&
+    twin.kind === 'expense' &&
+    nextTwin.kind === 'expense'
+      ? applyFriendExpenseSummary(
+          applyFriendExpenseSummary(theirFriend.expenseSummary, twin, -1),
+          nextTwin,
+          1,
+        )
+      : undefined
   await ctx.db.patch('friends', theirFriend._id, {
     balances: addToBalance(theirs, nextTwin.currency, theirDelta),
+    ...(theirSummary !== undefined ? { expenseSummary: theirSummary } : {}),
     lastActivityAt: now,
   })
   await notify(ctx, {
@@ -749,6 +827,9 @@ async function deleteEntryPair(ctx: MutationCtx, entry: Doc<'friendEntries'>) {
   if (friend) {
     await ctx.db.patch('friends', friend._id, {
       balances: addToBalance(friend.balances, entry.currency, -friendDelta(entry)),
+      ...(entry.kind === 'expense' && friend.expenseSummary !== undefined
+        ? { expenseSummary: applyFriendExpenseSummary(friend.expenseSummary, entry, -1) }
+        : {}),
     })
   }
   const twin = await twinOf(ctx, entry)
@@ -758,6 +839,9 @@ async function deleteEntryPair(ctx: MutationCtx, entry: Doc<'friendEntries'>) {
     if (theirFriend) {
       await ctx.db.patch('friends', theirFriend._id, {
         balances: addToBalance(theirFriend.balances, twin.currency, -friendDelta(twin)),
+        ...(twin.kind === 'expense' && theirFriend.expenseSummary !== undefined
+          ? { expenseSummary: applyFriendExpenseSummary(theirFriend.expenseSummary, twin, -1) }
+          : {}),
       })
     }
   }

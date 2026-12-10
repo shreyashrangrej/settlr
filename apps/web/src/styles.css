@@ -283,7 +283,8 @@
 }
 
 /* Settings → Appearance → Font: the UI font (`FONTS` in src/lib/theme.ts;
-   the web fonts are loaded in src/app/layout.tsx). None means Geist.
+   Geist comes from src/app/layout.tsx, and the Pro faces load on demand from
+   `/fonts/<font>.css`). None means Geist.
    `--font-features` turns on each face's own refinements (Geist's and
    Inter's single-storey a and open digits); the others draw as designed. */
 :root[data-font] {
@@ -291,28 +292,28 @@
 }
 
 :root[data-font='inter'] {
-  --font: var(--font-inter), var(--font-system);
+  --font: 'Inter', var(--font-system);
   --font-features: 'cv11', 'ss01', 'ss03';
 }
 
 :root[data-font='manrope'] {
-  --font: var(--font-manrope), var(--font-system);
+  --font: 'Manrope', var(--font-system);
 }
 
 :root[data-font='jakarta'] {
-  --font: var(--font-jakarta), var(--font-system);
+  --font: 'Plus Jakarta Sans', var(--font-system);
 }
 
 :root[data-font='dm-sans'] {
-  --font: var(--font-dm-sans), var(--font-system);
+  --font: 'DM Sans', var(--font-system);
 }
 
 :root[data-font='figtree'] {
-  --font: var(--font-figtree), var(--font-system);
+  --font: 'Figtree', var(--font-system);
 }
 
 :root[data-font='plex'] {
-  --font: var(--font-plex), var(--font-system);
+  --font: 'IBM Plex Sans', var(--font-system);
 }
 
 :root[data-font='system'] {
@@ -591,13 +592,13 @@
 }
 
 /* A list whose items rise in one after another when they mount (Gr8r's
-   route stagger): 30ms apart, capped so a long list doesn't keep the last
-   rows waiting. Items added later (a new expense, "Show more") rise in on
-   their own. `--stagger-animation` swaps the keyframes: table bodies use
-   `fade-in`, since rows rising from below would poke out of the table's
-   scroll container and flash a scrollbar in it. */
+   route stagger): 30ms apart, capped to the first 12 items so long expense
+   tables don't allocate animation layers for rows well below the fold.
+   `--stagger-animation` swaps the keyframes: table bodies use `fade-in`,
+   since rows rising from below would poke out of the table's scroll
+   container and flash a scrollbar in it. */
 @utility stagger {
-  & > * {
+  & > :nth-child(-n + 12) {
     animation: var(--stagger-animation, rise-in) 0.36s var(--ease) both;
   }
   & > :nth-child(2) {
@@ -618,7 +619,7 @@
   & > :nth-child(7) {
     animation-delay: 180ms;
   }
-  & > :nth-child(n + 8) {
+  & > :nth-child(n + 8):nth-child(-n + 12) {
     animation-delay: 210ms;
   }
 }
@@ -641,7 +642,6 @@
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: var(--font-features);
-    text-rendering: optimizeLegibility;
   }
 
   ::selection {

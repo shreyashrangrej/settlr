@@ -43,6 +43,42 @@ export function addToBalance(
   return next
 }
 
+export type FriendExpenseSummary = Record<
+  string,
+  { count: number; totalCents: number; shareCents: number }
+>
+
+/**
+ * Updates a friend's running per-currency expense summary after adding (`1`)
+ * or removing (`-1`) an expense entry. Callers patch the result onto the
+ * friend doc in the same mutation as the entry write.
+ */
+export function applyFriendExpenseSummary(
+  summary: FriendExpenseSummary,
+  entry: {
+    currency: string
+    amountCents: number
+    paidBy: 'me' | 'friend'
+    split: FriendSplit
+    owedCents?: number
+  },
+  sign: 1 | -1,
+): FriendExpenseSummary {
+  const prev = summary[entry.currency] ?? { count: 0, totalCents: 0, shareCents: 0 }
+  const count = prev.count + sign
+  const next = { ...summary }
+  if (count <= 0) {
+    delete next[entry.currency]
+  } else {
+    next[entry.currency] = {
+      count,
+      totalCents: prev.totalCents + sign * entry.amountCents,
+      shareCents: prev.shareCents + sign * myFriendShare(entry),
+    }
+  }
+  return next
+}
+
 type Group = Doc<'groups'>
 type GroupExpense = Pick<
   Doc<'groupExpenses'>,

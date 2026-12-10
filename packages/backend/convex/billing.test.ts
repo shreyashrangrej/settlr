@@ -337,4 +337,14 @@ describe('what Pro covers', () => {
     await givePro(t, 'Alice')
     expect((await call()).result.isError).toBe(false)
   })
+
+  test('billing.plan tracks Pro status without reading AI usage', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    expect(await alice.query(api.billing.plan, {})).toEqual({ pro: false })
+    await givePro(t, 'Alice')
+    expect(await alice.query(api.billing.plan, {})).toEqual({ pro: true })
+    await t.mutation(internal.billing.grant, { userId: 'test|alice', on: false })
+    expect(await alice.query(api.billing.plan, {})).toEqual({ pro: false })
+  })
 })

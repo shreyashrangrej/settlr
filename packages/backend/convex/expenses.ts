@@ -135,43 +135,67 @@ export async function monthItems(ctx: QueryCtx, userId: string, month: string) {
   const all: Array<MonthItem> = []
   let truncated = false
 
-  const personal = await ctx.db
-    .query('personalExpenses')
-    .withIndex('by_userId_and_date', (q) =>
-      q.eq('userId', userId).gte('date', from).lt('date', to),
-    )
-    .take(MAX_PERSONAL + 1)
-  truncated ||= personal.length > MAX_PERSONAL
-  const members = await memberMap(ctx, userId)
-  for (const e of personal.slice(0, MAX_PERSONAL)) all.push(personalItem(e, members))
+  const [personal, entries, groups] = await Promise.all([
+    ctx.db
+      .query('personalExpenses')
+      .withIndex('by_userId_and_date', (q) =>
+        q.eq('userId', userId).gte('date', from).lt('date', to),
+      )
+      .take(MAX_PERSONAL + 1),
+    ctx.db
+      .query('friendEntries')
+      .withIndex('by_userId_and_date', (q) =>
+        q.eq('userId', userId).gte('date', from).lt('date', to),
+      )
+      .take(MAX_FRIEND_ENTRIES + 1),
+    myGroups(ctx, userId),
+  ])
 
-  const entries = await ctx.db
-    .query('friendEntries')
-    .withIndex('by_userId_and_date', (q) =>
-      q.eq('userId', userId).gte('date', from).lt('date', to),
-    )
-    .take(MAX_FRIEND_ENTRIES + 1)
+  truncated ||= personal.length > MAX_PERSONAL
   truncated ||= entries.length > MAX_FRIEND_ENTRIES
-  const friendIds = [...new Set(entries.map((e) => e.friendId))]
+  const personalSlice = personal.slice(0, MAX_PERSONAL)
+  const entriesSlice = entries.slice(0, MAX_FRIEND_ENTRIES)
+  const needsFamily = personalSlice.some((e) => e.familyMemberId !== undefined)
+  const friendIds = [
+    ...new Set(entriesSlice.filter((e) => e.kind === 'expense').map((e) => e.friendId)),
+  ]
+  // Only query groups with spending recorded in `month` (maintained
+  // transactionally on every group expense write in `applyGroupExpense`).
+  const activeGroups = groups.flatMap((group) => {
+    if (!(group.byMonth[month] > 0)) return []
+    const me = viewerMemberId(group, userId)
+    return me ? [{ group, me }] : []
+  })
+
+  const [members, friendDocs, groupResults] = await Promise.all([
+    needsFamily
+      ? memberMap(ctx, userId)
+      : Promise.resolve(new Map<string, { id: string; name: string }>()),
+    Promise.all(friendIds.map((id) => ctx.db.get('friends', id))),
+    Promise.all(
+      activeGroups.map(({ group, me }) =>
+        ctx.db
+          .query('groupExpenses')
+          .withIndex('by_groupId_and_date', (q) =>
+            q.eq('groupId', group._id).gte('date', from).lt('date', to),
+          )
+          .take(MAX_PER_GROUP + 1)
+          .then((expenses) => ({ group, me, expenses })),
+      ),
+    ),
+  ])
+
+  for (const e of personalSlice) all.push(personalItem(e, members))
+
   const friends = new Map(
-    (await Promise.all(friendIds.map((id) => ctx.db.get('friends', id))))
-      .filter((f) => f !== null)
-      .map((f) => [f._id, f]),
+    friendDocs.filter((f) => f !== null).map((f) => [f._id, f]),
   )
-  for (const e of entries.slice(0, MAX_FRIEND_ENTRIES)) {
+  for (const e of entriesSlice) {
     const friend = friends.get(e.friendId)
     if (e.kind === 'expense' && friend) all.push(friendItem(e, friend))
   }
 
-  for (const group of await myGroups(ctx, userId)) {
-    const me = viewerMemberId(group, userId)
-    if (!me) continue
-    const expenses = await ctx.db
-      .query('groupExpenses')
-      .withIndex('by_groupId_and_date', (q) =>
-        q.eq('groupId', group._id).gte('date', from).lt('date', to),
-      )
-      .take(MAX_PER_GROUP + 1)
+  for (const { group, me, expenses } of groupResults) {
     truncated ||= expenses.length > MAX_PER_GROUP
     for (const e of expenses.slice(0, MAX_PER_GROUP)) all.push(groupItem(e, group, me))
   }

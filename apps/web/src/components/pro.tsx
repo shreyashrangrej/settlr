@@ -32,8 +32,10 @@ import { api } from '@settlr/backend/convex/_generated/api'
  */
 export function usePlan() {
   const signedIn = useSession().user !== null
-  const { data } = useQuery({ ...convexQuery(api.billing.status, {}), enabled: signedIn })
-  return { pro: data ? data.pro : null, status: data ?? null }
+  // Uses the lightweight `billing.plan` query (reads only `subscriptions`),
+  // so AI usage updates never re-render the shell or Pro gates.
+  const { data } = useQuery({ ...convexQuery(api.billing.plan, {}), enabled: signedIn })
+  return { pro: data ? data.pro : null }
 }
 
 /** The small "Pro" tag beside a feature only Pro has. */

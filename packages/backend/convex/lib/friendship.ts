@@ -2,7 +2,12 @@ import { ConvexError } from 'convex/values'
 
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
-import { addToBalance, friendDelta } from './ledger'
+import {
+  addToBalance,
+  applyFriendExpenseSummary,
+  friendDelta,
+  type FriendExpenseSummary,
+} from './ledger'
 
 // Linked friends keep one ledger each, mirrored: every entry in one has a
 // twin in the other, written from that person's side (who paid is swapped).
@@ -71,11 +76,15 @@ export async function ledgerOf(ctx: MutationCtx, friendId: Id<'friends'>) {
   return entries
 }
 
-/** Sets a friend's balances from their whole ledger. */
+/** Sets a friend's balances and expense summary from their whole ledger. */
 export async function recomputeBalances(ctx: MutationCtx, friendId: Id<'friends'>) {
   let balances: Record<string, number> = {}
+  let expenseSummary: FriendExpenseSummary = {}
   for (const entry of await ledgerOf(ctx, friendId)) {
     balances = addToBalance(balances, entry.currency, friendDelta(entry))
+    if (entry.kind === 'expense') {
+      expenseSummary = applyFriendExpenseSummary(expenseSummary, entry, 1)
+    }
   }
-  await ctx.db.patch('friends', friendId, { balances })
+  await ctx.db.patch('friends', friendId, { balances, expenseSummary })
 }

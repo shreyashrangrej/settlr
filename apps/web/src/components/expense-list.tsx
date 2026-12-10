@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, use, useState } from 'react'
+import { createContext, use, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
 
@@ -88,6 +88,7 @@ export function ExpenseSection({
   filters,
   empty,
   more,
+  onMore,
   note,
   children,
 }: {
@@ -96,6 +97,8 @@ export function ExpenseSection({
   /** Shown instead of `children` when set. */
   empty?: EmptyState | false | null
   more?: string | false | null
+  /** Shallow client handler for clicking "Show more" without an RSC round trip. */
+  onMore?: () => void
   note?: React.ReactNode
   children: React.ReactNode
 }) {
@@ -116,6 +119,22 @@ export function ExpenseSection({
         <Link
           href={more}
           scroll={false}
+          onClick={
+            onMore
+              ? (event) => {
+                  if (
+                    event.button === 0 &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey &&
+                    !event.altKey
+                  ) {
+                    event.preventDefault()
+                    onMore()
+                  }
+                }
+              : undefined
+          }
           className={cn(buttonVariants({ variant: 'outline' }), 'justify-self-center no-underline')}
         >
           Show more
@@ -132,9 +151,11 @@ export type EmptyState = {
   description: React.ReactNode
   /** Where "Clear filters" goes, when it's the filters that emptied the list. */
   clearHref?: string
+  /** Shallow client handler for clicking "Clear filters" without an RSC round trip. */
+  onClear?: () => void
 }
 
-function ExpenseEmpty({ icon, title, description, clearHref }: EmptyState) {
+function ExpenseEmpty({ icon, title, description, clearHref, onClear }: EmptyState) {
   return (
     <Empty className="py-12">
       <EmptyHeader>
@@ -147,6 +168,22 @@ function ExpenseEmpty({ icon, title, description, clearHref }: EmptyState) {
           <Link
             href={clearHref}
             scroll={false}
+            onClick={
+              onClear
+                ? (event) => {
+                    if (
+                      event.button === 0 &&
+                      !event.metaKey &&
+                      !event.ctrlKey &&
+                      !event.shiftKey &&
+                      !event.altKey
+                    ) {
+                      event.preventDefault()
+                      onClear()
+                    }
+                  }
+                : undefined
+            }
             className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'no-underline')}
           >
             Clear filters
@@ -188,15 +225,19 @@ export function ExpenseTable({
   actions?: boolean
   children: React.ReactNode
 }) {
-  const columns = middleColumns(labels)
+  const [third, fourth] = labels
+  const layout = useMemo(
+    () => ({ columns: middleColumns([third, fourth]), actions }),
+    [third, fourth, actions],
+  )
   return (
-    <LayoutContext value={{ columns, actions }}>
+    <LayoutContext value={layout}>
       <div className="@container">
         <Table className="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead>{first}</TableHead>
-              {[DATE_COLUMN, ...columns].map((column) => (
+              {[DATE_COLUMN, ...layout.columns].map((column) => (
                 <TableHead key={column.label} className={cn(SHOW[column.from], column.width)}>
                   {column.label}
                 </TableHead>
@@ -414,8 +455,8 @@ export function RowActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {'dialog' in edit && edit.dialog({ open: editing, onOpenChange: setEditing })}
-      {'form' in edit && (
+      {editing && 'dialog' in edit && edit.dialog({ open: editing, onOpenChange: setEditing })}
+      {editing && 'form' in edit && (
         <EditDialog
           open={editing}
           onOpenChange={setEditing}
@@ -425,13 +466,15 @@ export function RowActions({
           {edit.form}
         </EditDialog>
       )}
-      <ConfirmAction
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={`Delete “${name}”?`}
-        description={deleteDescription}
-        onConfirm={onDelete}
-      />
+      {deleting && (
+        <ConfirmAction
+          open={deleting}
+          onOpenChange={setDeleting}
+          title={`Delete “${name}”?`}
+          description={deleteDescription}
+          onConfirm={onDelete}
+        />
+      )}
     </>
   )
 }

@@ -67,15 +67,30 @@ export const everything = query({
     // Rows matching only some words come back too, so read a few extra.
     const take = limit * 3 + 1
 
-    const friendRows = await ctx.db
-      .query('friends')
-      .withIndex('by_userId_and_lastActivityAt', (q) => q.eq('userId', userId))
-      .order('desc')
-      .take(MAX_FRIENDS)
+    const [friendRows, allGroups, personal, entries] = await Promise.all([
+      ctx.db
+        .query('friends')
+        .withIndex('by_userId_and_lastActivityAt', (q) => q.eq('userId', userId))
+        .order('desc')
+        .take(MAX_FRIENDS),
+      myGroups(ctx, userId),
+      ctx.db
+        .query('personalExpenses')
+        .withSearchIndex('search_description', (s) =>
+          s.search('description', text).eq('userId', userId),
+        )
+        .take(take),
+      ctx.db
+        .query('friendEntries')
+        .withSearchIndex('search_description', (s) =>
+          s.search('description', text).eq('userId', userId),
+        )
+        .take(take),
+    ])
+
     const friendsById = new Map(friendRows.map((f) => [f._id, f]))
     const friends = friendRows.filter((f) => matchesAll(needles, f.name)).slice(0, limit)
 
-    const allGroups = await myGroups(ctx, userId)
     const groups: Array<Group> = []
     for (const group of allGroups) {
       const byName = matchesAll(needles, group.name)
@@ -99,39 +114,55 @@ export const everything = query({
         Number(a.matchedMember !== null) - Number(b.matchedMember !== null),
     )
 
-    const expenses: Array<MonthItem> = []
-    const personal = await ctx.db
-      .query('personalExpenses')
-      .withSearchIndex('search_description', (s) =>
-        s.search('description', text).eq('userId', userId),
-      )
-      .take(take)
-    const members = await memberMap(ctx, userId)
-    for (const e of personal) {
-      if (matchesAll(needles, e.description)) expenses.push(personalItem(e, members))
+    const matchingPersonal = personal.filter((e) => matchesAll(needles, e.description))
+    const matchingEntries = entries.filter(
+      (e): e is Extract<Doc<'friendEntries'>, { kind: 'expense' }> =>
+        e.kind === 'expense' && matchesAll(needles, e.description),
+    )
+    const missingFriendIds = [
+      ...new Set(
+        matchingEntries.map((e) => e.friendId).filter((id) => !friendsById.has(id)),
+      ),
+    ]
+    const searchableGroups = allGroups
+      .flatMap((group) => {
+        if (group.expenseCount <= 0) return []
+        const me = viewerMemberId(group, userId)
+        return me ? [{ group, me }] : []
+      })
+      .slice(0, MAX_GROUPS_SEARCHED)
+
+    const [members, missingFriends, groupHits] = await Promise.all([
+      matchingPersonal.some((e) => e.familyMemberId !== undefined)
+        ? memberMap(ctx, userId)
+        : Promise.resolve(new Map<string, { id: string; name: string }>()),
+      Promise.all(missingFriendIds.map((id) => ctx.db.get('friends', id))),
+      Promise.all(
+        searchableGroups.map(({ group, me }) =>
+          ctx.db
+            .query('groupExpenses')
+            .withSearchIndex('search_description', (s) =>
+              s.search('description', text).eq('groupId', group._id),
+            )
+            .take(take)
+            .then((rows) => ({ group, me, rows })),
+        ),
+      ),
+    ])
+
+    for (const friend of missingFriends) {
+      if (friend) friendsById.set(friend._id, friend)
     }
 
-    const entries = await ctx.db
-      .query('friendEntries')
-      .withSearchIndex('search_description', (s) =>
-        s.search('description', text).eq('userId', userId),
-      )
-      .take(take)
-    for (const e of entries) {
-      if (e.kind !== 'expense' || !matchesAll(needles, e.description)) continue
-      const friend = friendsById.get(e.friendId) ?? (await ctx.db.get('friends', e.friendId))
+    const expenses: Array<MonthItem> = []
+    for (const e of matchingPersonal) {
+      expenses.push(personalItem(e, members))
+    }
+    for (const e of matchingEntries) {
+      const friend = friendsById.get(e.friendId)
       if (friend && friend.userId === userId) expenses.push(friendItem(e, friend))
     }
-
-    for (const group of allGroups.slice(0, MAX_GROUPS_SEARCHED)) {
-      const me = viewerMemberId(group, userId)
-      if (!me) continue
-      const rows = await ctx.db
-        .query('groupExpenses')
-        .withSearchIndex('search_description', (s) =>
-          s.search('description', text).eq('groupId', group._id),
-        )
-        .take(take)
+    for (const { group, me, rows } of groupHits) {
       for (const e of rows) {
         if (matchesAll(needles, e.description)) expenses.push(groupItem(e, group, me))
       }

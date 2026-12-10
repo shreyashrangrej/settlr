@@ -19,7 +19,11 @@ import {
 } from '#/components/personal-expenses'
 import { Button, buttonVariants } from '#/components/ui/button'
 import { formatMonth } from '@settlr/shared/format'
-import { personalSearchDefaults, type PersonalSearch } from '@settlr/shared/schemas'
+import {
+  personalSearchDefaults,
+  personalSearchSchema,
+  type PersonalSearch,
+} from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
 
@@ -31,14 +35,19 @@ import { api } from '@settlr/backend/convex/_generated/api'
 export function PersonalView({
   month,
   thisMonth,
-  search,
+  search: initialSearch,
 }: {
   month: string
   thisMonth: string
   search: PersonalSearch
 }) {
   const { data } = useSuspenseQuery(convexQuery(api.personal.month, { month }))
-  const { update, clearHref } = useListSearch('/personal', search, personalSearchDefaults)
+  const { search, update, clearHref, clear } = useListSearch(
+    '/personal',
+    initialSearch,
+    personalSearchDefaults,
+    personalSearchSchema,
+  )
   const items = filterExpenses(data.items, search)
 
   return (
@@ -82,6 +91,7 @@ export function PersonalView({
                   title: 'No matches',
                   description: `No expenses in ${formatMonth(month)} match these filters.`,
                   clearHref,
+                  onClear: clear,
                 }
               : {
                   icon: <Wallet />,

@@ -40,18 +40,26 @@ export const list = query({
   args: {},
   handler: async (ctx) => {
     const { userId } = await requireUser(ctx)
-    const mine = await ctx.db
-      .query('trash')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .order('desc')
-      .take(200)
-    const owned = await ctx.db
-      .query('groups')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(MAX_GROUPS)
+    const [mine, owned, pro] = await Promise.all([
+      ctx.db
+        .query('trash')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .order('desc')
+        .take(200),
+      ctx.db
+        .query('groups')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .take(MAX_GROUPS),
+      isPro(ctx, userId),
+    ])
+    // Only groups with at least one other linked Settlr user can contain
+    // expenses deleted by someone other than the owner.
+    const sharedOwned = owned.filter((group) =>
+      group.members.some((m) => m.userId !== undefined && m.userId !== userId),
+    )
     const others = (
       await Promise.all(
-        owned.map((group) =>
+        sharedOwned.map((group) =>
           ctx.db
             .query('trash')
             .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
@@ -62,7 +70,6 @@ export const list = query({
     )
       .flat()
       .filter((row) => row.userId !== userId)
-    const pro = await isPro(ctx, userId)
     const rows = [...mine, ...others]
       .sort((a, b) => b._creationTime - a._creationTime)
       .slice(0, 200)

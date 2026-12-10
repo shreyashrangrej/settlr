@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Copy, Monitor, Moon, Sun } from 'lucide-react'
@@ -38,6 +38,7 @@ import { COMMIT_SHA, REPO_URL } from '#/lib/site'
 import {
   ACCENTS,
   FONTS,
+  PRO_WEB_FONTS,
   TONES,
   applyAccent,
   applyFont,
@@ -45,6 +46,7 @@ import {
   applyMotion,
   applyTheme,
   applyTone,
+  loadProFont,
   originOf,
   readAccent,
   readFont,
@@ -150,6 +152,11 @@ function AppearanceCard() {
   const [motion, setMotion] = useState<Motion>(readMotion)
   // Accent, tone, font and frame are Pro; theme and motion are for everyone.
   const locked = usePlan().pro !== true
+  // Only download the Pro font previews for viewers who can actually pick them.
+  useEffect(() => {
+    if (locked) return
+    for (const proFont of PRO_WEB_FONTS) loadProFont(proFont)
+  }, [locked])
 
   return (
     <Card>
@@ -285,9 +292,13 @@ function AppearanceCard() {
                     setFont(option.value)
                     applyFont(option.value)
                   }}
-                  // Each choice is drawn in its own font, so the list
-                  // previews them.
-                  style={{ fontFamily: option.family }}
+                  // Each choice is drawn in its own font once unlocked, so
+                  // free users don't download locked Pro web fonts.
+                  style={
+                    !locked || option.value === 'geist' || option.value === 'system'
+                      ? { fontFamily: option.family }
+                      : undefined
+                  }
                   className={cn(
                     'h-8.5 cursor-pointer rounded-lg border bg-card px-3 text-sm font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:h-7.5',
                     selected && 'border-primary bg-primary-soft text-primary hover:bg-primary-soft',

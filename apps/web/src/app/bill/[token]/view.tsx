@@ -44,7 +44,11 @@ export function BillView({ token }: { token: string }) {
   const remove = useAction(useConvexMutation(api.bills.remove), { toastErrors: true })
   const router = useAppRouter()
   const [who, setWho] = useState<string | null>(null)
-  useEffect(() => setWho(readWho(token)), [token])
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    setWho(readWho(token))
+    setUrl(window.location.href)
+  }, [token])
 
   if (isPending) return <Spinner className="mx-auto mt-10" />
   if (!data) {
@@ -63,7 +67,6 @@ export function BillView({ token }: { token: string }) {
     setWho(id)
     saveWho(token, id)
   }
-  const url = typeof window === 'undefined' ? '' : window.location.href
   const shareText = `Tap what you had on “${data.description}” (${data.groupName}): ${url}`
 
   return (
@@ -205,7 +208,7 @@ export function BillView({ token }: { token: string }) {
           <Button
             variant="outline"
             onClick={async () => {
-              await navigator.clipboard?.writeText(url)
+              await navigator.clipboard?.writeText(url || window.location.href)
               toast.success('Link copied')
             }}
           >

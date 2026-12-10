@@ -125,15 +125,18 @@ export const get = query({
     if (!link) return null
     const target = link.groupId ? await groupTarget(ctx, link) : await friendTarget(ctx, link)
     if (!target) return null
-    const upiId =
-      target.currency === 'INR' ? ((await profileOf(ctx, link.userId))?.upiId ?? null) : null
-    let pending = false
-    if (link.groupPaymentId) {
-      pending = Boolean((await ctx.db.get('groupPayments', link.groupPaymentId))?.unconfirmed)
-    } else if (link.friendEntryId) {
-      const entry = await ctx.db.get('friendEntries', link.friendEntryId)
-      pending = Boolean(entry?.kind === 'payment' && entry.unconfirmed)
-    }
+    const [upiId, pending] = await Promise.all([
+      target.currency === 'INR'
+        ? profileOf(ctx, link.userId).then((p) => p?.upiId ?? null)
+        : Promise.resolve(null),
+      link.groupPaymentId
+        ? ctx.db.get('groupPayments', link.groupPaymentId).then((p) => Boolean(p?.unconfirmed))
+        : link.friendEntryId
+          ? ctx.db
+              .get('friendEntries', link.friendEntryId)
+              .then((e) => Boolean(e?.kind === 'payment' && e.unconfirmed))
+          : Promise.resolve(false),
+    ])
     return {
       payeeName: target.payeeName,
       payerName: target.payerName,
@@ -149,7 +152,7 @@ export const get = query({
   },
 })
 
-async function groupTarget(ctx: QueryCtx, link: Doc<'payLinks'>) {
+async function groupTarget(ctx: QueryCtx, link: Doc<'payLinks'>, includeLines = true) {
   const group = link.groupId ? await ctx.db.get('groups', link.groupId) : null
   if (!group) return null
   const payeeId = viewerMemberId(group, link.userId)
@@ -157,24 +160,26 @@ async function groupTarget(ctx: QueryCtx, link: Doc<'payLinks'>) {
   const payer = group.members.find((m) => m.id === link.memberId)
   if (!payee || !payer) return null
   const plan = settleUp(group.members).find((s) => s.from === payer.id && s.to === payee.id)
-  const order = group.members.map((m) => m.id)
   const lines: Array<Line> = []
-  const recent = await ctx.db
-    .query('groupExpenses')
-    .withIndex('by_groupId_and_date', (q) => q.eq('groupId', group._id))
-    .order('desc')
-    .take(200)
-  for (const e of recent) {
-    const share = shares(e, order).get(payer.id) ?? 0
-    if (share === 0 && e.paidBy !== payer.id) continue
-    lines.push({
-      description: e.description,
-      date: e.date,
-      amountCents: e.amountCents,
-      shareCents: share,
-      paidByThem: e.paidBy === payer.id,
-    })
-    if (lines.length >= MAX_LINES) break
+  if (includeLines) {
+    const order = group.members.map((m) => m.id)
+    const recent = await ctx.db
+      .query('groupExpenses')
+      .withIndex('by_groupId_and_date', (q) => q.eq('groupId', group._id))
+      .order('desc')
+      .take(200)
+    for (const e of recent) {
+      const share = shares(e, order).get(payer.id) ?? 0
+      if (share === 0 && e.paidBy !== payer.id) continue
+      lines.push({
+        description: e.description,
+        date: e.date,
+        amountCents: e.amountCents,
+        shareCents: share,
+        paidByThem: e.paidBy === payer.id,
+      })
+      if (lines.length >= MAX_LINES) break
+    }
   }
   return {
     group,
@@ -190,27 +195,29 @@ async function groupTarget(ctx: QueryCtx, link: Doc<'payLinks'>) {
   }
 }
 
-async function friendTarget(ctx: QueryCtx, link: Doc<'payLinks'>) {
+async function friendTarget(ctx: QueryCtx, link: Doc<'payLinks'>, includeLines = true) {
   const friend = link.friendId ? await ctx.db.get('friends', link.friendId) : null
   if (!friend || friend.userId !== link.userId || !link.currency) return null
   const code = link.currency
   const lines: Array<Line> = []
-  const recent = await ctx.db
-    .query('friendEntries')
-    .withIndex('by_friendId_and_date', (q) => q.eq('friendId', friend._id))
-    .order('desc')
-    .take(200)
-  for (const e of recent) {
-    if (e.kind !== 'expense' || e.currency !== code) continue
-    lines.push({
-      description: e.description,
-      date: e.date,
-      amountCents: e.amountCents,
-      // The ledger is the owed person's: their friend's share is the rest.
-      shareCents: e.amountCents - myFriendShare(e),
-      paidByThem: e.paidBy === 'friend',
-    })
-    if (lines.length >= MAX_LINES) break
+  if (includeLines) {
+    const recent = await ctx.db
+      .query('friendEntries')
+      .withIndex('by_friendId_and_date', (q) => q.eq('friendId', friend._id))
+      .order('desc')
+      .take(200)
+    for (const e of recent) {
+      if (e.kind !== 'expense' || e.currency !== code) continue
+      lines.push({
+        description: e.description,
+        date: e.date,
+        amountCents: e.amountCents,
+        // The ledger is the owed person's: their friend's share is the rest.
+        shareCents: e.amountCents - myFriendShare(e),
+        paidByThem: e.paidBy === 'friend',
+      })
+      if (lines.length >= MAX_LINES) break
+    }
   }
   return {
     friend,
@@ -237,7 +244,7 @@ export const markPaid = mutation({
     const date = new Date().toISOString().slice(0, 10)
 
     if (link.groupId) {
-      const target = await groupTarget(ctx, link)
+      const target = await groupTarget(ctx, link, false)
       if (!target) throw gone
       const { group, payee, payer } = target
       if (link.groupPaymentId) {
@@ -282,7 +289,7 @@ export const markPaid = mutation({
       return null
     }
 
-    const target = await friendTarget(ctx, link)
+    const target = await friendTarget(ctx, link, false)
     if (!target) throw gone
     const { friend } = target
     if (link.friendEntryId) {

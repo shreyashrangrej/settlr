@@ -9,7 +9,7 @@ import { downloadCsv } from '#/lib/export'
 import { errorMessage } from '#/lib/errors'
 
 import { convexQuery } from '@convex-dev/react-query'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Ellipsis, Plus, Receipt, User, Users, Wallet } from 'lucide-react'
 
 import { AddMenu } from '#/components/add-menu'
@@ -42,6 +42,7 @@ import { formatMoney, formatMonth, plural } from '@settlr/shared/format'
 import {
   LIST_STEP,
   allExpensesSearchDefaults,
+  allExpensesSearchSchema,
   isFiltered,
   type AllExpensesSearch,
 } from '@settlr/shared/schemas'
@@ -67,14 +68,20 @@ const sourceOptions: Array<Option<AllExpensesSearch['source']>> = [
 export function AllExpensesView({
   month,
   thisMonth,
-  search,
+  search: initialSearch,
 }: {
   month: string
   thisMonth: string
   search: AllExpensesSearch
 }) {
-  const { data } = useSuspenseQuery(
-    convexQuery(api.expenses.month, {
+  const { search, hrefFor, update, replace } = useListSearch(
+    '/expenses',
+    initialSearch,
+    allExpensesSearchDefaults,
+    allExpensesSearchSchema,
+  )
+  const { data } = useQuery({
+    ...convexQuery(api.expenses.month, {
       month,
       q: search.q,
       category: search.category,
@@ -84,8 +91,9 @@ export function AllExpensesView({
       limit: search.limit,
       tag: search.tag,
     }),
-  )
-  const { hrefFor, update } = useListSearch('/expenses', search, allExpensesSearchDefaults)
+    placeholderData: keepPreviousData,
+  })
+  if (!data) return null
   const filtered = isFiltered(search) || search.source !== 'all' || search.tag !== ''
   const total = data.totals.reduce((n, t) => n + t.count, 0)
   const clearHref = hrefFor({
@@ -96,6 +104,7 @@ export function AllExpensesView({
     tag: '',
     limit: LIST_STEP,
   })
+  const moreHref = hrefFor({ ...search, limit: search.limit + LIST_STEP })
 
   return (
     <>
@@ -164,6 +173,7 @@ export function AllExpensesView({
                   title: 'No matches',
                   description: `No expenses in ${formatMonth(month)} match these filters.`,
                   clearHref,
+                  onClear: () => replace(clearHref),
                 }
               : {
                   icon: <Receipt />,
@@ -171,7 +181,8 @@ export function AllExpensesView({
                   description: 'Expenses you add in groups, with friends or for yourself show up here.',
                 })
           }
-          more={data.hasMore && hrefFor({ ...search, limit: search.limit + LIST_STEP })}
+          more={data.hasMore && moreHref}
+          onMore={() => replace(moreHref)}
           note={
             data.truncated && 'This month has a lot of expenses; some sources show only their first ones.'
           }

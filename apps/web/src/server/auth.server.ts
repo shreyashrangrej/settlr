@@ -2,6 +2,7 @@ import 'server-only'
 
 import { convexBetterAuthNextJs } from '@convex-dev/better-auth/nextjs'
 import { ConvexError } from 'convex/values'
+import { cookies } from 'next/headers'
 import { unstable_rethrow } from 'next/navigation'
 import { cache } from 'react'
 
@@ -54,6 +55,20 @@ export type AuthSession = { token: string | null; user: AuthUser | null }
  */
 export const getAuthSession = cache(async (): Promise<AuthSession> => {
   try {
+    // `@convex-dev/better-auth`'s `getToken()` falls back to a server-to-server
+    // HTTP call to Convex whenever `convex_jwt` is absent — even on completely
+    // anonymous requests with no session cookie. Short-circuit immediately when
+    // neither a Better Auth session cookie nor a cached Convex JWT is present.
+    const jar = await cookies()
+    const hasAuthCookie = jar
+      .getAll()
+      .some(
+        (c) =>
+          c.name.includes('better-auth.session_token') ||
+          c.name.includes('better-auth.convex_jwt'),
+      )
+    if (!hasAuthCookie) return { token: null, user: null }
+
     const token = (await getToken()) ?? null
     return { token, user: token ? userFromToken(token) : null }
   } catch (error) {

@@ -247,13 +247,35 @@ export const serveHttp = httpAction(async (ctx, request) => {
     return new Response('Not found', { status: 404 })
   }
   const file = await ctx.runQuery(internal.receipts.fileForLink, { userId, source, expenseId })
-  const blob = file ? await ctx.storage.get(file.storageId) : null
-  if (!file || !blob) return new Response('Not found', { status: 404 })
+  if (!file) return new Response('Not found', { status: 404 })
+  // Storage IDs are immutable per upload; validate ETag after authorization so
+  // revoked viewers still receive 404 while repeat loads skip blob transfer.
+  const etag = `"${file.storageId}"`
+  const ifNoneMatch = request.headers.get('if-none-match')
+  if (
+    ifNoneMatch &&
+    ifNoneMatch
+      .split(',')
+      .some((tag) => tag.trim().replace(/^W\//, '') === etag)
+  ) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        'Cache-Control': 'private, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+      },
+    })
+  }
+  const blob = await ctx.storage.get(file.storageId)
+  if (!blob) return new Response('Not found', { status: 404 })
   const name = file.fileName.replace(/[^\w .()-]/g, '_')
   return new Response(blob, {
     headers: {
       'Content-Type': file.contentType,
       'Content-Disposition': `inline; filename="${name}"`,
+      ETag: etag,
       'Cache-Control': 'private, max-age=300',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',

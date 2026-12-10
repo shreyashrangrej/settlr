@@ -48,23 +48,32 @@ export type Tone = (typeof TONES)[number]['value']
 const DEFAULT_TONE: Tone = 'warm'
 
 /**
- * The UI fonts (`data-font` swaps `--font` in styles.css; the web fonts are
- * loaded by src/app/layout.tsx, and only downloaded once picked). `family`
- * is for drawing each choice in its own font. Geist is the default.
+ * The UI fonts (`data-font` swaps `--font` in styles.css; Geist is bundled by
+ * src/app/layout.tsx, and the Pro web fonts load on demand from `/fonts/*.css`
+ * when selected or previewed by a Pro user). `family` is for drawing each
+ * choice in its own font. Geist is the default.
  */
 export const FONTS = [
   { value: 'geist', label: 'Geist', family: 'var(--font-geist)' },
-  { value: 'inter', label: 'Inter', family: 'var(--font-inter)' },
-  { value: 'manrope', label: 'Manrope', family: 'var(--font-manrope)' },
-  { value: 'jakarta', label: 'Plus Jakarta Sans', family: 'var(--font-jakarta)' },
-  { value: 'dm-sans', label: 'DM Sans', family: 'var(--font-dm-sans)' },
-  { value: 'figtree', label: 'Figtree', family: 'var(--font-figtree)' },
-  { value: 'plex', label: 'IBM Plex Sans', family: 'var(--font-plex)' },
+  { value: 'inter', label: 'Inter', family: "'Inter', var(--font-system)" },
+  { value: 'manrope', label: 'Manrope', family: "'Manrope', var(--font-system)" },
+  { value: 'jakarta', label: 'Plus Jakarta Sans', family: "'Plus Jakarta Sans', var(--font-system)" },
+  { value: 'dm-sans', label: 'DM Sans', family: "'DM Sans', var(--font-system)" },
+  { value: 'figtree', label: 'Figtree', family: "'Figtree', var(--font-system)" },
+  { value: 'plex', label: 'IBM Plex Sans', family: "'IBM Plex Sans', var(--font-system)" },
   { value: 'system', label: 'System', family: 'var(--font-system)' },
 ] as const
 
 export type Font = (typeof FONTS)[number]['value']
 const DEFAULT_FONT: Font = 'geist'
+export const PRO_WEB_FONTS: ReadonlyArray<Font> = [
+  'inter',
+  'manrope',
+  'jakarta',
+  'dm-sans',
+  'figtree',
+  'plex',
+]
 export type Motion = 'system' | 'reduce'
 /** The app frame (sidebar, top bar and rim): the accent tint, or the page's colour. */
 export type Frame = 'tint' | 'plain'
@@ -99,6 +108,13 @@ export const themeInitScript = `(function () {
   var font = read('${FONT_STORAGE_KEY}');
   if (${JSON.stringify(FONTS.map((font) => font.value).filter((value) => value !== DEFAULT_FONT))}.indexOf(font) >= 0) {
     root.setAttribute('data-font', font);
+    if (${JSON.stringify(PRO_WEB_FONTS)}.indexOf(font) >= 0 && !document.querySelector('link[data-pro-font="' + font + '"]')) {
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/fonts/' + font + '.css';
+      link.setAttribute('data-pro-font', font);
+      document.head.appendChild(link);
+    }
   }
 })();`
 
@@ -244,7 +260,19 @@ export function readFont(): Font {
   return FONTS.some((font) => font.value === stored) ? (stored as Font) : DEFAULT_FONT
 }
 
+/** Injects a self-hosted Pro font stylesheet into `<head>` once, on demand. */
+export function loadProFont(font: Font) {
+  if (!PRO_WEB_FONTS.includes(font) || typeof document === 'undefined') return
+  if (document.querySelector(`link[data-pro-font="${font}"]`)) return
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = `/fonts/${font}.css`
+  link.dataset.proFont = font
+  document.head.appendChild(link)
+}
+
 export function applyFont(font: Font) {
+  loadProFont(font)
   write(FONT_STORAGE_KEY, font === DEFAULT_FONT ? null : font)
   withViewTransition(() => {
     if (font === DEFAULT_FONT) delete document.documentElement.dataset.font

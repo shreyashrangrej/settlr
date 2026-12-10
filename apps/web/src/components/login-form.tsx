@@ -1,31 +1,38 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { REGEXP_ONLY_DIGITS } from 'input-otp'
-import { ArrowLeft, ArrowRight, CircleAlert, RotateCw } from 'lucide-react'
+import { ArrowRight, CircleAlert } from 'lucide-react'
 
-import { useSession } from '#/components/providers'
+import { useSession } from '#/components/session-provider'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from '#/components/ui/input-otp'
 import { Label } from '#/components/ui/label'
 import { Spinner } from '#/components/ui/spinner'
-import {
-  authClient,
-  sendEmailOtp,
-  signInWithGoogle,
-  verifyEmailOtp,
-} from '#/lib/auth-client'
-import { OTP_LENGTH, emailOtpRequest, emailOtpVerify } from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
 
 const RESEND_COOLDOWN_S = 30
+const OTP_LENGTH = 6
+// Matches `emailOtpRequest` / `emailOtpVerify` in `@settlr/shared/schemas`
+// without bundling Zod (111 KB) into the anonymous landing page.
+const EMAIL_RE = /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
+const OTP_RE = new RegExp(`^\\d{${OTP_LENGTH}}$`)
+
+// Loaded only after the visitor submits their email address, keeping
+// `input-otp` out of the landing page's initial JS bundle.
+const LazyLoginOtpStep = dynamic(
+  () => import('./login-otp-step').then((m) => m.LoginOtpStep),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid place-items-center py-12">
+        <Spinner className="size-4 text-primary" />
+      </div>
+    ),
+  },
+)
 
 // The sign-in card has no edges: a soft tray (no border, wide corners)
 // holds the form on a raised panel, with a one-line note on the tray below
@@ -72,7 +79,7 @@ function errorMessage(error: unknown) {
  */
 export function LoginForm({ className, next }: { className?: string; next?: string }) {
   const isAuthenticated = useSession().user !== null
-  const { data: session } = authClient.useSession()
+  const [signedIn, setSignedIn] = useState(false)
   const router = useRouter()
   const [step, setStep] = useState<Step>('email')
   const [email, setEmail] = useState('')
@@ -104,13 +111,16 @@ export function LoginForm({ className, next }: { className?: string; next?: stri
 
   async function requestCode(event?: React.FormEvent) {
     event?.preventDefault()
-    const parsed = emailOtpRequest.safeParse({ email: email.trim() })
-    if (!parsed.success) {
-      setFieldError(parsed.error.issues[0]?.message ?? 'Enter a valid email')
+    const trimmed = email.trim()
+    if (!EMAIL_RE.test(trimmed)) {
+      setFieldError('Enter a valid email address')
       return
     }
     setFieldError(null)
-    const sent = await run('send', () => sendEmailOtp(parsed.data.email))
+    const sent = await run('send', async () => {
+      const { sendEmailOtp } = await import('#/lib/auth-client')
+      await sendEmailOtp(trimmed)
+    })
     if (sent) {
       setOtp('')
       setStep('code')
@@ -119,16 +129,22 @@ export function LoginForm({ className, next }: { className?: string; next?: stri
   }
 
   async function verifyCode(code: string) {
-    const parsed = emailOtpVerify.safeParse({ email: email.trim(), otp: code })
-    if (!parsed.success) {
-      setFieldError(parsed.error.issues[0]?.message ?? 'Enter the code')
+    const trimmed = email.trim()
+    if (!EMAIL_RE.test(trimmed)) {
+      setFieldError('Enter a valid email address')
+      return
+    }
+    if (!OTP_RE.test(code)) {
+      setFieldError(`Enter the ${OTP_LENGTH}-digit code`)
       return
     }
     setFieldError(null)
-    const signedIn = await run('verify', () =>
-      verifyEmailOtp(parsed.data.email, parsed.data.otp),
-    )
-    if (signedIn) {
+    const verified = await run('verify', async () => {
+      const { verifyEmailOtp } = await import('#/lib/auth-client')
+      await verifyEmailOtp(trimmed, code)
+    })
+    if (verified) {
+      setSignedIn(true)
       if (next) {
         window.location.assign(next)
         return
@@ -149,7 +165,7 @@ export function LoginForm({ className, next }: { className?: string; next?: stri
   const busy = pending !== null
 
   // Signed in: the home route is redirecting to the dashboard.
-  if (isAuthenticated || session) {
+  if (isAuthenticated || signedIn) {
     return (
       <AuthCard className={className}>
         <p className="flex items-center justify-center gap-2.5 py-14 text-sm text-muted-foreground">
@@ -189,7 +205,12 @@ export function LoginForm({ className, next }: { className?: string; next?: stri
                   'dark:bg-raised dark:hover:bg-[color-mix(in_oklab,var(--surface-3),var(--text)_5%)]',
                 )}
                 disabled={busy}
-                onClick={() => run('google', () => signInWithGoogle(next))}
+                onClick={() =>
+                  run('google', async () => {
+                    const { signInWithGoogle } = await import('#/lib/auth-client')
+                    await signInWithGoogle(next)
+                  })
+                }
               >
                 {pending === 'google' ? <Spinner /> : <GoogleLogo />}
                 Continue with Google
@@ -232,79 +253,19 @@ export function LoginForm({ className, next }: { className?: string; next?: stri
             </div>
           </>
         ) : (
-          <>
-            <header className="grid gap-1.5">
-              <h2 className={authHeadingStyle}>Check your inbox</h2>
-              <p className="text-sm text-pretty text-muted-foreground">
-                Enter the {OTP_LENGTH}-digit code we sent to{' '}
-                <span className="font-medium break-words text-foreground">{email.trim()}</span>.
-              </p>
-            </header>
-
-            <form
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault()
-                void verifyCode(otp)
-              }}
-              className="grid gap-4"
-            >
-              <div className="grid gap-2">
-                <InputOTP
-                  maxLength={OTP_LENGTH}
-                  pattern={REGEXP_ONLY_DIGITS}
-                  value={otp}
-                  onChange={setOtp}
-                  onComplete={(code: string) => void verifyCode(code)}
-                  autoFocus
-                  autoComplete="one-time-code"
-                  aria-label="One-time code"
-                  disabled={pending === 'verify'}
-                  aria-invalid={fieldError ? true : undefined}
-                  containerClassName="w-full"
-                >
-                  <InputOTPGroup className="grid w-full grid-cols-6 gap-2">
-                    {Array.from({ length: OTP_LENGTH }, (_, i) => (
-                      <InputOTPSlot
-                        key={i}
-                        index={i}
-                        aria-invalid={fieldError ? true : undefined}
-                        className="h-12 w-full rounded-lg border border-transparent bg-muted text-xl font-semibold tabular-nums first:rounded-lg first:border-l last:rounded-lg data-[active=true]:bg-field dark:bg-raised dark:data-[active=true]:bg-field"
-                      />
-                    ))}
-                  </InputOTPGroup>
-                </InputOTP>
-                {fieldError && <p className="text-xs text-destructive">{fieldError}</p>}
-              </div>
-
-              <Button
-                type="submit"
-                className={authButtonStyle}
-                disabled={busy || otp.length < OTP_LENGTH}
-              >
-                {pending === 'verify' && <Spinner />}
-                Verify and sign in
-              </Button>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={changeEmail}>
-                  <ArrowLeft />
-                  Different email
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="-mr-2"
-                  disabled={busy || resendIn > 0}
-                  onClick={() => void requestCode()}
-                >
-                  <RotateCw />
-                  {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend code'}
-                </Button>
-              </div>
-            </form>
-          </>
+          <LazyLoginOtpStep
+            email={email}
+            otp={otp}
+            onOtpChange={setOtp}
+            onVerify={(code) => void verifyCode(code)}
+            onChangeEmail={changeEmail}
+            onResend={() => void requestCode()}
+            busy={busy}
+            verifying={pending === 'verify'}
+            resendIn={resendIn}
+            fieldError={fieldError}
+            headingStyle={authHeadingStyle}
+          />
         )}
 
         {error && (

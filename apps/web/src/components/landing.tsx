@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -772,10 +773,10 @@ function PlanCardView({ plan }: { plan: PlanCard }) {
         </p>
         <p className="m-0 text-xs text-muted-foreground">{plan.note}</p>
       </div>
-      <a href={plan.cta.href} className={cn(featured ? primaryLink : outlineLink, 'w-full')}>
+      <Link href={plan.cta.href} className={cn(featured ? primaryLink : outlineLink, 'w-full')}>
         {plan.cta.label}
         <ArrowRight />
-      </a>
+      </Link>
       <ul className="m-0 grid list-none gap-2.5 border-t p-0 pt-5">
         {plan.points.map((point, i) => (
           <li

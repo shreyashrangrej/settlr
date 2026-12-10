@@ -1,17 +1,19 @@
 'use client'
 
+import { useCallback, useMemo } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Search } from 'lucide-react'
+import type { z } from 'zod'
 
 import { useCustomCategories } from '#/components/categories-dialog'
 import { SelectField, type Option } from '#/components/form-fields'
-import { useAppRouter } from '#/components/navigation-progress'
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from '#/components/ui/input-group'
 import { categoryLabel } from '@settlr/shared/format'
-import { searchHref } from '#/lib/search'
+import { parseSearch, searchHref } from '#/lib/search'
 import { cn } from '#/lib/utils'
 import {
   CATEGORIES,
@@ -134,29 +136,49 @@ export function ExpenseFilters<P extends string>({
 type SearchValues = Record<string, string | number>
 
 /**
- * URLs for a list page's search params: `hrefFor` builds one, `update`
- * replaces the current one with a patch. A new filter starts a "show more"
- * list from the top again; `clearHref` drops the filters but keeps the rest
- * (the month, say).
+ * URLs for a list page's search params: `search` tracks the live URL via
+ * `useSearchParams()`, `hrefFor` builds a clean URL, and `update` / `replace`
+ * update the URL shallowly with `history.replaceState` so changing a filter
+ * or sort never triggers a redundant Next.js RSC server round trip.
  */
 export function useListSearch<T extends SearchValues>(
   pathname: string,
-  search: T,
+  initial: T,
   defaults: Partial<T>,
+  schema: z.ZodType<T>,
 ) {
-  const router = useAppRouter()
-  const hrefFor = (next: T) => searchHref(pathname, next, defaults)
-  const reset = ('limit' in search ? { limit: LIST_STEP } : {}) as Partial<T>
-  return {
-    hrefFor,
-    update: (patch: Partial<T>) =>
-      router.replace(hrefFor({ ...search, ...reset, ...patch }), { scroll: false }),
-    clearHref: hrefFor({
-      ...search,
-      ...reset,
-      q: '',
-      category: 'all',
-      paidBy: '',
-    }),
-  }
+  const searchParams = useSearchParams()
+  const queryString = searchParams.toString()
+  const search = useMemo(
+    () =>
+      queryString
+        ? parseSearch(schema, Object.fromEntries(new URLSearchParams(queryString).entries()))
+        : schema.parse({}),
+    [schema, queryString],
+  )
+  const hrefFor = useCallback(
+    (next: T) => searchHref(pathname, next, defaults),
+    [pathname, defaults],
+  )
+  const hasLimit = 'limit' in initial
+  const reset = useMemo(
+    () => (hasLimit ? { limit: LIST_STEP } : {}) as Partial<T>,
+    [hasLimit],
+  )
+  const replace = useCallback((href: string) => {
+    window.history.replaceState(window.history.state, '', href)
+  }, [])
+  const update = useCallback(
+    (patch: Partial<T>) => replace(hrefFor({ ...search, ...reset, ...patch })),
+    [replace, hrefFor, search, reset],
+  )
+  const clearHref = hrefFor({
+    ...search,
+    ...reset,
+    q: '',
+    category: 'all',
+    paidBy: '',
+  })
+  const clear = useCallback(() => replace(clearHref), [replace, clearHref])
+  return { search, hrefFor, update, replace, clearHref, clear }
 }

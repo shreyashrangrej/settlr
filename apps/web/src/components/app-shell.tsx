@@ -77,6 +77,7 @@ export function AppShell({
   const signedIn = user !== null && user.name !== ''
   const [collapsed, toggle] = useCollapsed(sidebarCollapsed)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const isDesktop = useIsDesktop()
   const pathname = usePathname()
 
   // Following a link in the drawer closes it.
@@ -107,7 +108,7 @@ export function AppShell({
           collapsed ? 'w-13' : 'w-63',
         )}
       >
-        <SidebarContent collapsed={collapsed} onToggle={toggle} />
+        {isDesktop && <SidebarContent collapsed={collapsed} onToggle={toggle} />}
       </aside>
 
       <DialogPrimitive.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -141,6 +142,23 @@ export function AppShell({
       <BottomNav onMore={() => setDrawerOpen(true)} />
     </div>
   )
+}
+
+/**
+ * Tracks Tailwind's `lg` breakpoint (`>= 1024px`) so mobile viewports don't
+ * keep a hidden desktop `SidebarContent` tree mounted alongside the drawer.
+ * Defaults to `true` on SSR so desktop renders with zero layout flash.
+ */
+function useIsDesktop() {
+  const [desktop, setDesktop] = useState(true)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    setDesktop(mq.matches)
+    const onChange = (event: MediaQueryListEvent) => setDesktop(event.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return desktop
 }
 
 /** Collapsed or not, remembered in a cookie; Ctrl/⌘+B toggles it. */

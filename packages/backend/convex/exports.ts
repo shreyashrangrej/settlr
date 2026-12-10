@@ -33,63 +33,97 @@ export const range = query({
     }
     const rows: Array<Row> = []
 
-    if (!args.groupId) {
-      const personal = await ctx.db
-        .query('personalExpenses')
-        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', from).lte('date', to))
-        .take(MAX_ROWS + 1)
-      for (const e of personal) {
-        rows.push({
-          date: e.date,
-          type: 'expense',
-          description: e.description,
-          category: e.customCategory?.name ?? e.category,
-          where: 'Personal',
-          paidBy: 'You',
-          amountCents: e.amountCents,
-          currency: e.currency,
-          shareCents: e.amountCents,
-          tags: (e.tags ?? []).join(' '),
-        })
-      }
-      const entries = await ctx.db
-        .query('friendEntries')
-        .withIndex('by_userId_and_date', (q) => q.eq('userId', userId).gte('date', from).lte('date', to))
-        .take(MAX_ROWS + 1)
-      const names = new Map<string, string>()
-      for (const e of entries) {
-        if (!names.has(e.friendId)) {
-          names.set(e.friendId, (await ctx.db.get('friends', e.friendId))?.name ?? 'Friend')
-        }
-        const friend = names.get(e.friendId)!
-        rows.push({
-          date: e.date,
-          type: e.kind,
-          description: e.kind === 'expense' ? e.description : (e.note ?? 'Payment'),
-          category: e.kind === 'expense' ? (e.customCategory?.name ?? e.category) : '',
-          where: friend,
-          paidBy: e.paidBy === 'me' ? 'You' : friend,
-          amountCents: e.amountCents,
-          currency: e.currency,
-          shareCents: e.kind === 'expense' ? myFriendShare(e) : null,
-          tags: e.kind === 'expense' ? (e.tags ?? []).join(' ') : '',
-        })
-      }
+    const [personal, entries, allGroups] = await Promise.all([
+      args.groupId
+        ? Promise.resolve([])
+        : ctx.db
+            .query('personalExpenses')
+            .withIndex('by_userId_and_date', (q) =>
+              q.eq('userId', userId).gte('date', from).lte('date', to),
+            )
+            .take(MAX_ROWS + 1),
+      args.groupId
+        ? Promise.resolve([])
+        : ctx.db
+            .query('friendEntries')
+            .withIndex('by_userId_and_date', (q) =>
+              q.eq('userId', userId).gte('date', from).lte('date', to),
+            )
+            .take(MAX_ROWS + 1),
+      myGroups(ctx, userId),
+    ])
+
+    for (const e of personal) {
+      rows.push({
+        date: e.date,
+        type: 'expense',
+        description: e.description,
+        category: e.customCategory?.name ?? e.category,
+        where: 'Personal',
+        paidBy: 'You',
+        amountCents: e.amountCents,
+        currency: e.currency,
+        shareCents: e.amountCents,
+        tags: (e.tags ?? []).join(' '),
+      })
     }
 
-    const groups = (await myGroups(ctx, userId)).filter(
-      (g) => !args.groupId || g._id === args.groupId,
+    const groups = allGroups
+      .filter((g) => !args.groupId || g._id === args.groupId)
+      .flatMap((group) => {
+        const me = viewerMemberId(group, userId)
+        return me ? [{ group, me }] : []
+      })
+    const uniqueFriendIds = [...new Set(entries.map((e) => e.friendId))]
+
+    const [friendDocs, groupData] = await Promise.all([
+      Promise.all(uniqueFriendIds.map((id) => ctx.db.get('friends', id))),
+      Promise.all(
+        groups.map(async ({ group, me }) => {
+          const [expenses, payments] = await Promise.all([
+            group.expenseCount > 0
+              ? ctx.db
+                  .query('groupExpenses')
+                  .withIndex('by_groupId_and_date', (q) =>
+                    q.eq('groupId', group._id).gte('date', from).lte('date', to),
+                  )
+                  .take(MAX_ROWS + 1)
+              : Promise.resolve([]),
+            ctx.db
+              .query('groupPayments')
+              .withIndex('by_groupId_and_date', (q) =>
+                q.eq('groupId', group._id).gte('date', from).lte('date', to),
+              )
+              .take(MAX_ROWS + 1),
+          ])
+          return { group, me, expenses, payments }
+        }),
+      ),
+    ])
+
+    const names = new Map(
+      uniqueFriendIds.map((id, i) => [id, friendDocs[i]?.name ?? 'Friend'] as const),
     )
-    for (const group of groups) {
-      const me = viewerMemberId(group, userId)
-      if (!me) continue
+    for (const e of entries) {
+      const friend = names.get(e.friendId) ?? 'Friend'
+      rows.push({
+        date: e.date,
+        type: e.kind,
+        description: e.kind === 'expense' ? e.description : (e.note ?? 'Payment'),
+        category: e.kind === 'expense' ? (e.customCategory?.name ?? e.category) : '',
+        where: friend,
+        paidBy: e.paidBy === 'me' ? 'You' : friend,
+        amountCents: e.amountCents,
+        currency: e.currency,
+        shareCents: e.kind === 'expense' ? myFriendShare(e) : null,
+        tags: e.kind === 'expense' ? (e.tags ?? []).join(' ') : '',
+      })
+    }
+
+    for (const { group, me, expenses, payments } of groupData) {
       const order = group.members.map((m) => m.id)
       const nameOf = (id: string) =>
         id === me ? 'You' : (group.members.find((m) => m.id === id)?.name ?? 'Former member')
-      const expenses = await ctx.db
-        .query('groupExpenses')
-        .withIndex('by_groupId_and_date', (q) => q.eq('groupId', group._id).gte('date', from).lte('date', to))
-        .take(MAX_ROWS + 1)
       for (const e of expenses) {
         rows.push({
           date: e.date,
@@ -104,10 +138,6 @@ export const range = query({
           tags: (e.tags ?? []).join(' '),
         })
       }
-      const payments = await ctx.db
-        .query('groupPayments')
-        .withIndex('by_groupId_and_date', (q) => q.eq('groupId', group._id).gte('date', from).lte('date', to))
-        .take(MAX_ROWS + 1)
       for (const p of payments) {
         rows.push({
           date: p.date,

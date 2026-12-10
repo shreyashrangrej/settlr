@@ -35,6 +35,19 @@ export default defineSchema({
     email: v.optional(v.string()),
     // Currency code -> cents. Positive: the friend owes you.
     balances: v.record(v.string(), v.number()),
+    // Currency code -> running shared expense totals so `friends.summary`
+    // reads 1 doc instead of scanning up to 2,001 `friendEntries`. Optional
+    // for backwards compatibility with pre-existing rows before backfill.
+    expenseSummary: v.optional(
+      v.record(
+        v.string(),
+        v.object({
+          count: v.number(),
+          totalCents: v.number(),
+          shareCents: v.number(),
+        }),
+      ),
+    ),
     lastActivityAt: v.number(),
     // Set once a friend request is accepted: the friend's user id and their
     // row for you.

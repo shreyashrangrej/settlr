@@ -128,15 +128,17 @@ export async function syncMemberships(ctx: MutationCtx, group: Doc<'groups'>) {
 
 // The groups a user owns or is a linked member of, newest first.
 export async function myGroups(ctx: QueryCtx, userId: string) {
-  const owned = await ctx.db
-    .query('groups')
-    .withIndex('by_userId', (q) => q.eq('userId', userId))
-    .order('desc')
-    .take(MAX_GROUPS)
-  const memberships = await ctx.db
-    .query('groupMembers')
-    .withIndex('by_userId', (q) => q.eq('userId', userId))
-    .take(MAX_GROUPS)
+  const [owned, memberships] = await Promise.all([
+    ctx.db
+      .query('groups')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .order('desc')
+      .take(MAX_GROUPS),
+    ctx.db
+      .query('groupMembers')
+      .withIndex('by_userId', (q) => q.eq('userId', userId))
+      .take(MAX_GROUPS),
+  ])
   const joined = await Promise.all(
     memberships.map((m) => ctx.db.get('groups', m.groupId)),
   )
@@ -176,18 +178,19 @@ export const get = query({
     const group = await findGroup(ctx, userId, args.groupId)
     if (!group) return null
     const isOwner = group.userId === userId
-    const upi = await upiIds(
-      ctx,
-      group.members.flatMap((m) => memberUserId(group, m) ?? []),
-    )
-    const invited = new Set(
-      (
-        await ctx.db
-          .query('groupInvites')
-          .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
-          .take(MAX_MEMBERS * 2)
-      ).map((i) => i.memberId),
-    )
+    const [upi, inviteRows] = await Promise.all([
+      group.currency === 'INR'
+        ? upiIds(
+            ctx,
+            group.members.flatMap((m) => memberUserId(group, m) ?? []),
+          )
+        : Promise.resolve(new Map<string, string>()),
+      ctx.db
+        .query('groupInvites')
+        .withIndex('by_groupId', (q) => q.eq('groupId', group._id))
+        .take(MAX_MEMBERS * 2),
+    ])
+    const invited = new Set(inviteRows.map((i) => i.memberId))
     return {
       id: group._id,
       name: group.name,

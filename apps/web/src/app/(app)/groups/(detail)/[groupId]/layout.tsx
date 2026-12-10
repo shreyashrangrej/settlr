@@ -20,13 +20,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // refetch. Its pages (expenses, insights, edit) render inside.
 export default async function GroupLayout({ params, children }: Props) {
   const { groupId } = await params
-  const [group, payments] = await Promise.all([
+  const [group, payments, openBills] = await Promise.all([
     prefetchQuery(api.groups.get, { groupId }),
     prefetchQuery(api.groups.payments, { groupId }),
+    prefetchQuery(api.bills.open, { groupId }),
   ])
   if (!group.data) notFound()
   return (
-    <Prefetched queries={[group.entry, payments.entry]}>
+    <Prefetched queries={[group.entry, payments.entry, openBills.entry]}>
       <GroupLayoutView>{children}</GroupLayoutView>
     </Prefetched>
   )

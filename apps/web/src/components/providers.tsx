@@ -1,41 +1,20 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ConvexBetterAuthProvider } from '@convex-dev/better-auth/react'
 import { ConvexQueryClient } from '@convex-dev/react-query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { usePathname } from 'next/navigation'
 
+import {
+  HasProvidersContext,
+  SessionProvider,
+  canGoBack,
+  useSession,
+  type Session,
+} from '#/components/session-provider'
 import { authClient } from '#/lib/auth-client'
-import type { AuthUser } from '#/lib/types'
 
-export type Session = { token: string | null; user: AuthUser | null }
-
-const SessionContext = createContext<Session>({ token: null, user: null })
-
-/**
- * The signed-in user, from the root layout (null when signed out). It's
- * read on the server for every request, so the server and first client
- * render agree; `router.refresh()` loads it again.
- */
-export function useSession() {
-  return useContext(SessionContext)
-}
-
-// How many pages this tab has shown in the app, so the back button knows
-// whether "back" stays inside it.
-let pagesVisited = 0
-export function canGoBack() {
-  return pagesVisited > 1
-}
-
-function PageCounter() {
-  const pathname = usePathname()
-  useEffect(() => {
-    pagesVisited += 1
-  }, [pathname])
-  return null
-}
+export { canGoBack, useSession, type Session }
 
 /**
  * Convex queries run through TanStack Query: server components prefetch
@@ -80,10 +59,9 @@ export function Providers({
       initialToken={session.token}
     >
       <QueryClientProvider client={queryClient}>
-        <SessionContext value={session}>
-          <PageCounter />
-          {children}
-        </SessionContext>
+        <HasProvidersContext value={true}>
+          <SessionProvider session={session}>{children}</SessionProvider>
+        </HasProvidersContext>
       </QueryClientProvider>
     </ConvexBetterAuthProvider>
   )

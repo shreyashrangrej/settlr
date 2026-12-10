@@ -97,6 +97,7 @@ export function ReceiptView({ source, expenseId }: { source: string; expenseId: 
               <img
                 src={receipt.url}
                 alt={`Receipt for ${expense.description}`}
+                decoding="async"
                 className="max-h-[75vh] w-auto max-w-full rounded-md object-contain"
               />
             </div>

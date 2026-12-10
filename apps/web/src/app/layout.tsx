@@ -1,22 +1,12 @@
 import type { Metadata, Viewport } from 'next'
-import {
-  DM_Sans,
-  Figtree,
-  Geist,
-  Geist_Mono,
-  IBM_Plex_Sans,
-  Inter,
-  Manrope,
-  Plus_Jakarta_Sans,
-} from 'next/font/google'
+import { Geist, Geist_Mono } from 'next/font/google'
 import { cookies } from 'next/headers'
 import { Suspense } from 'react'
 
-import { AppShell } from '#/components/app-shell'
-import { NameForm } from '#/components/name-form'
 import { NavigationProgress } from '#/components/navigation-progress'
-import { Providers } from '#/components/providers'
-import { Toaster } from '#/components/ui/sonner'
+import { NameGateLoader, SignedInShellLoader } from '#/components/root-loaders'
+import { SessionProvider } from '#/components/session-provider'
+import { SiteHeader } from '#/components/site-header'
 import { SIDEBAR_COOKIE } from '#/lib/sidebar'
 import { themeInitScript } from '#/lib/theme'
 import { getAuthSession } from '#/server/auth.server'
@@ -30,42 +20,17 @@ export const metadata: Metadata = {
 }
 
 // Gr8r Studio's type: Geist for the UI and Geist Mono for codes and key
-// hints (`--font` and `--mono` in styles.css read these variables).
+// hints (`--font` and `--mono` in styles.css read these variables). The six
+// Pro fonts are self-hosted under `/fonts/*.css` and loaded on demand by
+// `themeInitScript` / `applyFont()` (src/lib/theme.ts) so non-Pro users never
+// pay the CSS or network cost of unused `@font-face` rules.
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist', display: 'swap' })
 const geistMono = Geist_Mono({
   subsets: ['latin'],
   variable: '--font-geist-mono',
   display: 'swap',
 })
-
-// The other UI fonts, picked in Settings → Appearance (`data-font` swaps
-// `--font`). Not preloaded: the browser only downloads a font once the page
-// uses it.
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap', preload: false })
-const manrope = Manrope({
-  subsets: ['latin'],
-  variable: '--font-manrope',
-  display: 'swap',
-  preload: false,
-})
-const plex = IBM_Plex_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-plex',
-  display: 'swap',
-  preload: false,
-})
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  variable: '--font-jakarta',
-  display: 'swap',
-  preload: false,
-})
-const dmSans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans', display: 'swap', preload: false })
-const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap', preload: false })
-const fontVariables = [geist, geistMono, inter, manrope, jakarta, dmSans, figtree, plex]
-  .map((font) => font.variable)
-  .join(' ')
+const fontVariables = `${geist.variable} ${geistMono.variable}`
 
 // Phone browsers tint their toolbar to match the page (`--bg` in
 // styles.css, warm tone). It follows the system setting, which is the
@@ -89,13 +54,36 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // New email-code accounts have no name yet. Ask for it before showing any
   // page; the top bar stays so they can still sign out.
   const needsName = user !== null && user.name === ''
-  const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed'
+  const signedIn = user !== null && !needsName
+  const sidebarCollapsed = signedIn
+    ? (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed'
+    : false
+
+  const convexOrigins = [
+    ...new Set(
+      [process.env.NEXT_PUBLIC_CONVEX_URL, process.env.NEXT_PUBLIC_CONVEX_SITE_URL]
+        .filter((u): u is string => Boolean(u))
+        .flatMap((u) => {
+          try {
+            return [new URL(u).origin]
+          } catch {
+            return []
+          }
+        }),
+    ),
+  ]
 
   return (
     // The theme script adds `.dark` to <html> before hydration, so its class
     // is expected to differ from the server render.
     <html lang="en" className={fontVariables} suppressHydrationWarning>
       <head>
+        {convexOrigins.map((origin) => (
+          <link key={`pc-${origin}`} rel="preconnect" href={origin} crossOrigin="" />
+        ))}
+        {convexOrigins.map((origin) => (
+          <link key={`dp-${origin}`} rel="dns-prefetch" href={origin} />
+        ))}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body>
@@ -103,12 +91,22 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Suspense>
           <NavigationProgress />
         </Suspense>
-        <Providers session={session}>
-          <AppShell sidebarCollapsed={sidebarCollapsed}>
-            {needsName ? <NameForm email={user.email} /> : children}
-          </AppShell>
-          <Toaster position="bottom-right" />
-        </Providers>
+        {signedIn ? (
+          <SignedInShellLoader session={session} sidebarCollapsed={sidebarCollapsed}>
+            {children}
+          </SignedInShellLoader>
+        ) : (
+          <SessionProvider session={session}>
+            {needsName ? (
+              <NameGateLoader email={user.email} />
+            ) : (
+              <>
+                <SiteHeader />
+                <main className="app-shell">{children}</main>
+              </>
+            )}
+          </SessionProvider>
+        )}
       </body>
     </html>
   )

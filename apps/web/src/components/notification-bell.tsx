@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
@@ -35,26 +35,34 @@ const PREVIEW = 5
 export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const { data: count = 0 } = useQuery(convexQuery(api.notifications.unreadCount, {}))
-  const { data } = useQuery(convexQuery(api.notifications.list, { limit: PREVIEW }))
+  // Only subscribe to the notification feed while the dropdown is open; the
+  // badge uses the lightweight `unreadCount` query on every page.
+  const { data } = useQuery({
+    ...convexQuery(api.notifications.list, { limit: PREVIEW }),
+    enabled: open,
+  })
   const markAllRead = useConvexMutation(api.notifications.markAllRead)
   // What was unread when the dropdown opened stays highlighted while it's
   // open, even though opening it marks everything read.
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  const markedThisOpenRef = useRef(false)
   const label = count > 0 ? `Notifications (${count > 99 ? '99+' : count} new)` : 'Notifications'
   const close = () => setOpen(false)
 
+  useEffect(() => {
+    if (!open) {
+      markedThisOpenRef.current = false
+      return
+    }
+    if (!data || markedThisOpenRef.current) return
+    markedThisOpenRef.current = true
+    const unread = data.items.filter((n) => !n.read)
+    setFresh(new Set(unread.map((n) => n.id)))
+    if (count > 0 || unread.length > 0) void markAllRead({})
+  }, [open, data, count, markAllRead])
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next && data) {
-          const unread = data.items.filter((n) => !n.read)
-          setFresh(new Set(unread.map((n) => n.id)))
-          if (count > 0) void markAllRead({})
-        }
-        setOpen(next)
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <Button

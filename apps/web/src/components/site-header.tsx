@@ -3,10 +3,9 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 
-import { AccountMenu } from '#/components/account-menu'
 import { GitHubMark, Logo } from '#/components/brand'
 import { NavLink } from '#/components/nav-link'
-import { useSession } from '#/components/providers'
+import { useSession } from '#/components/session-provider'
 import { ThemeToggle } from '#/components/theme-toggle'
 import { buttonVariants } from '#/components/ui/button'
 import { DOCS_URL, REPO_URL } from '#/lib/site'
@@ -15,11 +14,13 @@ import { cn } from '#/lib/utils'
 /**
  * The top bar of the signed-out pages (and of the "what's your name" step):
  * logo, docs, the source on GitHub, settings, theme and, once signed in, the
- * account menu. The signed-in app has the sidebar instead (see
- * app-shell.tsx). It has no edge: at the top of the page it's see-through,
- * and once the page scrolls under it, it frosts over with a soft shadow.
+ * account menu (passed via `account` so signed-out pages don't bundle
+ * `AccountMenu` / Base UI Menu). The signed-in app has the sidebar instead
+ * (see app-shell.tsx). It has no edge: at the top of the page it's
+ * see-through, and once the page scrolls under it, it frosts over with a soft
+ * shadow.
  */
-export function SiteHeader() {
+export function SiteHeader({ account }: { account?: React.ReactNode } = {}) {
   const { user } = useSession()
   const scrolled = useScrolled()
 
@@ -61,7 +62,7 @@ export function SiteHeader() {
             </NavLink>
           )}
           <ThemeToggle />
-          <AccountMenu />
+          {account}
         </nav>
       </div>
     </header>

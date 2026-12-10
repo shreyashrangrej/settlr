@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { api } from './_generated/api'
+import { api, internal } from './_generated/api'
 import { as, givePro, setup, today } from './test.setup'
 import { REMINDER_EMAILS_PER_DAY } from './usage'
 
@@ -238,5 +238,82 @@ describe('a single entry', () => {
     expect(await alice.query(api.friends.entry, { friendId: otherFriend, entryId })).toBeNull()
     expect(await alice.query(api.friends.entry, { friendId, entryId: 'not-an-id' })).toBeNull()
     expect(await as(t, 'Mallory').query(api.friends.entry, { friendId, entryId })).toBeNull()
+  })
+})
+
+describe('denormalized friend summary', () => {
+  test('tracks add, edit, currency change, delete, restore, and legacy backfill accurately', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const friendId = await alice.mutation(api.friends.create, { name: 'Sam' })
+    expect(await alice.query(api.friends.summary, { friendId })).toEqual({
+      totals: [],
+      truncated: false,
+    })
+
+    const e1 = await alice.mutation(api.friends.addExpense, {
+      friendId,
+      ...dinner,
+      amountCents: 2000,
+      paidBy: 'me',
+      split: 'equal',
+    })
+    // Payments don't count toward expense summary.
+    await alice.mutation(api.friends.addPayment, {
+      friendId,
+      amountCents: 500,
+      currency: 'USD',
+      paidBy: 'friend',
+      date: today(),
+    })
+    expect(await alice.query(api.friends.summary, { friendId })).toEqual({
+      totals: [{ currency: 'USD', count: 1, totalCents: 2000, shareCents: 1000 }],
+      truncated: false,
+    })
+
+    // Edit changes currency and amount.
+    await alice.mutation(api.friends.updateExpense, {
+      entryId: e1,
+      description: 'Train',
+      amountCents: 3000,
+      currency: 'EUR',
+      category: 'transport',
+      paidBy: 'friend',
+      split: 'full',
+      date: today(),
+      receiptId: null,
+    })
+    expect(await alice.query(api.friends.summary, { friendId })).toEqual({
+      totals: [{ currency: 'EUR', count: 1, totalCents: 3000, shareCents: 3000 }],
+      truncated: false,
+    })
+
+    // Delete moves to trash and zeroes out summary; restore brings it back.
+    const trashId = await alice.mutation(api.friends.removeEntry, { entryId: e1 })
+    expect(await alice.query(api.friends.summary, { friendId })).toEqual({
+      totals: [],
+      truncated: false,
+    })
+    await alice.mutation(api.trash.restore, { trashId: trashId! })
+    expect(await alice.query(api.friends.summary, { friendId })).toEqual({
+      totals: [{ currency: 'EUR', count: 1, totalCents: 3000, shareCents: 3000 }],
+      truncated: false,
+    })
+
+    // Legacy rows without `expenseSummary` still compute accurately and backfill cleanly.
+    await t.run((ctx) => ctx.db.patch('friends', friendId, { expenseSummary: undefined }))
+    expect(await alice.query(api.friends.summary, { friendId })).toEqual({
+      totals: [{ currency: 'EUR', count: 1, totalCents: 3000, shareCents: 3000 }],
+      truncated: false,
+    })
+    await t.mutation(internal.friends.backfillSummary, {})
+    const doc = await t.run((ctx) => ctx.db.get('friends', friendId))
+    expect(doc?.expenseSummary).toEqual({
+      EUR: { count: 1, totalCents: 3000, shareCents: 3000 },
+    })
+    expect(await alice.query(api.friends.summary, { friendId })).toEqual({
+      totals: [{ currency: 'EUR', count: 1, totalCents: 3000, shareCents: 3000 }],
+      truncated: false,
+    })
   })
 })

@@ -20,10 +20,25 @@ const nextConfig: NextConfig = {
   // compiler rather than be required by Node directly. `@settlr/shared` is
   // TypeScript source from this monorepo.
   transpilePackages: ['@convex-dev/better-auth', '@settlr/shared'],
+  reactCompiler: true,
+  experimental: {
+    turbopackRustReactCompiler: true,
+    optimizePackageImports: ['@base-ui/react', '@settlr/shared'],
+  },
   env: { NEXT_PUBLIC_COMMIT_SHA: commitSha() },
   poweredByHeader: false,
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }]
+    return [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      {
+        source: '/favicon.svg',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/fonts/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ]
   },
 }
 

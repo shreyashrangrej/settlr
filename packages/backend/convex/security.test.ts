@@ -211,14 +211,23 @@ describe('receipt links', () => {
     const ok = await t.fetch(pathOf(receipt!.url))
     expect(ok.status).toBe(200)
     expect(ok.headers.get('content-type')).toBe('image/png')
+    const etag = ok.headers.get('etag')
+    expect(etag).toBeTruthy()
     expect(await ok.text()).toBe('fake png')
+
+    // Conditional revalidation returns 304 without re-transferring the blob.
+    const cached = await t.fetch(pathOf(receipt!.url), {
+      headers: { 'If-None-Match': etag! },
+    })
+    expect(cached.status).toBe(304)
+    expect(cached.headers.get('etag')).toBe(etag)
 
     // A tampered link (someone else's id) is refused.
     const forged = new URL(receipt!.url)
     forged.searchParams.set('u', 'test|cara')
     expect((await t.fetch(pathOf(forged.toString()))).status).toBe(404)
 
-    // Alice unlinks Bob: his old link no longer works.
+    // Alice unlinks Bob: his old link no longer works (even with a cached ETag).
     await alice.mutation(api.groups.update, {
       groupId,
       name: 'Flat',
@@ -230,6 +239,9 @@ describe('receipt links', () => {
       ],
     })
     expect((await t.fetch(pathOf(receipt!.url))).status).toBe(404)
+    expect(
+      (await t.fetch(pathOf(receipt!.url), { headers: { 'If-None-Match': etag! } })).status,
+    ).toBe(404)
   })
 })
 

@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
   BellRing,
@@ -87,6 +87,7 @@ import {
   LIST_STEP,
   friendPaymentInput,
   friendSearchDefaults,
+  friendSearchSchema,
   isFiltered,
   type Currency,
   type FriendPaymentInput,
@@ -105,20 +106,28 @@ type FriendDetail = NonNullable<FunctionReturnType<typeof api.friends.get>>
  * length (`search`) live in the URL, like a group's expenses; `search.tab`
  * is the form the side panel starts on.
  */
-export function FriendView({ friendId, search }: { friendId: string; search: FriendSearch }) {
+export function FriendView({
+  friendId,
+  search: initialSearch,
+}: {
+  friendId: string
+  search: FriendSearch
+}) {
+  const { search, hrefFor, update, replace, clearHref, clear } = useListSearch(
+    `/friends/${friendId}`,
+    initialSearch,
+    friendSearchDefaults,
+    friendSearchSchema,
+  )
   const { tab, ...filter } = search
   const { data: friend } = useSuspenseQuery(
     convexQuery(api.friends.get, { friendId }),
   )
   const { data: summary } = useSuspenseQuery(convexQuery(api.friends.summary, { friendId }))
-  const { data: ledger } = useSuspenseQuery(
-    convexQuery(api.friends.entries, { friendId, ...filter }),
-  )
-  const { hrefFor, update, clearHref } = useListSearch(
-    `/friends/${friendId}`,
-    search,
-    friendSearchDefaults,
-  )
+  const { data: ledger } = useQuery({
+    ...convexQuery(api.friends.entries, { friendId, ...filter }),
+    placeholderData: keepPreviousData,
+  })
 
   // Deleted while open (here or in another tab).
   if (!friend) {
@@ -133,6 +142,8 @@ export function FriendView({ friendId, search }: { friendId: string; search: Fri
       </Empty>
     )
   }
+  if (!ledger) return null
+  const moreHref = hrefFor({ ...search, limit: search.limit + LIST_STEP })
 
   // A currency they owe you in, for "Request".
   const owedCurrency = (Object.keys(friend.balances) as Array<Currency>).find(
@@ -228,6 +239,7 @@ export function FriendView({ friendId, search }: { friendId: string; search: Fri
                   title: 'No matches',
                   description: 'Nothing matches these filters.',
                   clearHref,
+                  onClear: clear,
                 }
               : {
                   icon: <Receipt />,
@@ -235,7 +247,8 @@ export function FriendView({ friendId, search }: { friendId: string; search: Fri
                   description: `Add an expense you shared with ${friend.name}.`,
                 })
           }
-          more={ledger.hasMore && hrefFor({ ...search, limit: search.limit + LIST_STEP })}
+          more={ledger.hasMore && moreHref}
+          onMore={() => replace(moreHref)}
         >
           <ExpenseTable columns={['Paid by', 'Split']}>
             {ledger.items.map((entry) => (

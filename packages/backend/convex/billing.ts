@@ -88,24 +88,24 @@ export function returnOrigin(origin: string | undefined) {
   return matches ? asked : site
 }
 
+/**
+ * Whether the caller currently has Settlr Pro. Reads only `subscriptions`
+ * (never `usage`), so AI chat/scan usage updates don't invalidate the app
+ * shell or Pro badges.
+ */
+export const plan = query({
+  args: {},
+  handler: async (ctx) => {
+    const { userId } = await requireUser(ctx)
+    return { pro: await isPro(ctx, userId) }
+  },
+})
+
 /** Your plan, your subscription and how much of the free AI you've used. */
 export const status = query({
   args: {},
   handler: async (ctx) => {
     const { userId } = await requireUser(ctx)
-    const subscriptions = await ctx.db
-      .query('subscriptions')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .take(20)
-    // The one giving access, else the latest.
-    const current =
-      subscriptions.find((s) => s.access) ??
-      subscriptions.sort((a, b) => b.eventAt - a.eventAt)[0] ??
-      null
-    const customer = await ctx.db
-      .query('billingCustomers')
-      .withIndex('by_userId', (q) => q.eq('userId', userId))
-      .unique()
     const used = async (kind: 'chat' | 'scan') => {
       const row = await ctx.db
         .query('usage')
@@ -115,6 +115,23 @@ export const status = query({
       // the clock).
       return row ? { count: row.count, resetsAt: row.windowStart + MONTH } : null
     }
+    const [subscriptions, customer, assistant, scans] = await Promise.all([
+      ctx.db
+        .query('subscriptions')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .take(20),
+      ctx.db
+        .query('billingCustomers')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .unique(),
+      used('chat'),
+      used('scan'),
+    ])
+    // The one giving access, else the latest.
+    const current =
+      subscriptions.find((s) => s.access) ??
+      subscriptions.sort((a, b) => b.eventAt - a.eventAt)[0] ??
+      null
     return {
       pro: subscriptions.some((s) => s.access),
       available: Boolean(env.DODO_PAYMENTS_API_KEY && products()),
@@ -134,7 +151,7 @@ export const status = query({
         aiPerDay: AI_PER_DAY,
         freeRestoreDays: FREE_RESTORE_DAYS,
       },
-      usage: { assistant: await used('chat'), scans: await used('scan') },
+      usage: { assistant, scans },
     }
   },
 })

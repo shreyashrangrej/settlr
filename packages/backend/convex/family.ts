@@ -10,7 +10,7 @@ import { familyMembers, memberTag } from './lib/family'
 import * as input from './lib/input'
 import { requirePro } from './lib/plan'
 import { familyRelation } from './lib/validators'
-import { expenseView, memberMap, summarize } from './personal'
+import { expenseView, summarize } from './personal'
 
 // Family members (Settlr Pro): the people you pay for, like a parent or a
 // child. An expense for one is a personal expense with `familyMemberId`:
@@ -55,13 +55,19 @@ export const overview = query({
     const { userId } = await requireUser(ctx)
     const month = input.isoMonth(args.month)
     const members = await familyMembers(ctx, userId)
+    const perMember = await Promise.all(
+      members.map((member) =>
+        expensesFor(ctx, member._id, month).then((items) => ({
+          member,
+          items: items.slice(0, MAX_PER_MONTH),
+        })),
+      ),
+    )
     const all: Array<Doc<'personalExpenses'>> = []
-    const rows = []
-    for (const member of members) {
-      const items = (await expensesFor(ctx, member._id, month)).slice(0, MAX_PER_MONTH)
+    const rows = perMember.map(({ member, items }) => {
       all.push(...items)
-      rows.push({ ...memberTag(member), count: items.length, totals: summarize(items).totals })
-    }
+      return { ...memberTag(member), count: items.length, totals: summarize(items).totals }
+    })
     return { month, members: rows, totals: summarize(all).totals, count: all.length }
   },
 })
@@ -80,9 +86,12 @@ export const member = query({
     const month = input.isoMonth(args.month)
     const rows = await expensesFor(ctx, row._id, month)
     const items = rows.slice(0, MAX_PER_MONTH)
-    const members = await memberMap(ctx, userId)
+    // Every returned expense has `familyMemberId === row._id`, so we already
+    // have the member tag without scanning the full `familyMembers` table.
+    const tag = memberTag(row)
+    const members = new Map<string, typeof tag>([[row._id, tag]])
     return {
-      member: memberTag(row),
+      member: tag,
       month,
       items: items.map((e) => expenseView(e, members)),
       truncated: rows.length > MAX_PER_MONTH,

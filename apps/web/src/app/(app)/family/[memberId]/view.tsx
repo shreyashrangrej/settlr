@@ -25,6 +25,7 @@ import { formatMonth } from '@settlr/shared/format'
 import {
   FAMILY_RELATION_LABELS,
   personalSearchDefaults,
+  personalSearchSchema,
   type PersonalSearch,
 } from '@settlr/shared/schemas'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
@@ -38,7 +39,7 @@ export function FamilyMemberView({
   memberId,
   month,
   thisMonth,
-  search,
+  search: initialSearch,
 }: {
   memberId: string
   month: string
@@ -47,7 +48,12 @@ export function FamilyMemberView({
 }) {
   const { data } = useSuspenseQuery(convexQuery(api.family.member, { memberId, month }))
   const path = `/family/${memberId}` as const
-  const { update, clearHref } = useListSearch(path, search, personalSearchDefaults)
+  const { search, update, clearHref, clear } = useListSearch(
+    path,
+    initialSearch,
+    personalSearchDefaults,
+    personalSearchSchema,
+  )
   // Removed (in another tab): the page goes back to the list.
   if (!data) return null
   const { member } = data
@@ -94,6 +100,7 @@ export function FamilyMemberView({
                   title: 'No matches',
                   description: `No expenses in ${formatMonth(month)} match these filters.`,
                   clearHref,
+                  onClear: clear,
                 }
               : {
                   icon: <Wallet />,

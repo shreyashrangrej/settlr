@@ -49,26 +49,50 @@ export const list = query({
       .query('recurring')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
       .take(MAX_RECURRING)
-    const out = []
-    for (const r of rows) {
+    const friendIds = [
+      ...new Set(rows.flatMap((r) => (r.friendId ? [r.friendId] : []))),
+    ]
+    const groupIds = [
+      ...new Set(rows.flatMap((r) => (!r.friendId && r.groupId ? [r.groupId] : []))),
+    ]
+    const memberIds = [
+      ...new Set(
+        rows.flatMap((r) =>
+          !r.friendId && !r.groupId && r.familyMemberId ? [r.familyMemberId] : [],
+        ),
+      ),
+    ]
+    const [friendDocs, groupDocs, memberDocs] = await Promise.all([
+      Promise.all(friendIds.map((id) => ctx.db.get('friends', id))),
+      Promise.all(groupIds.map((id) => ctx.db.get('groups', id))),
+      Promise.all(memberIds.map((id) => ctx.db.get('familyMembers', id))),
+    ])
+    const friendsById = new Map(
+      friendDocs.filter((f) => f !== null).map((f) => [f._id, f]),
+    )
+    const groupsById = new Map(
+      groupDocs.filter((g) => g !== null).map((g) => [g._id, g]),
+    )
+    const membersById = new Map(
+      memberDocs.filter((m) => m !== null).map((m) => [m._id, m]),
+    )
+    const out = rows.map((r) => {
       let where: string | null = null
       let href = '/personal'
       if (r.friendId) {
-        const friend = await ctx.db.get('friends', r.friendId)
-        where = friend?.name ?? 'A removed friend'
+        where = friendsById.get(r.friendId)?.name ?? 'A removed friend'
         href = `/friends/${r.friendId}`
       } else if (r.groupId) {
-        const group = await ctx.db.get('groups', r.groupId)
-        where = group?.name ?? 'A deleted group'
+        where = groupsById.get(r.groupId)?.name ?? 'A deleted group'
         href = `/groups/${r.groupId}`
       } else if (r.familyMemberId) {
-        const member = await ctx.db.get('familyMembers', r.familyMemberId)
+        const member = membersById.get(r.familyMemberId)
         if (member) {
           where = `For ${member.name}`
           href = `/family/${member._id}`
         }
       }
-      out.push({
+      return {
         id: r._id,
         kind: r.kind,
         description: r.description,
@@ -81,8 +105,8 @@ export const list = query({
         paused: r.paused,
         where,
         href,
-      })
-    }
+      }
+    })
     return out.sort((a, b) => a.nextDate.localeCompare(b.nextDate))
   },
 })

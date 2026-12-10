@@ -14,15 +14,34 @@ export const metadata: Metadata = { title: 'Dashboard · Settlr' }
 // month and date are read here so the server and client render the same day.
 export default async function DashboardPage() {
   const month = currentMonth()
-  const queries = await Promise.all([
+  const today = todayIsoDate()
+  const groupsPromise = prefetchQuery(api.groups.list, {})
+  // Chain QuickSplit's default active group off `groups.list` inside the same
+  // parallel batch so it runs concurrently with `expenses.month` and avoids a
+  // post-hydration client waterfall / layout jump.
+  const quickSplitGroupPromise = groupsPromise.then((res) => {
+    const firstActive = res.data.find((g) => !g.archived)
+    return firstActive ? prefetchQuery(api.groups.get, { groupId: firstActive.id }) : null
+  })
+  const [friends, groups, recent, budgets, upcoming, quickSplitGroup] = await Promise.all([
     prefetchQuery(api.friends.list, {}),
-    prefetchQuery(api.groups.list, {}),
+    groupsPromise,
     prefetchQuery(api.expenses.month, { month, ...RECENT_ARGS }),
     prefetchQuery(api.budgets.list, {}),
+    prefetchQuery(api.recurring.upcoming, { today, days: 30 }),
+    quickSplitGroupPromise,
   ])
+  const entries = [
+    friends.entry,
+    groups.entry,
+    recent.entry,
+    budgets.entry,
+    upcoming.entry,
+    ...(quickSplitGroup ? [quickSplitGroup.entry] : []),
+  ]
   return (
-    <Prefetched queries={queries.map((q) => q.entry)}>
-      <DashboardView month={month} today={todayIsoDate()} />
+    <Prefetched queries={entries}>
+      <DashboardView month={month} today={today} />
     </Prefetched>
   )
 }

@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { CalendarIcon } from 'lucide-react'
 
 import { Button } from '#/components/ui/button'
-import { Calendar } from '#/components/ui/calendar'
+import { Spinner } from '#/components/ui/spinner'
 import {
   InputGroup,
   InputGroupAddon,
@@ -129,6 +130,18 @@ export function AmountInput({
   )
 }
 
+const LazyCalendar = dynamic(
+  () => import('#/components/ui/calendar').then((m) => m.Calendar),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid h-[298px] w-[252px] place-items-center">
+        <Spinner />
+      </div>
+    ),
+  },
+)
+
 // The calendar works with local-time Dates; the app stores `YYYY-MM-DD`.
 function fromIsoDate(value: string) {
   const [year, month, day] = value.split('-').map(Number)
@@ -188,19 +201,21 @@ export function DatePicker({
         {value ? formatDate(value) : <span className="text-muted-foreground">Pick a date</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={selected}
-          defaultMonth={selected}
-          captionLayout="dropdown"
-          startMonth={new Date(2000, 0)}
-          endMonth={new Date(new Date().getFullYear() + 5, 11)}
-          onSelect={(date) => {
-            if (!date) return
-            onChange(toIsoDate(date))
-            setOpen(false)
-          }}
-        />
+        {open && (
+          <LazyCalendar
+            mode="single"
+            selected={selected}
+            defaultMonth={selected}
+            captionLayout="dropdown"
+            startMonth={new Date(2000, 0)}
+            endMonth={new Date(new Date().getFullYear() + 5, 11)}
+            onSelect={(date) => {
+              if (!date) return
+              onChange(toIsoDate(date))
+              setOpen(false)
+            }}
+          />
+        )}
       </PopoverContent>
     </Popover>
   )

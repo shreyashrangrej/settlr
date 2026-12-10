@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { MessageSquare, Receipt } from 'lucide-react'
 
 import { CategoryIcon, categoryName } from '#/components/category'
@@ -24,6 +24,7 @@ import { formatMoney, memberName } from '@settlr/shared/format'
 import {
   LIST_STEP,
   expenseSearchDefaults,
+  expenseSearchSchema,
   isFiltered,
   type ExpenseSearch,
 } from '@settlr/shared/schemas'
@@ -35,60 +36,101 @@ import { api } from '@settlr/backend/convex/_generated/api'
  * A group's expenses. Filters, sorting and the list length (`search`) live
  * in the URL, so a filtered view is shareable and renders on the server.
  */
-export function ExpensesView({ groupId, search }: { groupId: string; search: ExpenseSearch }) {
+export function ExpensesView({
+  groupId,
+  search: initialSearch,
+}: {
+  groupId: string
+  search: ExpenseSearch
+}) {
   const group = useGroup()
-  const { data: page } = useSuspenseQuery(
-    convexQuery(api.groups.expenses, { groupId, ...search }),
-  )
-  const { hrefFor, update, clearHref } = useListSearch(
+  const { search, hrefFor, update, replace, clearHref, clear } = useListSearch(
     `/groups/${groupId}`,
-    search,
+    initialSearch,
     expenseSearchDefaults,
+    expenseSearchSchema,
   )
-  if (!group) return null
+  const { data: page } = useQuery({
+    ...convexQuery(api.groups.expenses, { groupId, ...search }),
+    placeholderData: keepPreviousData,
+  })
+  const [commentTarget, setCommentTarget] = useState<{
+    id: GroupExpense['id']
+    title: string
+  } | null>(null)
+  if (!group || !page) return null
 
   const filtered = isFiltered(search)
+  const moreHref = hrefFor({ ...search, limit: search.limit + LIST_STEP })
   const payers = group.members.map((m) => ({
     value: m.id,
     label: m.id === group.meMemberId ? 'You paid' : `${m.name} paid`,
   }))
 
   return (
-    <ExpenseSection
-      filters={
-        group.expenseCount > 0 && (
-          <ExpenseFilters value={search} onChange={update} payers={payers} />
-        )
-      }
-      empty={
-        page.items.length === 0 &&
-        (filtered
-          ? {
-              icon: <Receipt />,
-              title: 'No matches',
-              description: 'No expenses match these filters.',
-              clearHref,
-            }
-          : {
-              icon: <Receipt />,
-              title: 'No expenses yet',
-              description: 'Add the first expense to start splitting.',
-            })
-      }
-      more={page.hasMore && hrefFor({ ...search, limit: search.limit + LIST_STEP })}
-    >
-      <ExpenseTable columns={['Paid by', 'Split']}>
-        {page.items.map((expense) => (
-          <GroupExpenseRow key={expense.id} group={group} expense={expense} />
-        ))}
-      </ExpenseTable>
-    </ExpenseSection>
+    <>
+      <ExpenseSection
+        filters={
+          group.expenseCount > 0 && (
+            <ExpenseFilters value={search} onChange={update} payers={payers} />
+          )
+        }
+        empty={
+          page.items.length === 0 &&
+          (filtered
+            ? {
+                icon: <Receipt />,
+                title: 'No matches',
+                description: 'No expenses match these filters.',
+                clearHref,
+                onClear: clear,
+              }
+            : {
+                icon: <Receipt />,
+                title: 'No expenses yet',
+                description: 'Add the first expense to start splitting.',
+              })
+        }
+        more={page.hasMore && moreHref}
+        onMore={() => replace(moreHref)}
+      >
+        <ExpenseTable columns={['Paid by', 'Split']}>
+          {page.items.map((expense) => (
+            <GroupExpenseRow
+              key={expense.id}
+              group={group}
+              expense={expense}
+              onOpenComments={() =>
+                setCommentTarget({ id: expense.id, title: expense.description })
+              }
+            />
+          ))}
+        </ExpenseTable>
+      </ExpenseSection>
+      {commentTarget && (
+        <CommentsDialog
+          expenseId={commentTarget.id}
+          title={commentTarget.title}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setCommentTarget(null)
+          }}
+        />
+      )}
+    </>
   )
 }
 
-function GroupExpenseRow({ group, expense }: { group: Group; expense: GroupExpense }) {
+function GroupExpenseRow({
+  group,
+  expense,
+  onOpenComments,
+}: {
+  group: Group
+  expense: GroupExpense
+  onOpenComments: () => void
+}) {
   const removeExpense = useDeleteWithUndo(useConvexMutation(api.groups.removeExpense))
-  const [commenting, setCommenting] = useState(false)
   const splitCount = expense.splitAmong.length
   const payer =
     expense.paidBy === group.meMemberId ? 'You' : memberName(group.members, expense.paidBy)
@@ -124,30 +166,22 @@ function GroupExpenseRow({ group, expense }: { group: Group; expense: GroupExpen
         </>
       }
       actions={
-        <>
-          <RowActions
-            name={expense.description}
-            edit={{
-              dialog: (state) => (
-                <ExpenseDialog target={{ kind: 'group', group, expense }} {...state} />
-              ),
-            }}
-            deleteDescription={UNDO_DESCRIPTION}
-            onDelete={() => removeExpense({ expenseId: expense.id })}
-            items={
-              <DropdownMenuItem onClick={() => setCommenting(true)}>
-                <MessageSquare />
-                Comments
-              </DropdownMenuItem>
-            }
-          />
-          <CommentsDialog
-            expenseId={expense.id}
-            title={expense.description}
-            open={commenting}
-            onOpenChange={setCommenting}
-          />
-        </>
+        <RowActions
+          name={expense.description}
+          edit={{
+            dialog: (state) => (
+              <ExpenseDialog target={{ kind: 'group', group, expense }} {...state} />
+            ),
+          }}
+          deleteDescription={UNDO_DESCRIPTION}
+          onDelete={() => removeExpense({ expenseId: expense.id })}
+          items={
+            <DropdownMenuItem onClick={onOpenComments}>
+              <MessageSquare />
+              Comments
+            </DropdownMenuItem>
+          }
+        />
       }
     />
   )

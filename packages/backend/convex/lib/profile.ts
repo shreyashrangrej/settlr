@@ -10,10 +10,13 @@ export async function profileOf(ctx: QueryCtx, userId: string) {
 
 /** The UPI ids of these users (those who've set one). */
 export async function upiIds(ctx: QueryCtx, userIds: Array<string>) {
+  const unique = [...new Set(userIds)]
+  if (unique.length === 0) return new Map<string, string>()
+  const profiles = await Promise.all(unique.map((userId) => profileOf(ctx, userId)))
   const result = new Map<string, string>()
-  for (const userId of new Set(userIds)) {
-    const profile = await profileOf(ctx, userId)
-    if (profile?.upiId) result.set(userId, profile.upiId)
+  for (let i = 0; i < unique.length; i++) {
+    const upiId = profiles[i]?.upiId
+    if (upiId) result.set(unique[i], upiId)
   }
   return result
 }

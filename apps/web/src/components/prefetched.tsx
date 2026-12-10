@@ -1,17 +1,22 @@
 'use client'
 
-import { useRef } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import {
+  HydrationBoundary,
+  hashKey,
+  useQueryClient,
+  type DehydratedState,
+} from '@tanstack/react-query'
 
 /** A Convex query result fetched by a server component (see convex.server.ts). */
 export type PrefetchedQuery = { queryKey: ReadonlyArray<unknown>; data: unknown }
 
 /**
- * Seeds query results a server component prefetched into this browser's
- * TanStack Query cache before its children render, so their
- * `useSuspenseQuery(convexQuery(...))` calls find the data (during SSR too)
- * instead of suspending. Queries the cache already has are left alone:
- * their live Convex subscription is at least as fresh as the server's copy.
+ * Hydrates query results prefetched by a server component into TanStack Query
+ * via `HydrationBoundary`, so `useSuspenseQuery` / `useQuery` find initial data
+ * on SSR and hydration without mutating the cache during render. Queries
+ * already in the cache are left alone (`dataUpdatedAt: 0`), since live Convex
+ * subscriptions are at least as fresh as the server snapshot.
  */
 export function Prefetched({
   queries,
@@ -21,14 +26,31 @@ export function Prefetched({
   children: React.ReactNode
 }) {
   const queryClient = useQueryClient()
-  const seeded = useRef<Array<PrefetchedQuery> | null>(null)
-  if (seeded.current !== queries) {
-    seeded.current = queries
-    for (const { queryKey, data } of queries) {
-      if (queryClient.getQueryData(queryKey) === undefined) {
-        queryClient.setQueryData(queryKey, data)
-      }
+  const state = useMemo<DehydratedState>(() => {
+    const hashFn = queryClient.getDefaultOptions().queries?.queryKeyHashFn ?? hashKey
+    return {
+      mutations: [],
+      queries: queries.map(({ queryKey, data }) => ({
+        queryKey,
+        queryHash: hashFn(queryKey),
+        dehydratedAt: 0,
+        state: {
+          data,
+          dataUpdateCount: 1,
+          dataUpdatedAt: 0,
+          error: null,
+          errorUpdateCount: 0,
+          errorUpdatedAt: 0,
+          fetchFailureCount: 0,
+          fetchFailureReason: null,
+          fetchMeta: null,
+          isInvalidated: false,
+          status: 'success',
+          fetchStatus: 'idle',
+        },
+      })),
     }
-  }
-  return children
+  }, [queryClient, queries])
+
+  return <HydrationBoundary state={state}>{children}</HydrationBoundary>
 }

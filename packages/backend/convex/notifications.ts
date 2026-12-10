@@ -158,6 +158,7 @@ export const acceptRequest = mutation({
         name: request.fromName,
         email: request.fromEmail,
         balances: {},
+        expenseSummary: {},
         lastActivityAt: now,
       }))
 

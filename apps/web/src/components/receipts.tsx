@@ -43,6 +43,49 @@ export function existingReceipt(id: Id<'receipts'> | null | undefined): ReceiptV
   return id ? { id, name: null, fresh: false } : null
 }
 
+// Large phone camera photos (>1.5 MB JPEG/PNG/WebP) are resized client-side to
+// at most 2048px on the longest edge before upload; animated GIFs, PDFs and
+// smaller files are uploaded untouched.
+const COMPRESS_THRESHOLD_BYTES = 1.5 * 1024 * 1024
+const MAX_RECEIPT_DIMENSION = 2048
+const COMPRESSIBLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+async function maybeCompressReceipt(file: File): Promise<File> {
+  if (
+    !COMPRESSIBLE_IMAGE_TYPES.has(file.type) ||
+    file.size <= COMPRESS_THRESHOLD_BYTES ||
+    typeof createImageBitmap !== 'function'
+  ) {
+    return file
+  }
+  let bitmap: ImageBitmap | null = null
+  try {
+    bitmap = await createImageBitmap(file)
+    const longest = Math.max(bitmap.width, bitmap.height)
+    const scale = longest > MAX_RECEIPT_DIMENSION ? MAX_RECEIPT_DIMENSION / longest : 1
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    const outputType = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg'
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, outputType, 0.85),
+    )
+    if (!blob || blob.size >= file.size) return file
+    const ext = outputType === 'image/webp' ? '.webp' : '.jpg'
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'receipt'
+    return new File([blob], `${baseName}${ext}`, { type: outputType })
+  } catch {
+    return file
+  } finally {
+    bitmap?.close()
+  }
+}
+
 /** Picks, uploads, replaces or removes an expense's receipt. */
 export function ReceiptField({
   id,
@@ -97,22 +140,28 @@ export function ReceiptField({
     }
     setPending(true)
     try {
+      const prepared = await maybeCompressReceipt(file)
       const url = await generateUploadUrl({})
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': file.type },
-        body: file,
+        headers: { 'Content-Type': prepared.type },
+        body: prepared,
       })
       if (!response.ok) throw new Error('The upload failed. Try again.')
       const { storageId } = (await response.json()) as { storageId: Id<'_storage'> }
-      const created = await createReceipt({ storageId, fileName: file.name })
+      const created = await createReceipt({ storageId, fileName: prepared.name })
       if (created.error !== null) {
         setError(created.error)
         return
       }
       const { receiptId } = created
       release(value)
-      onChange({ id: receiptId, name: file.name, fresh: true, image: file.type.startsWith('image/') })
+      onChange({
+        id: receiptId,
+        name: prepared.name,
+        fresh: true,
+        image: prepared.type.startsWith('image/'),
+      })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
