@@ -222,9 +222,11 @@ category (`id`, `name`, `icon`, `hue`). The copy means lists, exports, the
 trash and the other people in a group or linked friendship see it without a
 lookup. `personalExpenses`, `friendEntries`, `groupExpenses` and
 `recurring` carry it, each with a `by_customCategory_id` index.
-`categories.update` and `categories.remove` schedule `categories.sync`,
-which pages through those indexes to refresh the copies, or removes them
-once the category is deleted. Trash rows aren't indexed; `trash.restore`
+`categories.update` and `categories.remove` refresh the copies (or remove
+them, once the category is deleted) in the same transaction, up to 200 per
+table, so lists show the change at once. A table with more is handed to
+`categories.sync`, a scheduled mutation that pages through it and the
+tables after it. Trash rows aren't indexed; `trash.restore`
 refreshes their copy instead.
 
 Expense mutations take an optional `customCategoryId`: an id (one of

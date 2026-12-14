@@ -89,11 +89,7 @@ export const update = mutation({
     }
     const { count: _, ...row } = await checked(ctx, userId, args, existing._id)
     await ctx.db.patch('categories', existing._id, row)
-    await ctx.scheduler.runAfter(0, internal.categories.sync, {
-      categoryId: existing._id,
-      table: 0,
-      cursor: null,
-    })
+    await syncCopies(ctx, existing._id)
     return null
   },
 })
@@ -120,11 +116,7 @@ export const remove = mutation({
       const { [existing._id]: _, ...byCategory } = budget.byCategory
       await ctx.db.patch('budgets', budget._id, { byCategory })
     }
-    await ctx.scheduler.runAfter(0, internal.categories.sync, {
-      categoryId: existing._id,
-      table: 0,
-      cursor: null,
-    })
+    await syncCopies(ctx, existing._id)
     return null
   },
 })
@@ -133,6 +125,30 @@ export const remove = mutation({
 // `by_customCategory_id` index. (The trash refreshes its copy on restore.)
 const TABLES = ['personalExpenses', 'friendEntries', 'groupExpenses', 'recurring'] as const
 const BATCH = 200
+
+/**
+ * Updates the copies of a category in the same transaction as the rename or
+ * delete, so lists show it straight away (a user rarely has more than a
+ * page of expenses in one). A table with more than a page is handed to
+ * `sync`, which pages through it and the tables after it in the background.
+ */
+async function syncCopies(ctx: MutationCtx, categoryId: Id<'categories'>) {
+  const row = await ctx.db.get('categories', categoryId)
+  const customCategory = row ? snapshotOf(row) : undefined
+  for (const [table, name] of TABLES.entries()) {
+    // `take`, not `paginate`: a function may only run one paginated query.
+    const docs = await ctx.db
+      .query(name)
+      .withIndex('by_customCategory_id', (q) => q.eq('customCategory.id', categoryId))
+      .take(BATCH + 1)
+    if (docs.length > BATCH) {
+      // Patching a row twice is harmless, so `sync` can start this table over.
+      await ctx.scheduler.runAfter(0, internal.categories.sync, { categoryId, table, cursor: null })
+      return
+    }
+    for (const doc of docs) await ctx.db.patch(name, doc._id, { customCategory })
+  }
+}
 
 /**
  * Brings every copy of a category up to date, a page at a time: the

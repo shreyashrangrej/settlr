@@ -353,3 +353,49 @@ describe('expenses in your categories', () => {
     )
   })
 })
+
+describe('how soon renames and deletes show', () => {
+  // The browser test of this used to fail when the background job ran late:
+  // the list kept the old name after the category was renamed or deleted.
+  test('a rename or delete shows straight away, without waiting for a background job', async () => {
+    const t = await setupPro()
+    const alice = as(t, 'Alice')
+    const petsId = await alice.mutation(api.categories.create, pets)
+    const expenseId = await alice.mutation(api.personal.add, personal({ customCategoryId: petsId }))
+
+    await alice.mutation(api.categories.update, { categoryId: petsId, ...pets, name: 'Dogs' })
+    expect((await alice.query(api.personal.expense, { id: expenseId }))!.customCategory).toMatchObject({
+      name: 'Dogs',
+    })
+
+    await alice.mutation(api.categories.remove, { categoryId: petsId })
+    expect(await alice.query(api.personal.expense, { id: expenseId })).toMatchObject({
+      category: 'other',
+      customCategory: null,
+    })
+  })
+
+  test('more expenses than one pass covers still all follow, in the background', async () => {
+    const t = await setupPro()
+    const alice = as(t, 'Alice')
+    const petsId = await alice.mutation(api.categories.create, pets)
+    const snapshot = { id: petsId, ...pets }
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 450; i++) {
+        await ctx.db.insert('personalExpenses', {
+          userId: 'test|alice',
+          ...personal({ description: `Food ${i}` }),
+          category: 'other',
+          customCategory: snapshot,
+        })
+      }
+    })
+    await alice.mutation(api.categories.remove, { categoryId: petsId })
+    await settle(t)
+    const left = await t.run(
+      async (ctx) =>
+        (await ctx.db.query('personalExpenses').collect()).filter((e) => e.customCategory).length,
+    )
+    expect(left).toBe(0)
+  })
+})
