@@ -31,6 +31,7 @@ const INSTRUCTIONS = `Settlr tracks and splits expenses. These tools act as the 
 - Call list_friends_and_groups first: it gives their friends, their family members, their groups (with members and currency), their default currency and today's date.
 - Kinds of expense: personal (just theirs; use when nobody else is involved; when they paid for a family member, pass for_family_member: it isn't split), with a friend (one-on-one with someone from the friends list), or in a group (always in the group's currency).
 - With a friend, paid_by is "me" when the user paid and "friend" when the friend did; split is "equal" when they share it and "full" when the person who didn't pay owes all of it ("I paid for Sam's lunch" is paid_by "me", split "full").
+- paid_with is how an expense or payment was paid: "cash", "upi" or "card" (credit card). Pass it only when the user says ("paid by UPI", "in cash"); leave it out otherwise, on update_expense leave it out to keep what's there, or pass null to clear it.
 - create_group makes a new group; its members are just names (the user is added automatically), so they don't need to be friends or have accounts. add_friend adds someone for one-on-one expenses. You can create a group and add expenses to it in one go.
 - Never guess an amount, or who an expense is with: ask. Amounts are in the currency's main unit (12.5 means 12.50).
 - Dates are YYYY-MM-DD. Pass the user's local date when you know it; otherwise today in UTC is used.

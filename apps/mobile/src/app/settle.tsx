@@ -19,6 +19,7 @@ import { Label, Sub, Text } from '@/components/text'
 import { Avatar, Badge } from '@/components/tiles'
 import { errorText } from '@/lib/actions'
 import { currencySymbol, dateChip, firstName, localIsoDate, money } from '@/lib/format'
+import { PAYMENT_METHODS, methodName, type PaymentMethod } from '@/lib/payment-method'
 import { thud } from '@/lib/haptics'
 import { amountCents, centsToAmount, cleanAmount } from '@/lib/keypad'
 import { fonts, useColors, useReduceMotion } from '@/theme'
@@ -94,7 +95,7 @@ function FriendSettle({ params, close }: { params: Params; close: (then?: () => 
         const after = balance + (youPay ? paid : -paid)
         return after
       }}
-      onRecord={async ({ cents, date, note }) => {
+      onRecord={async ({ cents, date, note, paymentMethod }) => {
         await addPayment({
           friendId: friend.id,
           amountCents: cents,
@@ -102,6 +103,7 @@ function FriendSettle({ params, close }: { params: Params; close: (then?: () => 
           paidBy: youPay ? 'me' : 'friend',
           note: note || undefined,
           date,
+          paymentMethod,
         })
         const after = balance + (youPay ? cents : -cents)
         close(() =>
@@ -156,8 +158,8 @@ function GroupSettle({ params, close }: { params: Params; close: (then?: () => v
       onPickTo={setTo}
       kicker={group.name}
       afterLine={(paid) => (from === meId ? myNet + paid : to === meId ? myNet - paid : null)}
-      onRecord={async ({ cents, date }) => {
-        await addPayment({ groupId: group.id as Id<'groups'>, from, to, amountCents: cents, date })
+      onRecord={async ({ cents, date, paymentMethod }) => {
+        await addPayment({ groupId: group.id as Id<'groups'>, from, to, amountCents: cents, date, paymentMethod })
         const mine = from === meId || to === meId
         const other = from === meId ? party(to) : party(from)
         close(() =>
@@ -209,7 +211,7 @@ function SettleBody({
   onPickTo?: (id: string) => void
   kicker?: string
   afterLine: (paidCents: number) => number | null
-  onRecord: (payment: { cents: number; date: string; note: string }) => Promise<void>
+  onRecord: (payment: { cents: number; date: string; note: string; paymentMethod: PaymentMethod | null }) => Promise<void>
 }) {
   const colors = useColors()
   const today = localIsoDate()
@@ -217,6 +219,8 @@ function SettleBody({
   const [typed, setTyped] = useState(owedCents ? centsToAmount(owedCents) : '')
   const [date, setDate] = useState(today)
   const [note, setNote] = useState('')
+  // Cash, UPI or card; tapping the picked one again clears it.
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const input = useRef<ComponentRef<typeof TextInput>>(null)
@@ -243,7 +247,7 @@ function SettleBody({
     setError(null)
     setBusy(true)
     try {
-      await onRecord({ cents, date, note: note.trim() })
+      await onRecord({ cents, date, note: note.trim(), paymentMethod })
       thud()
     } catch (err) {
       setError(errorText(err))
@@ -379,7 +383,7 @@ function SettleBody({
               accessibilityLabel="Note"
               value={note}
               onChangeText={setNote}
-              placeholder="Paid on UPI, cash…"
+              placeholder="Bank transfer, for rent…"
               placeholderTextColor={colors.faint}
               maxLength={80}
               selectionColor={colors.accent}
@@ -388,6 +392,20 @@ function SettleBody({
             <Label>Note</Label>
           </View>
         ) : null}
+      </View>
+      <View style={styles.modes} accessibilityLabel="Paid with">
+        {PAYMENT_METHODS.map((m) => (
+          <Chip
+            key={m}
+            tone={paymentMethod === m ? 'on' : 'neutral'}
+            icon={Icons[m === 'upi' ? 'phone' : m]}
+            selected={paymentMethod === m}
+            onPress={() => setPaymentMethod((current) => (current === m ? null : m))}
+            accessibilityLabel={`Paid with ${methodName(m)}`}
+          >
+            {m === 'card' ? 'Card' : methodName(m)}
+          </Chip>
+        ))}
       </View>
 
       {after !== null && cents > 0 ? (
@@ -423,11 +441,13 @@ function SettleBody({
             size="md"
             variant="tonal"
             icon={Icons.phone}
-            onPress={() =>
+            onPress={() => {
+              // Paying through a UPI app: note it as UPI unless picked already.
+              setPaymentMethod((current) => current ?? 'upi')
               Linking.openURL(
                 `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(to.name)}&am=${(cents / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Settlr')}`,
               ).catch(() => setError('No UPI app on this phone.'))
-            }
+            }}
           >
             Pay with UPI
           </Button>
@@ -533,7 +553,7 @@ const styles = StyleSheet.create({
   amount: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 18, paddingHorizontal: 20 },
   amountEdit: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   amountInput: { minWidth: 120, fontFamily: fonts.display[800], fontSize: 54, padding: 0, textAlign: 'center' },
-  modes: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 12 },
+  modes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12, paddingHorizontal: 16 },
   details: { marginTop: 22, marginHorizontal: 16, borderRadius: 22 },
   detailRow: { paddingVertical: 10 },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 56, borderTopWidth: 1 },

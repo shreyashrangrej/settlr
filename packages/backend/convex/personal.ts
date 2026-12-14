@@ -12,7 +12,7 @@ import { familyField, familyMemberArg, memberMap, type MemberTag } from './lib/f
 
 export { memberMap }
 import { attachReceipt } from './lib/receipts'
-import { category, currency } from './lib/validators'
+import { category, currency, paymentMethodArg } from './lib/validators'
 
 // Enough for any realistic month; the page says so if a month has more.
 const MAX_PER_MONTH = 1000
@@ -34,6 +34,7 @@ export function expenseView(e: Doc<'personalExpenses'>, members: Map<string, Mem
     tags: e.tags ?? [],
     recurring: e.recurringId !== undefined,
     familyMember: (e.familyMemberId && members.get(e.familyMemberId)) || null,
+    paymentMethod: e.paymentMethod ?? null,
   }
 }
 
@@ -124,6 +125,8 @@ const fields = {
   tags: v.optional(v.array(v.string())),
   // Who it was for (Pro): a family member, null for you; left out keeps it.
   familyMemberId: familyMemberArg,
+  // Cash, UPI or card; null for none; left out keeps it.
+  paymentMethod: paymentMethodArg,
 }
 
 async function requireExpense(ctx: QueryCtx, userId: string, expenseId: Id<'personalExpenses'>) {
@@ -150,6 +153,7 @@ export const add = mutation({
       receiptId: await attachReceipt(ctx, userId, args.receiptId),
       tags: input.tags(args.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId),
+      paymentMethod: input.paymentMethod(args.paymentMethod),
     })
     await rememberHabit(ctx, userId, habitTarget.personal, {
       description,
@@ -179,6 +183,7 @@ export const update = mutation({
       receiptId: await attachReceipt(ctx, userId, args.receiptId, expense.receiptId),
       tags: input.tags(args.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId, expense.familyMemberId),
+      paymentMethod: input.paymentMethod(args.paymentMethod, expense.paymentMethod),
     })
     return null
   },
@@ -209,6 +214,7 @@ export const remove = mutation({
           tags: expense.tags,
           recurringId: expense.recurringId,
           familyMemberId: expense.familyMemberId,
+          paymentMethod: expense.paymentMethod,
         },
       },
     })

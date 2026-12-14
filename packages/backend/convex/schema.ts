@@ -9,6 +9,7 @@ import {
   frequency,
   groupSplit,
   original,
+  paymentMethod,
   tags,
 } from './lib/validators'
 
@@ -87,6 +88,8 @@ export default defineSchema({
         mirrorId: v.optional(v.id('friendEntries')),
         // Shared with the twin: both entries point at the same receipt.
         receiptId: v.optional(v.id('receipts')),
+        // How whoever paid paid it (cash, UPI, card); the twin has the same.
+        paymentMethod: v.optional(paymentMethod),
       }),
       v.object({
         kind: v.literal('payment'),
@@ -105,6 +108,7 @@ export default defineSchema({
         unconfirmed: v.optional(v.boolean()),
         // The Settlr user who recorded it.
         recordedBy: v.optional(v.string()),
+        paymentMethod: v.optional(paymentMethod),
       }),
     ),
   )
@@ -267,6 +271,8 @@ export default defineSchema({
     original: v.optional(original),
     tags,
     recurringId: v.optional(v.id('recurring')),
+    // How the payer paid it (cash, UPI, card).
+    paymentMethod: v.optional(paymentMethod),
   })
     .index('by_groupId_and_date', ['groupId', 'date'])
     .index('by_groupId_and_amountCents', ['groupId', 'amountCents'])
@@ -293,6 +299,7 @@ export default defineSchema({
     // (only asked of a linked recipient who didn't record it themselves).
     recordedBy: v.optional(v.string()),
     unconfirmed: v.optional(v.boolean()),
+    paymentMethod: v.optional(paymentMethod),
   }).index('by_groupId_and_date', ['groupId', 'date']),
 
   // A receipt (an image or a PDF in Convex file storage) uploaded by
@@ -348,6 +355,7 @@ export default defineSchema({
     recurringId: v.optional(v.id('recurring')),
     // Who it was for, if not you (family.ts).
     familyMemberId: v.optional(v.id('familyMembers')),
+    paymentMethod: v.optional(paymentMethod),
   })
     .index('by_userId_and_date', ['userId', 'date'])
     .index('by_customCategory_id', ['customCategory.id'])
@@ -429,6 +437,7 @@ export default defineSchema({
           tags,
           recurringId: v.optional(v.id('recurring')),
           familyMemberId: v.optional(v.id('familyMembers')),
+          paymentMethod: v.optional(paymentMethod),
         }),
       }),
       v.object({
@@ -447,6 +456,7 @@ export default defineSchema({
           original: v.optional(original),
           tags,
           recurringId: v.optional(v.id('recurring')),
+          paymentMethod: v.optional(paymentMethod),
         }),
       }),
       v.object({
@@ -465,6 +475,7 @@ export default defineSchema({
           receiptId: v.optional(v.id('receipts')),
           tags,
           recurringId: v.optional(v.id('recurring')),
+          paymentMethod: v.optional(paymentMethod),
         }),
       }),
     ),
@@ -491,6 +502,7 @@ export default defineSchema({
     splitAmong: v.optional(v.array(v.string())),
     // Personal: who it's for, if not you.
     familyMemberId: v.optional(v.id('familyMembers')),
+    paymentMethod: v.optional(paymentMethod),
     frequency,
     // The day of the month it was set up on, so a 31st survives February.
     anchorDay: v.number(),

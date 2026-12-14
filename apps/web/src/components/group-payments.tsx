@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ConfirmAction } from '#/components/confirm-action'
 import { AmountInput, DatePicker, SelectField } from '#/components/form-fields'
 import { useAction } from '#/components/ledger'
+import { PaymentMethodChip, PaymentMethodTag } from '#/components/payment-method'
 import { Button } from '#/components/ui/button'
 import {
   Dialog,
@@ -22,6 +23,7 @@ import {
 import { Spinner } from '#/components/ui/spinner'
 import { formatDate, formatMoney, memberName, parseAmountToCents, todayIsoDate } from '@settlr/shared/format'
 import type { Group } from '#/lib/types'
+import type { PaymentMethod } from '@settlr/shared/schemas'
 import { api } from '@settlr/backend/convex/_generated/api'
 
 const label = 'text-sm font-medium text-foreground'
@@ -91,6 +93,7 @@ function PaymentForm({
   )
   // The dialog only renders in the browser, so the viewer's clock is fine.
   const [date, setDate] = useState(todayIsoDate)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null)
   const addPayment = useConvexMutation(api.groups.addPayment)
   const { run, pending, error, setError } = useAction(addPayment, {
     success: 'Payment recorded',
@@ -111,7 +114,9 @@ function PaymentForm({
       setError('Pick two different people.')
       return
     }
-    if (await run({ groupId: group.id, from, to, amountCents: cents, date })) onSaved()
+    if (await run({ groupId: group.id, from, to, amountCents: cents, date, paymentMethod })) {
+      onSaved()
+    }
   }
 
   return (
@@ -151,6 +156,12 @@ function PaymentForm({
           <DatePicker id="pay-date" value={date} onChange={setDate} />
         </div>
       </div>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="pay-method" className={label}>
+          Paid with
+        </label>
+        <PaymentMethodChip id="pay-method" value={paymentMethod} onChange={setPaymentMethod} />
+      </div>
       {error && <p className="text-xs text-destructive">{error}</p>}
       <DialogFooter>
         <Button type="submit" size="lg" disabled={pending}>
@@ -185,7 +196,10 @@ export function RecentPayments({ group }: { group: Group }) {
               className="flex items-center gap-2 border-t border-divider py-2 text-sm first:border-t-0"
             >
               <span className="grid min-w-0 flex-1">
-                <span className="truncate">{summary}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">{summary}</span>
+                  <PaymentMethodTag method={p.paymentMethod} />
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {formatDate(p.date)}
                   {p.unconfirmed && (

@@ -34,6 +34,7 @@ import {
   type ReceiptValue,
   type ScannedReceipt,
 } from '#/components/receipts'
+import { PaymentMethodChip } from '#/components/payment-method'
 import { REPEAT_HINT, type Repeat } from '#/components/repeat-select'
 import { TagInput, parseTags } from '#/components/tag-input'
 import { Button } from '#/components/ui/button'
@@ -63,8 +64,10 @@ import type { Friend, Group, GroupExpense } from '#/lib/types'
 import { cn } from '#/lib/utils'
 import {
   categoryLabel,
+  evaluateAmountToCents,
   formatMoney,
   formatMonth,
+  isAmountExpression,
   memberName,
   parseAmountToCents,
   plural,
@@ -80,6 +83,7 @@ import {
   type Category,
   type Currency,
   type CustomCategory,
+  type PaymentMethod,
 } from '@settlr/shared/schemas'
 import {
   MAX_ITEMS,
@@ -203,6 +207,10 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
   const [receipt, setReceipt] = useState<ReceiptValue>(() => existingReceipt(expense?.receiptId))
   const [tags, setTags] = useState((expense?.tags ?? []).join(', '))
   const [repeat, setRepeat] = useState<Repeat>('never')
+  // Cash, UPI or card; null when not noted.
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
+    expense?.paymentMethod ?? null,
+  )
   // Personal: who it was for, if not you (a family member, Pro).
   const [forMember, setForMember] = useState<FamilyMemberTag | null>(
     target.kind === 'personal'
@@ -300,7 +308,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
   // added up from the bill's items.
   const extraCents = signedCents(extra)
   const itemsTotal = items.reduce((acc, item) => acc + (parseAmountToCents(item.amount) ?? 0), 0)
-  const originalCents = parseAmountToCents(originalAmount) ?? 0
+  const originalCents = evaluateAmountToCents(originalAmount) ?? 0
   const rateValue = Number(rate)
   const isItems = target.kind === 'group' && mode === 'items'
   const isForeign = target.kind === 'group' && foreign && !isItems
@@ -310,7 +318,11 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
       ? Number.isFinite(rateValue) && rateValue > 0
         ? Math.round(originalCents * rateValue)
         : 0
-      : (parseAmountToCents(amount) ?? 0)
+      : (evaluateAmountToCents(amount) ?? 0)
+  // A sum typed into the amount ("56+28"): its total (null if it doesn't
+  // work out), shown beside it and put in its place on blur.
+  const typedAmount = isForeign ? originalAmount : amount
+  const sum = !isItems && isAmountExpression(typedAmount) ? evaluateAmountToCents(typedAmount) : undefined
 
   const owed = owedFor(mode, cents, splitAmong, inputs, items, extraCents, order)
   const participants = order.filter((id) => owed.has(id))
@@ -334,6 +346,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             ...input,
             customCategoryId,
             familyMemberId,
+            paymentMethod,
             receiptId: receiptId ?? null,
           })
         }
@@ -347,11 +360,12 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             category: input.category,
             customCategoryId,
             familyMemberId: familyMemberId ?? undefined,
+            paymentMethod,
             frequency: repeat,
             startDate: input.date,
           })
         }
-        return addPersonal({ ...input, customCategoryId, familyMemberId, receiptId })
+        return addPersonal({ ...input, customCategoryId, familyMemberId, paymentMethod, receiptId })
       }
       if (target.kind === 'friend') {
         const input = friendExpenseInput.parse({
@@ -370,6 +384,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             entryId: target.expense.id,
             ...input,
             customCategoryId,
+            paymentMethod,
             receiptId: receiptId ?? null,
           })
         }
@@ -384,11 +399,18 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             customCategoryId,
             paidBy: input.paidBy,
             split: input.split === 'full' ? 'full' : 'equal',
+            paymentMethod,
             frequency: repeat,
             startDate: input.date,
           })
         }
-        return addFriend({ friendId: target.friend.id, ...input, customCategoryId, receiptId })
+        return addFriend({
+          friendId: target.friend.id,
+          ...input,
+          customCategoryId,
+          paymentMethod,
+          receiptId,
+        })
       }
       const base = {
         description,
@@ -399,6 +421,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
         customCategoryId,
         date,
         tags: tagList,
+        paymentMethod,
       }
       const split =
         mode === 'equal'
@@ -437,6 +460,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
           customCategoryId,
           paidBy: groupPaidBy,
           splitAmong: base.splitAmong,
+          paymentMethod,
           frequency: repeat,
           startDate: date,
         })
@@ -506,9 +530,11 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
       setError(
         isItems
           ? 'Add the bill’s items with their prices'
-          : isForeign
-            ? 'Enter the amount paid and the exchange rate'
-            : 'Enter an amount like 12.50',
+          : sum === null
+            ? 'That sum doesn’t work out. Use numbers with + − × ÷'
+            : isForeign
+              ? 'Enter the amount paid and the exchange rate'
+              : 'Enter an amount like 12.50',
       )
       return
     }
@@ -575,6 +601,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
       setAmount('')
       setReceipt(null)
       setTags('')
+      setPaymentMethod(null)
       setSavedTo(formatMonth(date.slice(0, 7)))
       return
     }
@@ -639,11 +666,31 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
                   onChange={(e) =>
                     isForeign ? setOriginalAmount(e.target.value) : setAmount(e.target.value)
                   }
+                  onBlur={() => {
+                    if (typeof sum !== 'number') return
+                    const total = (sum / 100).toFixed(2)
+                    if (isForeign) setOriginalAmount(total)
+                    else setAmount(total)
+                  }}
                   // w-0: an input's default width is 20 characters, here
                   // wider than a phone, which pushed the box out of the
                   // dialog. flex-1 grows it to fill the row instead.
                   className="h-11 w-0 min-w-0 flex-1 border-0 bg-transparent text-[1.875rem] leading-none font-semibold tracking-[-0.03em] tabular-nums outline-none placeholder:text-dim"
                 />
+              )}
+              {sum !== undefined && (
+                <output
+                  aria-label="Total"
+                  aria-live="polite"
+                  className={cn(
+                    'shrink-0 text-sm font-medium tabular-nums',
+                    sum === null ? 'text-faint' : 'text-muted-foreground',
+                  )}
+                >
+                  {sum === null
+                    ? 'Keep typing…'
+                    : `= ${formatMoney(sum, isForeign ? originalCurrency : currency)}`}
+                </output>
               )}
             </div>
             <input
@@ -742,6 +789,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             <DatePicker aria-label="Date" value={date} onChange={changeDate} variant="chip" />
             {!editing && <RepeatChip value={repeat} onChange={setRepeat} />}
             {target.kind === 'personal' && <ForChip value={forMember} onChange={setForMember} />}
+            <PaymentMethodChip value={paymentMethod} onChange={setPaymentMethod} className={chip} />
           </div>
           {repeat !== 'never' && <p className="text-xs text-faint">{REPEAT_HINT}</p>}
         </div>

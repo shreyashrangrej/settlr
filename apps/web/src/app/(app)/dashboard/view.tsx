@@ -858,6 +858,7 @@ function RecentExpenses({ month, className }: { month: string; className?: strin
               key={item.key}
               icon={<CategoryIcon category={item.category} customCategory={item.customCategory} />}
               title={item.description}
+              paymentMethod={item.paymentMethod}
               href={
                 item.source === 'group'
                   ? `/groups/${item.where?.id}`

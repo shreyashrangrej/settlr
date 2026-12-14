@@ -28,7 +28,7 @@ import { newToken } from './lib/tokens'
 import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
-import { category, currency, groupSplitInput, original } from './lib/validators'
+import { category, currency, groupSplitInput, original, paymentMethodArg } from './lib/validators'
 import { emailKey, looksLikeEmail, sameEmail } from './lib/emailKey'
 import { emailInvite } from './lib/inviteEmail'
 import { COMMENTS_PER_HOUR, DAY, GROUP_INVITES_PER_DAY, HOUR, withinLimit } from './usage'
@@ -348,6 +348,7 @@ export const expenses = query({
         customCategory: e.customCategory ?? null,
         date: e.date,
         receiptId: e.receiptId ?? null,
+        paymentMethod: e.paymentMethod ?? null,
       })),
       hasMore: rows.length > limit,
     }
@@ -376,6 +377,7 @@ export const expense = query({
       customCategory: expense.customCategory ?? null,
       date: expense.date,
       receiptId: expense.receiptId ?? null,
+      paymentMethod: expense.paymentMethod ?? null,
     }
   },
 })
@@ -402,6 +404,7 @@ export const payments = query({
       to: p.to,
       amountCents: p.amountCents,
       date: p.date,
+      paymentMethod: p.paymentMethod ?? null,
       unconfirmed: p.unconfirmed ?? false,
       // The recipient confirms a payment someone else recorded.
       canConfirm: Boolean(p.unconfirmed) && p.to === me && p.recordedBy !== userId,
@@ -915,6 +918,8 @@ const expenseFields = {
   split: v.optional(groupSplitInput),
   original: v.optional(original),
   tags: v.optional(v.array(v.string())),
+  // Cash, UPI or card; null for none; left out keeps it.
+  paymentMethod: paymentMethodArg,
 }
 
 type ExpenseInput = {
@@ -1045,6 +1050,7 @@ export const addExpense = mutation({
       ...checkExpense(group, args),
       ...(await categoryFields(ctx, me.userId, args)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId),
+      paymentMethod: input.paymentMethod(args.paymentMethod),
     }
     const expenseId = await insertGroupExpense(ctx, me, group, expense)
     await rememberHabit(ctx, me.userId, habitTarget.group(group._id), {
@@ -1079,6 +1085,7 @@ export const updateExpense = mutation({
       ...(await categoryFields(ctx, me.userId, args, old)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, old.receiptId),
       recurringId: old.recurringId,
+      paymentMethod: input.paymentMethod(args.paymentMethod, old.paymentMethod),
     }
     await ctx.db.replace('groupExpenses', old._id, next)
     const without = { ...group, ...applyGroupExpense(group, old, -1) }
@@ -1181,6 +1188,7 @@ export const removeExpense = mutation({
           original: expense.original,
           tags: expense.tags,
           recurringId: expense.recurringId,
+          paymentMethod: expense.paymentMethod,
         },
       },
     })
@@ -1199,6 +1207,7 @@ export const addPayment = mutation({
     to: v.string(),
     amountCents: v.number(),
     date: v.string(),
+    paymentMethod: paymentMethodArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -1211,7 +1220,13 @@ export async function insertGroupPayment(
   ctx: MutationCtx,
   me: User,
   group: Doc<'groups'>,
-  args: { from: string; to: string; amountCents: number; date: string },
+  args: {
+    from: string
+    to: string
+    amountCents: number
+    date: string
+    paymentMethod?: Doc<'groupPayments'>['paymentMethod'] | null
+  },
 ) {
   const memberIds = new Set(group.members.map((m) => m.id))
   if (!memberIds.has(args.from) || !memberIds.has(args.to)) {
@@ -1230,6 +1245,7 @@ export async function insertGroupPayment(
     date: input.isoDate(args.date),
     recordedBy: me.userId,
     unconfirmed: recipientUser !== undefined && recipientUser !== me.userId ? true : undefined,
+    paymentMethod: input.paymentMethod(args.paymentMethod),
   }
   const paymentId = await ctx.db.insert('groupPayments', payment)
   await ctx.db.patch('groups', group._id, applyGroupPayment(group, payment, 1))

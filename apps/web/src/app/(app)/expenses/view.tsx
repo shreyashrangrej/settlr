@@ -242,6 +242,7 @@ function AllExpenseRow({ item, month }: { item: Item; month: string }) {
       icon={<CategoryIcon category={item.category} customCategory={item.customCategory} />}
       title={item.description}
       tags={item.tags}
+      paymentMethod={item.paymentMethod}
       href={whereHref(item, month)}
       receipt={item.hasReceipt && <ReceiptLink source={item.source} expenseId={item.id} />}
       subtitle={categoryName(item)}

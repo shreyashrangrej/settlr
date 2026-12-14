@@ -33,7 +33,9 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { formatDate } from '@settlr/shared/format'
+import { PaymentMethodTag } from '#/components/payment-method'
 import { TagList } from '#/components/tag-input'
+import type { PaymentMethod } from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
 
 // The expense list every section shares (a group's expenses, a friend's
@@ -283,9 +285,12 @@ export function ExpenseRow({
   amount,
   actions,
   tags,
+  paymentMethod,
 }: {
   icon: React.ReactNode
   title: string
+  /** How it was paid, as a small chip after the title. */
+  paymentMethod?: PaymentMethod | null
   /** Shown as small chips after the title. */
   tags?: Array<string>
   /** Makes the title a link, e.g. to where the expense lives. */
@@ -333,6 +338,7 @@ export function ExpenseRow({
                 </span>
               )}
               {receipt}
+              <PaymentMethodTag method={paymentMethod} className="ml-0.5" />
               {tags && tags.length > 0 && <TagList tags={tags} className="ml-1 hidden sm:inline-flex" />}
             </span>
             <span className="truncate text-xs font-normal text-faint">

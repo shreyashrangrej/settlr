@@ -37,11 +37,11 @@ The one-on-one ledger: a union of two kinds, told apart by `kind`.
 
 - **`expense`**: `description`, `amountCents`, `currency`, `category`,
   `paidBy` (`me` or `friend`), `split`, `date`, optional `tags`,
-  `receiptId` and `recurringId`. `split` is `equal` (each owes half),
+  `receiptId`, `recurringId` and `paymentMethod`. `split` is `equal` (each owes half),
   `full` (the other person owes all of it) or `exact` (the other person
   owes `owedCents`).
 - **`payment`**: `amountCents`, `currency`, `paidBy` (who handed the money
-  over), optional `note`, `date`, and `recordedBy` and `unconfirmed` for a
+  over), optional `note` and `paymentMethod`, `date`, and `recordedBy` and `unconfirmed` for a
   payment the other person recorded and the recipient hasn't confirmed yet.
   Balances already count an unconfirmed payment; rejecting it deletes it.
 
@@ -107,7 +107,7 @@ deleting the group delete it too. Creating one emails the address
 | `paidBy`, `splitAmong` | A member id, and the ids of everyone with a share |
 | `split?` | An unequal split (below). Without it, the expense is split equally between `splitAmong` |
 | `original?` | Paid in another currency: `{ amountCents, currency, rate }`, the amount as paid and the rate used to convert it |
-| `tags?`, `receiptId?`, `recurringId?` | As on the other expenses |
+| `tags?`, `receiptId?`, `recurringId?`, `paymentMethod?` | As on the other expenses |
 
 `split` holds `mode` (`exact`, `percent`, `shares` or `items`) and `owed`
 (member id → cents, always adding up to the amount), plus what was typed so
@@ -126,8 +126,8 @@ universal search.
 ### `groupPayments`
 
 A settle-up payment between two members: `groupId`, `from`, `to` (member
-ids), `amountCents`, `date`, plus `recordedBy` and `unconfirmed` (only
-asked of a linked recipient who didn't record it). It changes the members'
+ids), `amountCents`, `date`, an optional `paymentMethod`, plus `recordedBy`
+and `unconfirmed` (only asked of a linked recipient who didn't record it). It changes the members'
 `settledCents`, not the group's spending totals. Index:
 `by_groupId_and_date`.
 
@@ -185,8 +185,8 @@ expense): `userId`, `target` (`personal`, `friend:<id>` or `group:<id>`),
 ### `personalExpenses`
 
 `userId`, `description`, `amountCents`, `currency`, `category`, `date`,
-optional `customCategory`, `tags`, `receiptId`, `recurringId` and
-`familyMemberId` (who it was for, see below). Indexes:
+optional `customCategory`, `tags`, `receiptId`, `recurringId`,
+`paymentMethod` and `familyMemberId` (who it was for, see below). Indexes:
 `by_userId_and_date`, `by_customCategory_id`, `by_familyMemberId_and_date`,
 and the `search_description` search index (filterable by `userId`) for
 universal search.
@@ -372,6 +372,12 @@ owner can change or delete the group.
   positive integer up to 100,000,000.
 - Tags (`input.tags`): up to 5 per expense, each up to 24 characters,
   stored lowercase with spaces as hyphens and without duplicates.
+- Payment methods (`paymentMethod`, `PAYMENT_METHODS` in
+  `@settlr/shared/schemas`): `cash`, `upi` or `card`, optional on every
+  expense, friend payment, group payment, recurring template and trashed
+  expense. Mutations take it as `paymentMethodArg`: a method, `null` to clear
+  it, or left out to keep what the row has (`input.paymentMethod`), so an
+  edit from an Android release that doesn't know the field doesn't wipe it.
 - Lists that grow with "Show more" take a `limit`, clamped to 1–500.
 - Queries use indexes (`withIndex`) rather than filters, and cap how much
   they read (`take`).

@@ -128,6 +128,7 @@ export function PersonalExpenseRow({ expense }: { expense: PersonalExpense }) {
       icon={<CategoryIcon category={expense.category} customCategory={expense.customCategory} />}
       title={expense.description}
       tags={expense.tags}
+      paymentMethod={expense.paymentMethod}
       receipt={expense.receiptId && <ReceiptLink source="personal" expenseId={expense.id} />}
       subtitle={`${categoryName(expense)}${expense.familyMember ? ` · For ${expense.familyMember.name}` : ''}${expense.recurring ? ' · Repeats' : ''}`}
       date={expense.date}

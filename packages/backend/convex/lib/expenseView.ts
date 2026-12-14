@@ -1,4 +1,4 @@
-import type { Category, Currency } from '@settlr/shared/schemas'
+import type { Category, Currency, PaymentMethod } from '@settlr/shared/schemas'
 import type { Doc } from '../_generated/dataModel'
 import { myFriendShare, shares } from './ledger'
 import type { CustomCategorySnapshot } from './validators'
@@ -27,6 +27,9 @@ export type ExpenseView = {
   detail: string | null
   // What it cost the user: all of a personal expense, their share otherwise.
   myShareCents: number
+  // How it was paid (cash, UPI, card), if noted. Optional: chats saved
+  // before it existed don't have it.
+  paymentMethod?: PaymentMethod | null
   href: string
 }
 
@@ -52,6 +55,7 @@ export function personalView(e: Doc<'personalExpenses'>): ExpenseView {
     with: null,
     detail: null,
     myShareCents: e.amountCents,
+    paymentMethod: e.paymentMethod ?? null,
     href: `/personal?month=${e.date.slice(0, 7)}`,
   }
 }
@@ -73,6 +77,7 @@ export function friendView(e: FriendExpense, friend: Pick<Doc<'friends'>, 'name'
       e.split === 'equal' ? 'split equally' : e.split === 'exact' ? 'split by amount' : 'owed in full'
     }`,
     myShareCents: myFriendShare(e),
+    paymentMethod: e.paymentMethod ?? null,
     href: `/friends/${e.friendId}`,
   }
 }
@@ -102,6 +107,7 @@ export function groupView(
       e.split ? `by ${e.split.mode === 'items' ? 'item' : e.split.mode} ` : ''
     }between ${everyone ? 'everyone' : e.splitAmong.map(name).join(', ')}`,
     myShareCents: shares(e, group.members.map((m) => m.id)).get(meMemberId) ?? 0,
+    paymentMethod: e.paymentMethod ?? null,
     href: `/groups/${group._id}`,
   }
 }

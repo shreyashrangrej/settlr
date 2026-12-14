@@ -121,6 +121,74 @@ export function parseAmountToCents(input: string): number | null {
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
 }
 
+/** Whether typed amount text is a sum, like "56+28", rather than a number. */
+export function isAmountExpression(input: string): boolean {
+  return /\d\.?[-−+*/×÷xX]/.test(input.replace(/[,\s]/g, '')) || /[()]/.test(input)
+}
+
+/**
+ * Parses typed amount text into integer cents, working out a sum first:
+ * "56+28" is 8400, "1,200/3" is 40000, "(450+90)*2" is 108000. Takes
+ * + - * / (and × ÷ x), brackets and decimals; anything else, a division by
+ * zero, or a total that isn't more than zero is null. A plain number is
+ * read as `parseAmountToCents` reads it. The total is rounded to cents.
+ */
+export function evaluateAmountToCents(input: string): number | null {
+  if (!isAmountExpression(input)) return parseAmountToCents(input)
+  const text = input
+    .replace(/[,\s]/g, '')
+    .replace(/[×xX]/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/−/g, '-')
+  if (text.length > 100) return null
+  let i = 0
+  // expression := term (('+' | '-') term)*
+  // term       := factor (('*' | '/') factor)*
+  // factor     := '-' factor | number | '(' expression ')'
+  const expression = (): number => {
+    let value = term()
+    while (text[i] === '+' || text[i] === '-') {
+      const op = text[i++]
+      const next = term()
+      value = op === '+' ? value + next : value - next
+    }
+    return value
+  }
+  const term = (): number => {
+    let value = factor()
+    while (text[i] === '*' || text[i] === '/') {
+      const op = text[i++]
+      const next = factor()
+      value = op === '*' ? value * next : value / next
+    }
+    return value
+  }
+  const factor = (): number => {
+    if (text[i] === '-') {
+      i++
+      return -factor()
+    }
+    if (text[i] === '(') {
+      i++
+      const value = expression()
+      if (text[i++] !== ')') return Number.NaN
+      return value
+    }
+    const match = /^(\d+(\.\d*)?|\.\d+)/.exec(text.slice(i))
+    if (!match) return Number.NaN
+    i += match[0].length
+    return Number(match[0])
+  }
+  const value = expression()
+  if (i !== text.length || !Number.isFinite(value) || value <= 0) return null
+  // Past this, cents aren't exact (and toFixed turns to "1e+21"); the form
+  // checks the real maximum.
+  if (value * 100 > Number.MAX_SAFE_INTEGER) return null
+  // toFixed first, so 1.005 (100.4999… cents in floating point) rounds up.
+  const cents = Math.round(Number((value * 100).toFixed(6)))
+  return cents > 0 && Number.isSafeInteger(cents) ? cents : null
+}
+
 export function todayIsoDate() {
   return new Date().toISOString().slice(0, 10)
 }

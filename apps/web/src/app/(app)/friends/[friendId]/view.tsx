@@ -47,6 +47,7 @@ import { ExpensePage } from '#/components/expense-page'
 import { FormDialog } from '#/components/form-dialog'
 import { useAppRouter } from '#/components/navigation-progress'
 import { PageHeader } from '#/components/page-header'
+import { PaymentMethodChip } from '#/components/payment-method'
 import { ReceiptLink } from '#/components/receipts'
 import { ExpensePageSkeleton } from '#/components/skeletons'
 import { StatCard, StatGrid } from '#/components/stat-card'
@@ -93,6 +94,8 @@ import {
   type Currency,
   type FriendPaymentInput,
   type FriendSearch,
+  type PaymentMethod,
+  PAYMENT_METHOD_LABELS,
 } from '@settlr/shared/schemas'
 import type { Friend, FriendEntry } from '#/lib/types'
 import type { FunctionReturnType } from 'convex/server'
@@ -374,6 +377,7 @@ function EntryRow({ entry, friend }: { entry: FriendEntry; friend: Friend }) {
       }
       title={title}
       tags={entry.kind === 'expense' ? entry.tags : undefined}
+      paymentMethod={entry.paymentMethod}
       receipt={
         entry.kind === 'expense' &&
         entry.receiptId && <ReceiptLink source="friend" expenseId={entry.id} />
@@ -483,6 +487,9 @@ function PaymentForm({
   )
   const [date, setDate] = useState(entry?.date ?? todayIsoDate)
   const [note, setNote] = useState(entry?.note ?? '')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
+    entry?.paymentMethod ?? null,
+  )
 
   function pickCurrency(next: Currency) {
     setCurrency(next)
@@ -505,6 +512,7 @@ function PaymentForm({
       paidBy,
       note: note || undefined,
       date,
+      paymentMethod,
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Check the form')
@@ -518,6 +526,7 @@ function PaymentForm({
     }
     setAmount('')
     setNote('')
+    setPaymentMethod(null)
   }
 
   return (
@@ -562,6 +571,15 @@ function PaymentForm({
             />
           </Field>
         </div>
+        <Field orientation="horizontal" className="justify-between">
+          <FieldLabel htmlFor={`${id}-method`}>Paid with</FieldLabel>
+          <PaymentMethodChip
+            id={`${id}-method`}
+            value={paymentMethod}
+            onChange={setPaymentMethod}
+            className="w-auto flex-none"
+          />
+        </Field>
         {error && <FieldError>{error}</FieldError>}
         <Button type="submit" disabled={pending}>
           {pending && <Spinner />}
@@ -652,6 +670,9 @@ function ConfirmCard({ friend, entries }: { friend: Friend; entries: Array<Frien
             <p className="m-0 text-sm">
               <span className="font-medium tabular-nums">{formatMoney(e.amountCents, e.currency)}</span>{' '}
               on {formatDate(e.date)}
+              {e.paymentMethod && (
+                <span className="text-muted-foreground"> · {PAYMENT_METHOD_LABELS[e.paymentMethod]}</span>
+              )}
               {e.note && <span className="text-muted-foreground"> · {e.note}</span>}
             </p>
             <div className="flex gap-2">

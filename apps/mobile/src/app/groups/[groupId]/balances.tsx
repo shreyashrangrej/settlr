@@ -16,6 +16,7 @@ import { Sub, Text, Title } from '@/components/text'
 import { Avatar, Badge, GroupTile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
 import { firstName, money, shortDate, localIsoDate } from '@/lib/format'
+import { methodName } from '@/lib/payment-method'
 import { useColors, useReduceMotion } from '@/theme'
 
 export default function GroupBalancesScreen() {
@@ -196,7 +197,7 @@ export default function GroupBalancesScreen() {
                           p.canConfirm ? (
                             <View style={{ gap: 8 }}>
                               <Text weight={700} size={13} color={colors.warn}>
-                                Did you get it? The balance already counts it.
+                                {`${p.paymentMethod ? `${methodName(p.paymentMethod)} · ` : ''}Did you get it? The balance already counts it.`}
                               </Text>
                               <View style={styles.confirm}>
                                 <Button
@@ -220,11 +221,11 @@ export default function GroupBalancesScreen() {
                             <View style={styles.row}>
                               <Icons.alert color={colors.warn} size={15} />
                               <Text weight={700} size={13} color={colors.warn}>
-                                Waiting for {short(p.to)} to confirm
+                                {`${p.paymentMethod ? `${methodName(p.paymentMethod)} · ` : ''}Waiting for ${short(p.to)} to confirm`}
                               </Text>
                             </View>
                           ) : (
-                            `${shortDate(p.date, today)} · confirmed`
+                            `${shortDate(p.date, today)}${p.paymentMethod ? ` · ${methodName(p.paymentMethod)}` : ''} · confirmed`
                           )
                         }
                       />

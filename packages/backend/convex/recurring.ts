@@ -10,7 +10,7 @@ import { requirePro } from './lib/plan'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
 import { familyField } from './lib/family'
-import { category, currency, frequency } from './lib/validators'
+import { category, currency, frequency, paymentMethodArg } from './lib/validators'
 
 // Recurring expenses (rent, subscriptions): a template that a daily cron
 // turns into a real expense on each due date, as the person who set it up.
@@ -103,6 +103,7 @@ export const list = query({
         frequency: r.frequency,
         nextDate: r.nextDate,
         paused: r.paused,
+        paymentMethod: r.paymentMethod ?? null,
         where,
         href,
       }
@@ -155,6 +156,8 @@ export const create = mutation({
     splitAmong: v.optional(v.array(v.string())),
     // Personal: a family member it's for (Pro, like all of this).
     familyMemberId: v.optional(v.id('familyMembers')),
+    // How each one is paid (cash, UPI, card), copied onto every expense.
+    paymentMethod: paymentMethodArg,
     frequency,
     startDate: v.string(),
   },
@@ -178,6 +181,7 @@ export const create = mutation({
       amountCents: input.amount(args.amountCents),
       currency: args.currency,
       ...(await categoryFields(ctx, me.userId, args)),
+      paymentMethod: input.paymentMethod(args.paymentMethod),
       frequency: args.frequency,
       anchorDay: Number(startDate.slice(8, 10)),
       nextDate: startDate,
@@ -258,6 +262,7 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
     category: row.category,
     date,
     recurringId: row._id,
+    paymentMethod: row.paymentMethod,
   }
   const customCategory = row.customCategory
   if (row.kind === 'personal') {
@@ -295,7 +300,12 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
   const splitAmong = (row.splitAmong ?? []).filter((id) => ids.has(id))
   if (!row.paidBy || !ids.has(row.paidBy) || splitAmong.length === 0) return false
   const checked = checkExpense(group, { ...common, paidBy: row.paidBy, splitAmong })
-  await insertGroupExpense(ctx, me, group, { ...checked, customCategory, recurringId: row._id })
+  await insertGroupExpense(ctx, me, group, {
+    ...checked,
+    customCategory,
+    recurringId: row._id,
+    paymentMethod: row.paymentMethod,
+  })
   return true
 }
 

@@ -20,6 +20,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+import { PaymentMethodTag } from '#/components/payment-method'
+import { PAYMENT_METHOD_LABELS } from '@settlr/shared/schemas'
 import { CategoryIcon, categoryName } from '#/components/category'
 import { RobotIcon } from '#/components/robot-icon'
 import { useAction } from '#/components/ledger'
@@ -474,7 +476,10 @@ function ExpenseRow({ expense, className }: { expense: AssistantExpense; classNa
     <div className={cn('flex items-center gap-3 px-4 py-3.5', className)}>
       <CategoryIcon category={expense.category} customCategory={expense.customCategory} className="size-9.5 rounded-lg [&_svg]:size-4.5" />
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="truncate font-medium">{expense.description}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-medium">{expense.description}</span>
+          <PaymentMethodTag method={expense.paymentMethod} />
+        </span>
         <span className="truncate text-xs text-muted-foreground">
           {categoryName(expense)} · {where(expense)} · {formatDate(expense.date)}
           {expense.detail && ` · ${expense.detail}`}
@@ -621,6 +626,9 @@ function changes(before: AssistantExpense, after: AssistantExpense) {
   diff('Category', categoryName(before), categoryName(after))
   diff('Date', formatDate(before.date), formatDate(after.date))
   diff('Split', before.detail, after.detail)
+  // Chats saved before payment methods existed have none on either side.
+  const method = (m: AssistantExpense['paymentMethod']) => (m ? PAYMENT_METHOD_LABELS[m] : null)
+  diff('Paid with', method(before.paymentMethod), method(after.paymentMethod))
   return list
 }
 

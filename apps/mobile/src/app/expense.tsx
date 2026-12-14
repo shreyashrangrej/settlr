@@ -13,6 +13,7 @@ import { Button, IconButton } from '@/components/button'
 import { Icons } from '@/components/icons'
 import { confirm, toast } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
+import { methodName, type PaymentMethod } from '@/lib/payment-method'
 import { Card, Empty, Rise, Row, RowEnd, Rows, Section, Skeleton } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { Avatar, Badge, CategoryTile } from '@/components/tiles'
@@ -41,6 +42,8 @@ type Detail = {
   hasReceipt: boolean
   /** Personal: the family member it was for. */
   forMember?: { id: string; name: string } | null
+  /** How it was paid, if noted. */
+  paymentMethod: PaymentMethod | null
 }
 
 /** One expense: what, who paid, how it's split, the receipt and comments. */
@@ -171,6 +174,11 @@ export default function ExpenseScreen() {
               <Badge size="md" icon={Icons.tag}>
                 {categoryLook(detail).name}
               </Badge>
+              {detail.paymentMethod ? (
+                <Badge size="md" icon={Icons[detail.paymentMethod === 'upi' ? 'phone' : detail.paymentMethod]}>
+                  {methodName(detail.paymentMethod)}
+                </Badge>
+              ) : null}
               {detail.tags.map((t) => (
                 <Badge key={t} size="md" icon={Icons.hash}>
                   {t}
@@ -379,6 +387,7 @@ function useDetail(params: Params): Detail | null | undefined {
           ? `Split equally · ${people.length} ${people.length === 1 ? 'person' : 'people'}`
           : `Split by ${mode === 'percent' ? '%' : mode === 'shares' ? 'shares' : mode === 'items' ? 'items' : 'amounts'} · ${people.length} people`,
       hasReceipt: groupExpense.receiptId !== null,
+      paymentMethod: groupExpense.paymentMethod,
     }
   }
   if (params.kind === 'friend') {
@@ -404,6 +413,7 @@ function useDetail(params: Params): Detail | null | undefined {
       people: [me, them].filter((p) => p.share > 0),
       splitLabel: e.split === 'equal' ? 'Split equally · 2 people' : e.split === 'full' ? 'Owed in full' : 'Split by amount',
       hasReceipt: Boolean(e.receiptId),
+      paymentMethod: e.paymentMethod ?? null,
     }
   }
   if (personal === undefined) return undefined
@@ -423,6 +433,7 @@ function useDetail(params: Params): Detail | null | undefined {
     splitLabel: '',
     hasReceipt: e.receiptId !== null,
     forMember: e.familyMember ?? null,
+    paymentMethod: e.paymentMethod,
   }
 }
 

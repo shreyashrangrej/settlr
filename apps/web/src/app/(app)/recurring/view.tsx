@@ -17,6 +17,7 @@ import {
 import { FormDialog } from '#/components/form-dialog'
 import { useAction } from '#/components/ledger'
 import { PageHeader } from '#/components/page-header'
+import { PaymentMethodChip, PaymentMethodTag } from '#/components/payment-method'
 import { RepeatSelect, type Repeat as RepeatValue } from '#/components/repeat-select'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
@@ -27,7 +28,7 @@ import { Input } from '#/components/ui/input'
 import { Spinner } from '#/components/ui/spinner'
 import { formatDate, formatMoney, parseAmountToCents } from '@settlr/shared/format'
 import { readPreferences } from '#/lib/preferences'
-import type { Category, Currency } from '@settlr/shared/schemas'
+import type { Category, Currency, PaymentMethod } from '@settlr/shared/schemas'
 import { api } from '@settlr/backend/convex/_generated/api'
 
 const EVERY = { weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' } as const
@@ -82,6 +83,7 @@ export function RecurringView({ today }: { today: string }) {
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <span className="flex items-center gap-2 font-medium">
                     <span className="truncate">{r.description}</span>
+                    <PaymentMethodTag method={r.paymentMethod} />
                     {r.paused && <Badge variant="outline">Paused</Badge>}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
@@ -135,6 +137,7 @@ function PersonalRecurringForm({ today, onSaved }: { today: string; onSaved: () 
   const [category, setCategory] = useState<Category>('utilities')
   const [date, setDate] = useState(today)
   const [repeat, setRepeat] = useState<RepeatValue>('monthly')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null)
 
   return (
     <form
@@ -151,6 +154,7 @@ function PersonalRecurringForm({ today, onSaved }: { today: string; onSaved: () 
             amountCents,
             currency,
             category,
+            paymentMethod,
             frequency: repeat,
             startDate: date,
           })
@@ -186,6 +190,15 @@ function PersonalRecurringForm({ today, onSaved }: { today: string; onSaved: () 
         <Field>
           <FieldLabel htmlFor={`${id}-r`}>Repeats</FieldLabel>
           <RepeatSelect id={`${id}-r`} value={repeat} onChange={setRepeat} />
+        </Field>
+        <Field orientation="horizontal" className="justify-between">
+          <FieldLabel htmlFor={`${id}-m`}>Paid with</FieldLabel>
+          <PaymentMethodChip
+            id={`${id}-m`}
+            value={paymentMethod}
+            onChange={setPaymentMethod}
+            className="w-auto flex-none"
+          />
         </Field>
         {create.error && <FieldError>{create.error}</FieldError>}
         <Button type="submit" disabled={create.pending}>

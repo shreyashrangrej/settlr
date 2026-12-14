@@ -89,3 +89,14 @@ export function upiId(value: string | undefined) {
   }
   return trimmed
 }
+
+/**
+ * The payment method to store: the one sent, none for null, or (left out,
+ * as older clients do) `current`, so an edit from them doesn't wipe it.
+ */
+export function paymentMethod<T extends string>(
+  value: T | null | undefined,
+  current?: T,
+): T | undefined {
+  return value === undefined ? current : (value ?? undefined)
+}

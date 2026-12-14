@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 
 import { shiftMonth } from '@settlr/shared/format'
-import { categoryKey } from '@settlr/shared/schemas'
+import { categoryKey, type PaymentMethod } from '@settlr/shared/schemas'
 import type { Doc } from './_generated/dataModel'
 import { query, type QueryCtx } from './_generated/server'
 import { myGroups, viewerMemberId } from './groups'
@@ -48,6 +48,8 @@ export type MonthItem = {
   forMember: { id: string; name: string } | null
   hasReceipt: boolean
   tags: Array<string>
+  /** How it was paid (cash, UPI, card), if that was noted. */
+  paymentMethod: PaymentMethod | null
   _creationTime: number
 }
 
@@ -76,6 +78,7 @@ export function personalItem(
     forMember: member ? { id: member.id, name: member.name } : null,
     hasReceipt: e.receiptId !== undefined,
     tags: e.tags ?? [],
+    paymentMethod: e.paymentMethod ?? null,
     _creationTime: e._creationTime,
   }
 }
@@ -101,6 +104,7 @@ export function friendItem(
     forMember: null,
     hasReceipt: e.receiptId !== undefined,
     tags: e.tags ?? [],
+    paymentMethod: e.paymentMethod ?? null,
     _creationTime: e._creationTime,
   }
 }
@@ -124,6 +128,7 @@ export function groupItem(e: Doc<'groupExpenses'>, group: Doc<'groups'>, me: str
     forMember: null,
     hasReceipt: e.receiptId !== undefined,
     tags: e.tags ?? [],
+    paymentMethod: e.paymentMethod ?? null,
     _creationTime: e._creationTime,
   }
 }

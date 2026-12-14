@@ -47,6 +47,8 @@ import {
   Send,
   ShoppingCart,
   Smartphone,
+  Banknote,
+  CreditCard,
   Sparkles,
   Split,
   Sun,
@@ -155,6 +157,8 @@ export const Icons = {
   hash: lucide(Hash),
   qr: lucide(QrCode),
   family: lucide(HeartHandshake),
+  cash: lucide(Banknote),
+  card: lucide(CreditCard),
 } satisfies Record<string, IconComponent>
 
 export type IconName = keyof typeof Icons

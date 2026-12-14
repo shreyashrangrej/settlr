@@ -29,7 +29,7 @@ import { attachReceipt, deleteReceipt } from './lib/receipts'
 import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
-import { category, currency } from './lib/validators'
+import { category, currency, paymentMethodArg } from './lib/validators'
 import { findGroup, insertGroupPayment, myGroups, viewerMemberId } from './groups'
 import {
   DAY,
@@ -328,6 +328,8 @@ function entryView(
   return {
     ...entry,
     id: entry._id,
+    // null rather than missing, like every other view.
+    paymentMethod: entry.paymentMethod ?? null,
     effectCents: friendDelta(entry),
     // You received it and someone else said they paid it.
     canConfirm:
@@ -610,6 +612,7 @@ export const addExpense = mutation({
     date: v.string(),
     receiptId: v.optional(v.id('receipts')),
     tags: v.optional(v.array(v.string())),
+    paymentMethod: paymentMethodArg,
   },
   handler: async (ctx, args): Promise<Id<'friendEntries'>> => {
     const me = await requireUser(ctx)
@@ -629,6 +632,7 @@ export const addExpense = mutation({
       date: input.isoDate(args.date),
       receiptId,
       tags: input.tags(args.tags),
+      paymentMethod: input.paymentMethod(args.paymentMethod),
     })
     await rememberHabit(ctx, me.userId, habitTarget.friend(friend._id), {
       description,
@@ -650,6 +654,7 @@ export const addPayment = mutation({
     paidBy,
     note: v.optional(v.string()),
     date: v.string(),
+    paymentMethod: paymentMethodArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -663,6 +668,7 @@ export const addPayment = mutation({
       paidBy: args.paidBy,
       note: input.optionalText(args.note, 'Note', 80),
       date: input.isoDate(args.date),
+      paymentMethod: input.paymentMethod(args.paymentMethod),
     })
     return null
   },
@@ -759,6 +765,7 @@ export const updateExpense = mutation({
     date: v.string(),
     receiptId: v.union(v.id('receipts'), v.null()),
     tags: v.optional(v.array(v.string())),
+    paymentMethod: paymentMethodArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -778,6 +785,7 @@ export const updateExpense = mutation({
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, entry.receiptId),
       tags: input.tags(args.tags),
       recurringId: entry.recurringId,
+      paymentMethod: input.paymentMethod(args.paymentMethod, entry.paymentMethod),
     })
     return null
   },
@@ -792,6 +800,7 @@ export const updatePayment = mutation({
     paidBy,
     note: v.optional(v.string()),
     date: v.string(),
+    paymentMethod: paymentMethodArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -817,6 +826,7 @@ export const updatePayment = mutation({
       mirrorId: entry.mirrorId,
       recordedBy: changed ? me.userId : entry.recordedBy,
       unconfirmed: changed ? (linked && args.paidBy === 'me') || undefined : entry.unconfirmed,
+      paymentMethod: input.paymentMethod(args.paymentMethod, entry.paymentMethod),
     })
     return null
   },
@@ -885,6 +895,7 @@ export const removeEntry = mutation({
           receiptId: entry.receiptId,
           tags: entry.tags,
           recurringId: entry.recurringId,
+          paymentMethod: entry.paymentMethod,
         },
       },
     })

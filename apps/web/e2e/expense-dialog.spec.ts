@@ -34,3 +34,22 @@ for (const width of [390, 768, 1117, 1280]) {
     expect(layout.amountBoxRight).toBeLessThanOrEqual(layout.tagsRight + 0.5)
   })
 }
+
+test('the amount takes a sum and saves its total', async ({ user: { page } }) => {
+  await page.goto('/personal')
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: 'Add expense' }).click()
+  const dialog = page.getByRole('dialog')
+  const amount = dialog.getByLabel('Amount')
+  await amount.fill('56+28')
+  await expect(dialog.getByRole('status', { name: 'Total' })).toHaveText(/^= \D*84\.00$/)
+  await amount.fill('56+')
+  await expect(dialog.getByRole('status', { name: 'Total' })).toHaveText('Keep typing…')
+  await amount.fill('(56+28)*2')
+  await dialog.getByLabel('Description').fill('Snacks')
+  // Leaving the box puts the total in its place.
+  await expect(amount).toHaveValue('168.00')
+  await dialog.getByRole('button', { name: 'Add expense' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(main.getByRole('row', { name: /Snacks/ })).toContainText('168.00')
+})

@@ -149,6 +149,7 @@ function GroupExpenseRow({
       title={expense.description}
       receipt={expense.receiptId && <ReceiptLink source="group" expenseId={expense.id} />}
       tags={expense.tags}
+      paymentMethod={expense.paymentMethod}
       subtitle={
         <>
           {categoryName(expense)}

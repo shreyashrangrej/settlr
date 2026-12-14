@@ -1,6 +1,6 @@
 import { v, type Infer } from 'convex/values'
 
-import type { Category, Currency, FamilyRelation } from '@settlr/shared/schemas'
+import type { Category, Currency, FamilyRelation, PaymentMethod } from '@settlr/shared/schemas'
 
 // Convex validators for the enums in packages/shared/src/schemas.ts. The type checks
 // below fail the build if the two lists drift apart.
@@ -40,6 +40,12 @@ export const familyRelation = v.union(
   v.literal('other'),
 )
 
+// How an expense or payment was paid (PAYMENT_METHODS).
+export const paymentMethod = v.union(v.literal('cash'), v.literal('upi'), v.literal('card'))
+// What a mutation takes: a method, null to clear it, or left out to keep
+// what the row has (older clients don't send it; see lib/input.ts).
+export const paymentMethodArg = v.optional(v.union(paymentMethod, v.null()))
+
 // A copy of one of the user's own categories, kept on each expense in it
 // (see categories.ts, which keeps the copies current).
 export const customCategory = v.object({
@@ -56,7 +62,9 @@ const categoriesMatch: Same<Infer<typeof category>, Category> = true
 const relationsMatch: Same<Infer<typeof familyRelation>, FamilyRelation> = true
 void currenciesMatch
 void categoriesMatch
+const methodsMatch: Same<Infer<typeof paymentMethod>, PaymentMethod> = true
 void relationsMatch
+void methodsMatch
 
 // A group expense split some other way than equally: what each member owes
 // (member id -> cents, adding up to the amount), plus what was typed into

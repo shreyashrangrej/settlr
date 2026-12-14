@@ -5,6 +5,9 @@ import { myGroups, viewerMemberId } from './groups'
 import { requireUser } from './lib/auth'
 import * as input from './lib/input'
 import { myFriendShare, shares } from './lib/ledger'
+import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@settlr/shared/schemas'
+
+const methodLabel = (m: PaymentMethod | undefined) => (m ? PAYMENT_METHOD_LABELS[m] : '')
 
 // Rows for the CSV export: every expense and settle-up payment you're part
 // of between two dates (inclusive), oldest first. The browser turns them
@@ -30,6 +33,8 @@ export const range = query({
       currency: string
       shareCents: number | null
       tags: string
+      // How it was paid: 'Cash', 'UPI', 'Credit card', or '' if not noted.
+      paymentMethod: string
     }
     const rows: Array<Row> = []
 
@@ -65,6 +70,7 @@ export const range = query({
         currency: e.currency,
         shareCents: e.amountCents,
         tags: (e.tags ?? []).join(' '),
+        paymentMethod: methodLabel(e.paymentMethod),
       })
     }
 
@@ -86,6 +92,7 @@ export const range = query({
         currency: e.currency,
         shareCents: e.kind === 'expense' ? myFriendShare(e) : null,
         tags: e.kind === 'expense' ? (e.tags ?? []).join(' ') : '',
+        paymentMethod: methodLabel(e.paymentMethod),
       })
     }
 
@@ -139,6 +146,7 @@ export const range = query({
             currency: group.currency,
             shareCents: shares(e, order).get(me) ?? 0,
             tags: (e.tags ?? []).join(' '),
+            paymentMethod: methodLabel(e.paymentMethod),
           })
         }
         for (const p of payments) {
@@ -153,6 +161,7 @@ export const range = query({
             currency: group.currency,
             shareCents: null,
             tags: '',
+            paymentMethod: methodLabel(p.paymentMethod),
           })
         }
         if (rows.length > MAX_ROWS) break

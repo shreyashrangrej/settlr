@@ -105,6 +105,21 @@ export const FAMILY_RELATION_LABELS: Record<FamilyRelation, string> = {
   other: 'Other',
 }
 export const FAMILY_NAME_MAX = 40
+
+/**
+ * How an expense or a settle-up payment was paid. Optional on every
+ * expense and payment; left unset, it just isn't shown.
+ */
+export const PAYMENT_METHODS = ['cash', 'upi', 'card'] as const
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Credit card',
+}
+export function isPaymentMethod(value: unknown): value is PaymentMethod {
+  return (PAYMENT_METHODS as ReadonlyArray<unknown>).includes(value)
+}
 export const MAX_FAMILY_MEMBERS = 20
 
 export const familyMemberForm = z.object({
@@ -374,6 +389,8 @@ export const friendPaymentInput = z.object({
   paidBy: z.enum(['me', 'friend']),
   note: z.string().trim().max(80).optional(),
   date: isoDate,
+  // Cash, UPI or card; null for not noted.
+  paymentMethod: z.enum(PAYMENT_METHODS).nullable().optional(),
 })
 export type FriendPaymentInput = z.infer<typeof friendPaymentInput>
 

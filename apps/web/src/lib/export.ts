@@ -9,7 +9,7 @@ type ExportRows = FunctionReturnType<typeof api.exports.range>['rows']
 export function downloadCsv(rows: ExportRows, filename: string) {
   const plain = (cents: number | null) => (cents === null ? '' : (cents / 100).toFixed(2))
   const csv = toCsv([
-    ['Date', 'Type', 'Description', 'Category', 'Where', 'Paid by', 'Amount', 'Currency', 'Your share', 'Tags'],
+    ['Date', 'Type', 'Description', 'Category', 'Where', 'Paid by', 'Amount', 'Currency', 'Your share', 'Tags', 'Paid with'],
     ...rows.map((r) => [
       r.date,
       r.type,
@@ -21,6 +21,7 @@ export function downloadCsv(rows: ExportRows, filename: string) {
       r.currency,
       plain(r.shareCents),
       r.tags,
+      r.paymentMethod,
     ]),
   ])
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })

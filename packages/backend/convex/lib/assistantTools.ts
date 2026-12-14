@@ -2,7 +2,7 @@ import { ConvexError } from 'convex/values'
 import { z } from 'zod'
 
 import { formatMoney } from '@settlr/shared/format'
-import { CATEGORIES, CURRENCIES, type Currency } from '@settlr/shared/schemas'
+import { CATEGORIES, CURRENCIES, PAYMENT_METHODS, type Currency } from '@settlr/shared/schemas'
 import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import type { ActionCtx } from '../_generated/server'
@@ -90,6 +90,10 @@ const fields = {
     .string()
     .optional()
     .describe('YYYY-MM-DD, only if the user gives a date; leave out for today'),
+  paid_with: z
+    .enum(PAYMENT_METHODS)
+    .optional()
+    .describe('How it was paid: "cash", "upi" or "card" (a credit card). Only if the user says'),
 }
 
 export const tools = {
@@ -131,6 +135,7 @@ export const tools = {
       amount: fields.amount,
       category: fields.category,
       date: fields.date,
+      paid_with: fields.paid_with,
       paid_by: z
         .string()
         .optional()
@@ -203,6 +208,11 @@ export const tools = {
         .describe('Personal and friend expenses only; group expenses use the group’s'),
       category: fields.category.optional(),
       date: z.string().optional().describe('YYYY-MM-DD'),
+      paid_with: z
+        .enum(PAYMENT_METHODS)
+        .nullable()
+        .optional()
+        .describe('"cash", "upi" or "card"; null to clear it; leave out to keep it'),
       paid_by: z
         .string()
         .optional()
@@ -245,7 +255,8 @@ export const tools = {
           'Friend payments only, if the user names one; leave out for the currency of your balance with them. Group payments are in the group’s currency',
         ),
       date: fields.date,
-      note: z.string().trim().max(80).optional().describe('Friend payments only, e.g. "UPI"'),
+      paid_with: fields.paid_with,
+      note: z.string().trim().max(80).optional().describe('Friend payments only'),
     }),
   },
   budget_status: {
@@ -339,6 +350,7 @@ export function forModel(e: ExpenseView) {
     date: e.date,
     with: e.with ?? undefined,
     detail: e.detail ?? undefined,
+    paid_with: e.paymentMethod ?? undefined,
   }
 }
 
@@ -431,6 +443,7 @@ async function recordPayment(
       paidBy,
       note: a.note?.trim() || undefined,
       date,
+      paymentMethod: a.paid_with,
     })
     const after = (await ctx.runQuery(api.friends.get, { friendId: friend.id }))?.balances[currency] ?? 0
     const line = balanceLine(after, currency, friend.name)
@@ -439,7 +452,7 @@ async function recordPayment(
     return {
       result: {
         ok: true,
-        recorded_payment: { from, to, amount: formatMoney(amountCents, currency), date },
+        recorded_payment: { from, to, amount: formatMoney(amountCents, currency), date, paid_with: a.paid_with },
         balance_now: line,
       },
       events: [
@@ -497,6 +510,7 @@ async function recordPayment(
     to: payee.id,
     amountCents,
     date,
+    paymentMethod: a.paid_with,
   })
   const group = await ctx.runQuery(api.groups.get, { groupId: found.id })
   const myNet = group?.members.find((m) => m.id === found.meMemberId)?.netCents ?? 0
@@ -516,6 +530,7 @@ async function recordPayment(
         amount: formatMoney(amountCents, found.currency),
         group: found.name,
         date,
+        paid_with: a.paid_with,
       },
       balance_now: line,
     },
@@ -563,6 +578,7 @@ export async function runTool(
         category: a.category,
         date: a.date ?? defaults.today,
         familyMemberId: member?.id,
+        paymentMethod: a.paid_with,
       })
       return await added(ctx, `personal:${id}`)
     }
@@ -582,6 +598,7 @@ export async function runTool(
         date: a.date ?? defaults.today,
         paidBy: a.paid_by ?? 'me',
         split: a.split ?? 'equal',
+        paymentMethod: a.paid_with,
       })
       return await added(ctx, `friend:${id}`)
     }
@@ -607,6 +624,7 @@ export async function runTool(
         date: a.date ?? defaults.today,
         paidBy: payer.id,
         splitAmong,
+        paymentMethod: a.paid_with,
       })
       return await added(ctx, `group:${id}`)
     }
@@ -735,6 +753,8 @@ export async function runTool(
         amountCents: a.amount === undefined ? before.amountCents : toCents(a.amount),
         category: a.category ?? before.category,
         date: a.date ?? before.date,
+        // Left out, each update keeps how it was paid.
+        paymentMethod: a.paid_with,
       }
 
       if (current.kind === 'personal') {

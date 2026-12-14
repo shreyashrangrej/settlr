@@ -18,6 +18,7 @@ import { Avatar, Badge, CategoryTile, Tile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
 import { usePrefs } from '@/lib/prefs'
 import { firstName, groupBy, localIsoDate, money, monthName, shortDate, signedMoney } from '@/lib/format'
+import { methodName } from '@/lib/payment-method'
 import { useColors } from '@/theme'
 
 const PAGE = 50
@@ -244,7 +245,7 @@ export default function FriendScreen() {
                                 e.canConfirm ? (
                                   <View style={{ gap: 8 }}>
                                     <Text weight={700} size={13} color={colors.warn}>
-                                      {shortDate(e.date, today)} · did you get it?
+                                      {`${shortDate(e.date, today)}${e.paymentMethod ? ` · ${methodName(e.paymentMethod)}` : ''} · did you get it?`}
                                     </Text>
                                     <View style={styles.row}>
                                       <Button size="sm" variant="contrast" icon={Icons.check} onPress={() => run(() => answer({ entryId: e.id, confirm: true }), 'Payment confirmed')}>
@@ -256,7 +257,7 @@ export default function FriendScreen() {
                                     </View>
                                   </View>
                                 ) : (
-                                  `${shortDate(e.date, today)}${e.unconfirmed ? ` · waiting for ${incoming ? 'you' : first} to confirm` : e.note ? ` · ${e.note}` : ''}`
+                                  `${shortDate(e.date, today)}${e.paymentMethod ? ` · ${methodName(e.paymentMethod)}` : ''}${e.unconfirmed ? ` · waiting for ${incoming ? 'you' : first} to confirm` : e.note ? ` · ${e.note}` : ''}`
                                 )
                               }
                               end={<RowEnd label="payment" amount={money(e.amountCents, e.currency)} />}

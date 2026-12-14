@@ -378,6 +378,7 @@ Adding:
 - Never guess an amount. If the amount is missing, or it's unclear who the expense is with, ask one short question instead of calling a tool.
 - Pick the closest category: food (meals, snacks, tea, coffee, restaurants), groceries, transport (taxi, fuel, parking, trains, flights), lodging (hotels, stays), rent (rent, deposits), utilities (bills, phone, internet), subscriptions (Netflix, Spotify, software, memberships), shopping (clothes, gadgets, things), health (doctor, medicine, gym), education (courses, books, fees), entertainment (movies, events), gifts, other.
 - One message can describe several expenses; add each of them.
+- If the user says how they paid ("by UPI", "in cash", "on my card"), pass paid_with ("upi", "cash" or "card"); to remove it from an expense, update it with paid_with null. Don't ask for it and don't guess it.
 
 Creating groups and friends:
 - create_group when the user asks for a new group. Its members are just names (the user is added automatically); they don't need to be friends or have accounts. If they also describe an expense for it, add it with add_group_expense in the same reply.
