@@ -1,11 +1,11 @@
 import { givePro } from '../../web/e2e/admin'
-import { button, expect, fillExpense, seen, test } from './fixtures'
+import { button, expect, fillExpense, openTab, seen, test } from './fixtures'
 
 // Family members (Settlr Pro) on the phone: the people you pay for. Their
 // expenses are personal expenses tagged with who they were for.
 
 test('on Free, Family points to Settlr Pro', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Spending' }).click()
+  await openTab(page, 'Spending')
   await expect(seen(page, 'Track what you spend on the people you look after')).toBeVisible()
   await button(page, 'Family').click()
   await expect(seen(page, 'Family members come with Settlr Pro')).toBeVisible()
@@ -20,7 +20,7 @@ test('on Free, Family points to Settlr Pro', async ({ user: { page } }) => {
 
 test('with Pro, add a family member, spend on them, and remove them', async ({ user: { page, email } }) => {
   givePro(email)
-  await page.getByRole('tab', { name: 'Spending' }).click()
+  await openTab(page, 'Spending')
   await button(page, 'Family').click()
   await expect(seen(page, 'No family members yet')).toBeVisible()
 

@@ -1,9 +1,9 @@
-import { button, expect, fillExpense, seen, slide, test } from './fixtures'
+import { button, expect, fillExpense, openTab, seen, slide, test } from './fixtures'
 
 // How an expense or a settle-up payment was paid: cash, UPI or a card.
 
 test('an expense records how it was paid, and editing changes it', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Spending' }).click()
+  await openTab(page, 'Spending')
   await button(page, 'Add expense').click()
   await fillExpense(page, '250', 'Veg market')
   await button(page, 'Paid with: not noted').click()
@@ -27,7 +27,7 @@ test('an expense records how it was paid, and editing changes it', async ({ user
 })
 
 test('settling up with a friend in cash shows on the payment', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Friends' }).click()
+  await openTab(page, 'Friends')
   await button(page, 'Add a friend').click()
   await page.getByLabel('Name', { exact: true }).fill('Sam Carter')
   await button(page, 'Add friend').click()
@@ -37,7 +37,7 @@ test('settling up with a friend in cash shows on the payment', async ({ user: { 
   await expect(seen(page, 'Coffee beans')).toBeVisible()
 
   await page.goBack()
-  await page.getByRole('tab', { name: 'Home' }).click()
+  await openTab(page, 'Home')
   await button(page, 'Record payment from Sam Carter').click()
   await button(page, 'Paid with Cash').click()
   await expect(button(page, 'Paid with Cash')).toHaveAttribute('aria-selected', 'true')
@@ -45,7 +45,7 @@ test('settling up with a friend in cash shows on the payment', async ({ user: { 
   await expect(page.getByRole('heading', { name: 'All square with Sam' })).toBeVisible()
   await button(page, 'Done').click()
 
-  await page.getByRole('tab', { name: 'Friends' }).click()
+  await openTab(page, 'Friends')
   await seen(page, 'Sam Carter').click()
   await expect(seen(page, /· Cash/)).toBeVisible()
 })

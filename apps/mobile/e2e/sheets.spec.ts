@@ -1,9 +1,9 @@
-import { button, expect, seen, test } from './fixtures'
+import { button, expect, openTab, seen, test } from './fixtures'
 
 // Add expense rises over the page it was opened from, and Close slides it
 // down before the route goes (SheetPage holds the Back until then).
 test('Add expense closes back to where it was opened', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Friends' }).click()
+  await openTab(page, 'Friends')
   await expect(page).toHaveURL(/\/friends$/)
 
   await button(page, 'Add expense').click()
@@ -21,7 +21,7 @@ test('Add expense closes back to where it was opened', async ({ user: { page } }
 
 // A sheet route leaves once its sheet has slid away, whichever way it closed.
 test('Add a friend closes on a tap outside the sheet', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Friends' }).click()
+  await openTab(page, 'Friends')
   await button(page, 'Add a friend').click()
   await expect(page).toHaveURL(/\/friends\/new$/)
   await expect(page.getByLabel('Name', { exact: true })).toBeVisible()

@@ -1,4 +1,4 @@
-import { button, expect, fillExpense, seen, test } from './fixtures'
+import { button, expect, fillExpense, openTab, seen, test } from './fixtures'
 
 /** The phone's date `days` from today, as YYYY-MM-DD (the browser runs on this machine's clock). */
 function day(days: number) {
@@ -8,7 +8,7 @@ function day(days: number) {
 }
 
 test('a trip: dates on a new group, who was there when, then Trip Wrapped', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Groups' }).click()
+  await openTab(page, 'Groups')
   await button(page, 'New group').click()
   await page.getByLabel('Group name').fill('Goa Trip')
   for (const member of ['Priya', 'Rohan']) {

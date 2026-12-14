@@ -1,7 +1,7 @@
-import { button, expect, fillExpense, seen, slide, test } from './fixtures'
+import { button, expect, fillExpense, openTab, seen, slide, test } from './fixtures'
 
 test('a friend: add them, share an expense, settle everything', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Friends' }).click()
+  await openTab(page, 'Friends')
   await button(page, 'Add a friend').click()
   await page.getByLabel('Name', { exact: true }).fill('Sam Carter')
   await button(page, 'Add friend').click()
@@ -33,7 +33,7 @@ test('a friend: add them, share an expense, settle everything', async ({ user: {
 
   // Home shows it: in the hero and under Settle next.
   await page.goBack()
-  await page.getByRole('tab', { name: 'Home' }).click()
+  await openTab(page, 'Home')
   await expect(seen(page, 'Overall, you’re owed')).toBeVisible()
   await expect(button(page, 'Record payment from Sam Carter')).toBeVisible()
 
@@ -46,7 +46,7 @@ test('a friend: add them, share an expense, settle everything', async ({ user: {
 })
 
 test('an expense the friend paid, owed in full', async ({ user: { page } }) => {
-  await page.getByRole('tab', { name: 'Friends' }).click()
+  await openTab(page, 'Friends')
   await button(page, 'Add a friend').click()
   await page.getByLabel('Name', { exact: true }).fill('Rohan')
   await button(page, 'Add friend').click()

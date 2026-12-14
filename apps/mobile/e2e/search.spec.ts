@@ -1,4 +1,4 @@
-import { button, createGroup, expect, fillExpense, seen, test } from './fixtures'
+import { button, createGroup, expect, fillExpense, openTab, seen, test } from './fixtures'
 
 // Search, from the button on each tab: finds an expense and a group,
 // opens them, remembers what was searched and hands questions to the
@@ -11,7 +11,7 @@ test('search finds an expense and a group, and opens them', async ({ user: { pag
   await expect(seen(page, 'Taxi to the airport')).toBeVisible()
   await page.goBack()
 
-  await page.getByRole('tab', { name: 'Home' }).click()
+  await openTab(page, 'Home')
   // Every tab has a Search button: wait until Home is in front, or the
   // Groups tab's (about to go inert) can be the one that gets picked.
   await expect(button(page, 'Notifications')).toBeVisible()

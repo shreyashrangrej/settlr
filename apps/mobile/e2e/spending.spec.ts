@@ -1,4 +1,4 @@
-import { button, expect, fillExpense, seen, test } from './fixtures'
+import { button, expect, fillExpense, openTab, seen, test } from './fixtures'
 
 test('first run, a budget, a personal expense, and delete with undo', async ({ user: { page } }) => {
   // A new account starts on "Get started".
@@ -6,7 +6,7 @@ test('first run, a budget, a personal expense, and delete with undo', async ({ u
   await expect(button(page, 'Start a group')).toBeVisible()
 
   // A monthly budget from Spending.
-  await page.getByRole('tab', { name: 'Spending' }).click()
+  await openTab(page, 'Spending')
   await button(page, 'Budget').click()
   await button(page, 'Set a budget').click()
   await page.getByLabel('Amount in INR').fill('10000')

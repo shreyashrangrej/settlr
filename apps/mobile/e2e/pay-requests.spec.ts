@@ -1,7 +1,7 @@
 import type { APIRequestContext } from '@playwright/test'
 
 import { E2E } from '../../web/e2e/state.mjs'
-import { button, createGroup, expect, fillExpense, seen, test } from './fixtures'
+import { button, createGroup, expect, fillExpense, openTab, seen, test } from './fixtures'
 
 /** What the pay link shows anyone who opens it (no sign-in). */
 async function payLink(request: APIRequestContext, token: string) {
@@ -41,7 +41,7 @@ test('ask someone in a group to pay, with a pay link on WhatsApp', async ({ user
 })
 
 test('ask a friend to pay from their page', async ({ user: { page }, request }) => {
-  await page.getByRole('tab', { name: 'Friends' }).click()
+  await openTab(page, 'Friends')
   await button(page, 'Add a friend').click()
   await page.getByLabel('Name', { exact: true }).fill('Sam Carter')
   await button(page, 'Add friend').click()

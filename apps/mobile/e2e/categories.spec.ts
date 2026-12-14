@@ -1,5 +1,5 @@
 import { givePro } from '../../web/e2e/admin'
-import { button, expect, fillExpense, mutationAs, seen, test } from './fixtures'
+import { button, expect, fillExpense, mutationAs, openTab, seen, test } from './fixtures'
 
 // Categories on the phone: the new built-ins (guessed from the
 // description), and your own (made on the web) in the picker, Spending and
@@ -33,7 +33,7 @@ test('a custom category made on the web is picked, totalled and budgeted', async
   await expect(seen(page, 'Kibble')).toBeVisible()
 
   // Spending totals by it.
-  await page.getByRole('tab', { name: 'Spending' }).click()
+  await openTab(page, 'Spending')
   await expect(seen(page, 'By category')).toBeVisible()
   await expect(seen(page, 'Pets', true)).toBeVisible()
   await expect(seen(page, 'Subscriptions', true)).toBeVisible()

@@ -39,6 +39,28 @@ export const test = base.extend<Fixtures>({
   },
 })
 
+/**
+ * Opens a tab of the bottom bar and waits until it's the one in front.
+ * Until then the tab being left is still live, and a button both have (a new
+ * account's Home has its own "Add a friend") could be picked from it, then
+ * go inert under Playwright and time the test out.
+ */
+export async function openTab(page: Page, name: Tab) {
+  await page.getByRole('tab', { name }).click()
+  const front = (tab: Tab) => tabMark(page, tab).and(live(page)).filter({ visible: true })
+  await expect(front(name).first()).toBeVisible()
+  for (const other of TABS) if (other !== name) await expect(front(other)).toHaveCount(0)
+}
+
+const TABS = ['Home', 'Groups', 'Friends', 'Spending'] as const
+type Tab = (typeof TABS)[number]
+
+/** Something only that tab's screen shows: Home's heading is the time of day, the others are headed with their name. */
+function tabMark(page: Page, tab: Tab) {
+  if (tab === 'Home') return page.getByRole('button', { name: 'Ask the assistant or add an expense' })
+  return page.getByRole('heading', { name: tab, exact: true, level: 1 })
+}
+
 /** Taps amount keys on Add expense's keypad: "12.5" → 1, 2, ., 5. */
 export async function typeAmount(page: Page, amount: string) {
   for (const key of amount) {
@@ -61,7 +83,7 @@ export async function slide(page: Page, track: Locator) {
 
 /** Creates a group from the Groups tab and waits for its page. */
 export async function createGroup(page: Page, name: string, members: Array<string>) {
-  await page.getByRole('tab', { name: 'Groups' }).click()
+  await openTab(page, 'Groups')
   await button(page, 'New group').click()
   await page.getByLabel('Group name').fill(name)
   for (const member of members) {
