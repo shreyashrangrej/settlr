@@ -8,7 +8,7 @@ import { CircleCheck, PiggyBank, User, Users, UsersRound, Wallet } from 'lucide-
 
 import { BudgetCard, type Spending } from '#/components/budget'
 import { IconTile } from '#/components/category'
-import { type Balance, BalanceAvatar, toBalances } from '#/components/ledger'
+import { type Balance, BalanceAvatar, SignedAmount, toBalances } from '#/components/ledger'
 import { MonthNav } from '#/components/month-nav'
 import { PageHeader, SplitLayout } from '#/components/page-header'
 import { StatCard, StatGrid } from '#/components/stat-card'
@@ -58,9 +58,11 @@ export function BudgetView({
   )
   const { data: friends } = useSuspenseQuery(convexQuery(api.friends.list, {}))
   const { data: groups } = useSuspenseQuery(convexQuery(api.groups.list, {}))
-  // What you still owe right now, from any month: your share of those
-  // expenses already counts above, in the month each one happened.
-  const owing = toBalances(friends, groups).filter((b) => b.cents < 0)
+  // Open balances right now, from any month, what you owe first: your share
+  // of those expenses already counts above, in the month each one happened.
+  const open = toBalances(friends, groups).sort(
+    (a, b) => Number(a.cents > 0) - Number(b.cents > 0),
+  )
   const sum = (pick: (s: Spending) => number) =>
     spending
       .filter((s) => pick(s) > 0)
@@ -92,14 +94,20 @@ export function BudgetView({
         <StatGrid>
           <StatCard label={`Spent in ${formatMonth(month)}`} icon={<Wallet />} value={sum((s) => s.total)} />
           {SOURCES.map((source) => {
-            const unsettled = oweTotal(owing.filter((b) => `${b.kind}s` === source.key))
+            const here = open.filter((b) => `${b.kind}s` === source.key)
+            const unsettled = [
+              total(here, 'owe') && `${total(here, 'owe')} to pay`,
+              total(here, 'owed') && `${total(here, 'owed')} to get back`,
+            ]
+              .filter(Boolean)
+              .join(' · ')
             return (
               <StatCard
                 key={source.key}
                 label={source.label}
                 icon={source.icon}
                 value={sum((s) => s[source.key])}
-                hint={unsettled && `${unsettled} not settled`}
+                hint={unsettled}
               />
             )
           })}
@@ -186,47 +194,55 @@ export function BudgetView({
           </CardContent>
         </Card>
 
-        <NotSettled owing={owing} />
+        <NotSettled open={open} />
       </SplitLayout>
     </>
   )
 }
 
-/** "₹1,200.00 + $40.00": what `rows` add up to that you owe, per currency. */
-function oweTotal(rows: Array<Balance>) {
-  const totals = new Map<string, number>()
-  for (const b of rows) totals.set(b.currency, (totals.get(b.currency) ?? 0) - b.cents)
-  return [...totals]
-    .map(([currency, cents]) => formatMoney(cents, currency as Balance['currency']))
-    .join(' + ')
+/**
+ * "₹1,200.00 + $40.00": what `rows` add up to in one direction, per
+ * currency: what you owe, or what's owed to you. Empty if nothing.
+ */
+function total(rows: Array<Balance>, direction: 'owe' | 'owed') {
+  const totals = new Map<Balance['currency'], number>()
+  for (const b of rows) {
+    if (direction === 'owe' ? b.cents >= 0 : b.cents <= 0) continue
+    totals.set(b.currency, (totals.get(b.currency) ?? 0) + Math.abs(b.cents))
+  }
+  return [...totals].map(([currency, cents]) => formatMoney(cents, currency)).join(' + ')
 }
 
 /**
- * Who you still owe, from any month, each with a Settle button. Your share
- * of those expenses already counts as spending in the month of the expense,
- * and paying it back doesn't count again, so this is money still to leave
- * your pocket for spending you've already done.
+ * Every open balance with a friend or group, from any month: who you still
+ * owe (with a Settle button) and who still owes you. Your share of those
+ * expenses already counts as spending in the month of each expense, and
+ * settling up doesn't count again: what you owe is money still to leave
+ * your pocket, what you're owed is money you fronted that comes back.
  */
-function NotSettled({ owing }: { owing: Array<Balance> }) {
+function NotSettled({ open }: { open: Array<Balance> }) {
+  const owe = total(open, 'owe')
+  const owed = total(open, 'owed')
+  const sums = [owe && `you owe ${owe}`, owed && `you’re owed ${owed}`].filter(Boolean).join(' and ')
   return (
     <Card role="region" className="gap-0 pb-0" aria-labelledby="not-settled-h">
       <CardHeader className="pb-2.5">
         <CardTitle id="not-settled-h">Not settled yet</CardTitle>
         <CardDescription>
-          {owing.length > 0
-            ? `You owe ${oweTotal(owing)} in all, from any month. It already counts as spending in the month of each expense; paying it back won’t count again.`
-            : 'What you still owe friends and groups, from any month.'}
+          {open.length > 0
+            ? `In all, from any month, ${sums}. Your share already counts as spending in the month of each expense; settling up won’t count again.`
+            : 'What you owe friends and groups, and what they owe you, from any month.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="px-0">
-        {owing.length === 0 ? (
+        {open.length === 0 ? (
           <Empty className="py-8">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <CircleCheck />
               </EmptyMedia>
-              <EmptyTitle>Nothing to settle</EmptyTitle>
-              <EmptyDescription>You don’t owe anyone.</EmptyDescription>
+              <EmptyTitle>All settled up</EmptyTitle>
+              <EmptyDescription>You don’t owe anyone, and nobody owes you.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -234,15 +250,16 @@ function NotSettled({ owing }: { owing: Array<Balance> }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Who</TableHead>
-                <TableHead className="w-32 text-right">You owe</TableHead>
+                <TableHead className="w-32 text-right">Balance</TableHead>
                 <TableHead className="w-20">
                   <span className="sr-only">Settle</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {owing.map((b) => {
-                const amount = formatMoney(-b.cents, b.currency)
+              {open.map((b) => {
+                const amount = formatMoney(Math.abs(b.cents), b.currency)
+                const owing = b.cents < 0
                 return (
                   <TableRow key={b.key}>
                     <TableCell className="font-medium">
@@ -259,17 +276,24 @@ function NotSettled({ owing }: { owing: Array<Balance> }) {
                         </span>
                       </span>
                     </TableCell>
-                    <TableCell className="text-right font-medium text-destructive tabular-nums">
-                      {amount}
+                    <TableCell className="text-right">
+                      <span className="grid justify-items-end">
+                        <SignedAmount cents={b.cents} currency={b.currency} />
+                        <span className="text-xs text-faint">
+                          {owing ? 'you owe' : b.kind === 'group' ? 'owed to you' : 'owes you'}
+                        </span>
+                      </span>
                     </TableCell>
                     <TableCell className="text-right">
-                      <Link
-                        href={b.settleHref}
-                        aria-label={`Settle ${amount} with ${b.name}`}
-                        className={cn(buttonVariants({ variant: 'contrast', size: 'sm' }), 'no-underline')}
-                      >
-                        Settle
-                      </Link>
+                      {owing && (
+                        <Link
+                          href={b.settleHref}
+                          aria-label={`Settle ${amount} with ${b.name}`}
+                          className={cn(buttonVariants({ variant: 'contrast', size: 'sm' }), 'no-underline')}
+                        >
+                          Settle
+                        </Link>
+                      )}
                     </TableCell>
                   </TableRow>
                 )
