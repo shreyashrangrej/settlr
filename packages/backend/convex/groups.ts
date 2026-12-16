@@ -29,6 +29,7 @@ import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, groupSplitInput, original, paymentMethodArg } from './lib/validators'
+import { creditCardArg, paidWith } from './lib/creditCards'
 import { emailKey, looksLikeEmail, sameEmail } from './lib/emailKey'
 import { emailInvite } from './lib/inviteEmail'
 import { COMMENTS_PER_HOUR, DAY, GROUP_INVITES_PER_DAY, HOUR, withinLimit } from './usage'
@@ -279,6 +280,7 @@ export const expenses = query({
     const limit = input.listLimit(args.limit)
     const q = args.q.trim().slice(0, 100)
     const { builtIn, custom } = splitCategoryFilter(args.category)
+    const me = viewerMemberId(group, userId)
 
     let rows: Array<Doc<'groupExpenses'>>
     if (q) {
@@ -349,6 +351,8 @@ export const expenses = query({
         date: e.date,
         receiptId: e.receiptId ?? null,
         paymentMethod: e.paymentMethod ?? null,
+        // Only the payer's to see: it's their card.
+        creditCardId: e.paidBy === me ? (e.creditCardId ?? null) : null,
       })),
       hasMore: rows.length > limit,
     }
@@ -378,6 +382,8 @@ export const expense = query({
       date: expense.date,
       receiptId: expense.receiptId ?? null,
       paymentMethod: expense.paymentMethod ?? null,
+      creditCardId:
+        expense.paidBy === viewerMemberId(group, userId) ? (expense.creditCardId ?? null) : null,
     }
   },
 })
@@ -920,6 +926,8 @@ const expenseFields = {
   tags: v.optional(v.array(v.string())),
   // Cash, UPI or card; null for none; left out keeps it.
   paymentMethod: paymentMethodArg,
+  // When you paid: one of your credit cards; null for none; left out keeps it.
+  creditCardId: creditCardArg,
 }
 
 type ExpenseInput = {
@@ -1046,11 +1054,14 @@ export const addExpense = mutation({
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
     const group = await requireGroup(ctx, me.userId, args.groupId)
+    const checked = checkExpense(group, args)
     const expense = {
-      ...checkExpense(group, args),
+      ...checked,
       ...(await categoryFields(ctx, me.userId, args)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId),
-      paymentMethod: input.paymentMethod(args.paymentMethod),
+      ...(await paidWith(ctx, me.userId, args, {
+        payer: checked.paidBy === viewerMemberId(group, me.userId),
+      })),
     }
     const expenseId = await insertGroupExpense(ctx, me, group, expense)
     await rememberHabit(ctx, me.userId, habitTarget.group(group._id), {
@@ -1080,12 +1091,17 @@ export const updateExpense = mutation({
     const old = await ctx.db.get('groupExpenses', args.expenseId)
     const group = old ? await findGroup(ctx, me.userId, old.groupId) : null
     if (!old || !group) throw new ConvexError('That expense doesn’t exist.')
+    const checked = checkExpense(group, args)
     const next = {
-      ...checkExpense(group, args),
+      ...checked,
       ...(await categoryFields(ctx, me.userId, args, old)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, old.receiptId),
       recurringId: old.recurringId,
-      paymentMethod: input.paymentMethod(args.paymentMethod, old.paymentMethod),
+      ...(await paidWith(ctx, me.userId, args, {
+        payer: checked.paidBy === viewerMemberId(group, me.userId),
+        existing: old,
+        keepOthers: checked.paidBy === old.paidBy,
+      })),
     }
     await ctx.db.replace('groupExpenses', old._id, next)
     const without = { ...group, ...applyGroupExpense(group, old, -1) }
@@ -1189,6 +1205,7 @@ export const removeExpense = mutation({
           tags: expense.tags,
           recurringId: expense.recurringId,
           paymentMethod: expense.paymentMethod,
+          creditCardId: expense.creditCardId,
         },
       },
     })

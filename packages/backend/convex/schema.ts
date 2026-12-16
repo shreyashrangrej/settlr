@@ -90,6 +90,9 @@ export default defineSchema({
         receiptId: v.optional(v.id('receipts')),
         // How whoever paid paid it (cash, UPI, card); the twin has the same.
         paymentMethod: v.optional(paymentMethod),
+        // When you paid: your credit card it went on. Never mirrored: each
+        // twin keeps its own owner's card.
+        creditCardId: v.optional(v.id('creditCards')),
       }),
       v.object({
         kind: v.literal('payment'),
@@ -120,6 +123,7 @@ export default defineSchema({
     .index('by_userId_and_date', ['userId', 'date'])
     // Every expense in one of your categories, to update when you rename it.
     .index('by_customCategory_id', ['customCategory.id'])
+    .index('by_creditCardId_and_date', ['creditCardId', 'date'])
     // Only expenses have a description, so a text search finds no payments.
     .searchIndex('search_description', {
       searchField: 'description',
@@ -273,8 +277,11 @@ export default defineSchema({
     recurringId: v.optional(v.id('recurring')),
     // How the payer paid it (cash, UPI, card).
     paymentMethod: v.optional(paymentMethod),
+    // The payer's credit card it went on; only theirs to see and set.
+    creditCardId: v.optional(v.id('creditCards')),
   })
     .index('by_groupId_and_date', ['groupId', 'date'])
+    .index('by_creditCardId_and_date', ['creditCardId', 'date'])
     .index('by_groupId_and_amountCents', ['groupId', 'amountCents'])
     // The list's category and "paid by" filters, newest first.
     .index('by_groupId_and_category_and_date', ['groupId', 'category', 'date'])
@@ -324,6 +331,22 @@ export default defineSchema({
     hue: v.string(),
   }).index('by_userId', ['userId']),
 
+  // Your credit cards (creditCards.ts). Expenses you paid with one point at
+  // it (`creditCardId`), so each card adds up its next bill: everything
+  // dated after the last statement day up to the next one.
+  creditCards: defineTable({
+    userId: v.string(),
+    name: v.string(),
+    // The last four digits, if given.
+    last4: v.optional(v.string()),
+    // The day of the month the bill is generated, and the day it's due
+    // (1-31; a short month uses its last day).
+    statementDay: v.number(),
+    dueDay: v.number(),
+    currency,
+    limitCents: v.optional(v.number()),
+  }).index('by_userId', ['userId']),
+
   // People you pay for (Settlr Pro, see family.ts). Their expenses are
   // personal expenses with `familyMemberId`: yours, tagged, never split.
   familyMembers: defineTable({
@@ -356,10 +379,13 @@ export default defineSchema({
     // Who it was for, if not you (family.ts).
     familyMemberId: v.optional(v.id('familyMembers')),
     paymentMethod: v.optional(paymentMethod),
+    // The credit card it was paid with (paymentMethod 'card').
+    creditCardId: v.optional(v.id('creditCards')),
   })
     .index('by_userId_and_date', ['userId', 'date'])
     .index('by_customCategory_id', ['customCategory.id'])
     .index('by_familyMemberId_and_date', ['familyMemberId', 'date'])
+    .index('by_creditCardId_and_date', ['creditCardId', 'date'])
     .searchIndex('search_description', {
       searchField: 'description',
       filterFields: ['userId'],
@@ -438,6 +464,7 @@ export default defineSchema({
           recurringId: v.optional(v.id('recurring')),
           familyMemberId: v.optional(v.id('familyMembers')),
           paymentMethod: v.optional(paymentMethod),
+          creditCardId: v.optional(v.id('creditCards')),
         }),
       }),
       v.object({
@@ -457,6 +484,7 @@ export default defineSchema({
           tags,
           recurringId: v.optional(v.id('recurring')),
           paymentMethod: v.optional(paymentMethod),
+          creditCardId: v.optional(v.id('creditCards')),
         }),
       }),
       v.object({
@@ -476,6 +504,7 @@ export default defineSchema({
           tags,
           recurringId: v.optional(v.id('recurring')),
           paymentMethod: v.optional(paymentMethod),
+          creditCardId: v.optional(v.id('creditCards')),
         }),
       }),
     ),

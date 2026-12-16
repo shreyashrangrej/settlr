@@ -10,33 +10,20 @@ import { errorMessage } from '#/lib/errors'
 
 import { convexQuery } from '@convex-dev/react-query'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, Ellipsis, Plus, Receipt, User, Users, Wallet } from 'lucide-react'
+import { Plus, Receipt, User, Users, Wallet } from 'lucide-react'
 
 import { AddMenu } from '#/components/add-menu'
-import { CategoryIcon, groupColor, labelTint, categoryName } from '#/components/category'
+import { categoryName } from '#/components/category'
 import { ExpenseFilters, toolbarSelect, useListSearch } from '#/components/expense-filters'
-import {
-  ExpenseRow,
-  ExpenseSection,
-  ExpenseTable,
-  YourShare,
-} from '#/components/expense-list'
+import { ExpenseSection, ExpenseTable } from '#/components/expense-list'
+import { AllExpenseRow } from '#/components/all-expense-row'
 import { ExpensePage, PageIcon } from '#/components/expense-page'
 import { SelectField, type Option } from '#/components/form-fields'
-import { PersonAvatar } from '#/components/ledger'
 import { MonthNav } from '#/components/month-nav'
-import { useAppRouter } from '#/components/navigation-progress'
 import { PageHeader } from '#/components/page-header'
-import { ReceiptLink } from '#/components/receipts'
 import { ExpensePageSkeleton } from '#/components/skeletons'
 import { StatCard, StatGrid } from '#/components/stat-card'
 import { Button } from '#/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '#/components/ui/dropdown-menu'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { Progress, ProgressLabel, ProgressValue } from '#/components/ui/progress'
 import { formatMoney, formatMonth, plural } from '@settlr/shared/format'
@@ -51,7 +38,6 @@ import type { FunctionReturnType } from 'convex/server'
 import { api } from '@settlr/backend/convex/_generated/api'
 
 type MonthExpenses = FunctionReturnType<typeof api.expenses.month>
-type Item = MonthExpenses['items'][number]
 
 const sourceOptions: Array<Option<AllExpensesSearch['source']>> = [
   { value: 'all', label: 'Everywhere' },
@@ -190,100 +176,12 @@ export function AllExpensesView({
         >
           <ExpenseTable columns={['Where', 'Paid by']}>
             {data.items.map((item) => (
-              <AllExpenseRow key={item.key} item={item} month={month} />
+              <AllExpenseRow key={item.key} item={item} />
             ))}
           </ExpenseTable>
         </ExpenseSection>
       </ExpensePage>
     </>
-  )
-}
-
-/** Where an expense lives, which is also where it's edited. */
-function whereHref(item: Item, month: string) {
-  if (item.source === 'group') return `/groups/${item.where?.id}`
-  if (item.source === 'friend') return `/friends/${item.where?.id}`
-  return `/personal?month=${month}`
-}
-
-function AllExpenseRow({ item, month }: { item: Item; month: string }) {
-  const where =
-    item.source === 'personal' ? (
-      <span className="flex min-w-0 items-center gap-2">
-        <span
-          aria-hidden="true"
-          className="grid size-5 shrink-0 place-items-center rounded-md bg-primary-soft text-primary [&_svg]:size-3"
-        >
-          <Wallet />
-        </span>
-        <span className="truncate">Personal</span>
-      </span>
-    ) : item.source === 'group' ? (
-      <span className="flex min-w-0 items-center gap-2">
-        <span
-          aria-hidden="true"
-          className="grid size-5 shrink-0 place-items-center rounded-md [&_svg]:size-3"
-          style={labelTint(groupColor(item.where?.id ?? ''))}
-        >
-          <Users />
-        </span>
-        <span className="truncate">{item.where?.name}</span>
-      </span>
-    ) : (
-      <span className="flex min-w-0 items-center gap-2">
-        <PersonAvatar name={item.where?.name ?? ''} size="sm" className="size-5" />
-        <span className="truncate">{item.where?.name}</span>
-      </span>
-    )
-  const whereText = item.source === 'personal' ? 'Personal' : (item.where?.name ?? '')
-
-  return (
-    <ExpenseRow
-      icon={<CategoryIcon category={item.category} customCategory={item.customCategory} />}
-      title={item.description}
-      tags={item.tags}
-      paymentMethod={item.paymentMethod}
-      href={whereHref(item, month)}
-      receipt={item.hasReceipt && <ReceiptLink source={item.source} expenseId={item.id} />}
-      subtitle={categoryName(item)}
-      date={item.date}
-      cells={[
-        { value: where, folded: whereText },
-        { value: item.paidBy, folded: `${item.paidBy} paid` },
-      ]}
-      amount={
-        <>
-          <span>{formatMoney(item.amountCents, item.currency)}</span>
-          {item.shareCents !== item.amountCents && (
-            <YourShare cents={formatMoney(item.shareCents, item.currency)} />
-          )}
-        </>
-      }
-      actions={<OpenActions name={item.description} href={whereHref(item, month)} where={whereText} />}
-    />
-  )
-}
-
-/**
- * The row's "⋯" menu, in the same column as on the other expense pages.
- * An expense is changed where it lives, so the menu goes there.
- */
-function OpenActions({ name, href, where }: { name: string; href: string; where: string }) {
-  const router = useAppRouter()
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={`Options for ${name}`} title="Options" />}
-      >
-        <Ellipsis />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem onClick={() => router.push(href)}>
-          <ArrowUpRight />
-          Open in {where}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 

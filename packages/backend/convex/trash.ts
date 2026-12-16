@@ -110,6 +110,9 @@ export const restore = mutation({
     const item = row.item
     // The category may have been renamed or deleted since.
     item.expense.customCategory = await freshSnapshot(ctx, item.expense.customCategory)
+    // And the card it was paid with may have been removed.
+    const cardId = item.expense.creditCardId
+    if (cardId && !(await ctx.db.get('creditCards', cardId))) item.expense.creditCardId = undefined
     if (item.kind === 'personal') {
       // So may the family member it was for.
       const memberId = item.expense.familyMemberId

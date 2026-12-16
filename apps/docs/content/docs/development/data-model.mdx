@@ -191,6 +191,33 @@ optional `customCategory`, `tags`, `receiptId`, `recurringId`,
 and the `search_description` search index (filterable by `userId`) for
 universal search.
 
+### `creditCards`
+
+A user's credit cards (`creditCards.ts`): `userId`, `name`, optional
+`last4`, `statementDay` and `dueDay` (days of the month, 1–31; a short
+month uses its last day), `currency` and optional `limitCents`. Index:
+`by_userId`; at most 20 each. Free.
+
+`personalExpenses`, `friendEntries` (expenses) and `groupExpenses` carry an
+optional `creditCardId`, indexed `by_creditCardId_and_date`, and so do their
+trash snapshots (restoring drops a card that's gone). It is always the
+payer's card: the expense mutations take `creditCardId` (an id, which also
+makes `paymentMethod` `card`; `null` for none; left out to keep it), and
+`paidWith` in `lib/creditCards.ts` refuses a card when the caller didn't
+pay, drops it when the method stops being `card`, and keeps the payer's card
+when another group member edits the expense without changing who paid. A
+friend entry's twin never gets the card (`flip`), and the twin's own card
+survives the other side's edits while its owner still paid. Group views
+return `creditCardId` only to the payer.
+
+`creditCards.overview({ today })` returns each card's next bill (the
+billing cycle `today` falls in) and last bill, with totals per currency;
+`creditCards.statement({ cardId, today, offset })` one bill's expenses as
+`expenses.month` items (offset 0 is the next bill, -1 the last). The whole
+amount counts, not the caller's share. The cycle math (`billingCycle`,
+`dueDate`) is in `@settlr/shared/cards`. Removing a card takes it off its
+expenses in the background (`creditCards.unlink`); they stay `card`.
+
 ### `familyMembers`
 
 The people a user pays for (Settlr Pro, `family.ts`): `userId`, `name` and

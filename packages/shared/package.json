@@ -10,7 +10,8 @@
     "./search": "./src/search.ts",
     "./trip": "./src/trip.ts",
     "./share": "./src/share.ts",
-    "./email": "./src/email.ts"
+    "./email": "./src/email.ts",
+    "./cards": "./src/cards.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

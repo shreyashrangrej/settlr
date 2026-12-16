@@ -6,6 +6,8 @@ import { Button } from '#/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -32,23 +34,48 @@ export const PAYMENT_METHOD_ICONS: Record<PaymentMethod, React.ComponentType<{ c
 /** The short name rows show: "Card" rather than "Credit card". */
 const SHORT: Record<PaymentMethod, string> = { cash: 'Cash', upi: 'UPI', card: 'Card' }
 
+/** One of your credit cards, as the "Paid with" menu lists it. */
+export type CardOption = { id: string; name: string; last4: string | null }
+
+/** "HDFC Regalia ··4242". */
+export function cardLabel(card: CardOption) {
+  return card.last4 ? `${card.name} ··${card.last4}` : card.name
+}
+
 /**
  * "Paid with" as a chip that opens a menu (the expense dialog's property
  * chips, and the settle-up forms). `className` sizes it like its
- * neighbours.
+ * neighbours. With `cards` (your credit cards, when you paid), each is a
+ * choice too: picking one sets the method to card and calls `onCardChange`.
  */
 export function PaymentMethodChip({
   id,
   value,
   onChange,
+  cards,
+  cardId = null,
+  onCardChange,
   className,
 }: {
   id?: string
   value: PaymentMethod | null
   onChange: (value: PaymentMethod | null) => void
+  cards?: Array<CardOption>
+  cardId?: string | null
+  onCardChange?: (cardId: string | null) => void
   className?: string
 }) {
+  const card = value === 'card' && cardId ? cards?.find((c) => c.id === cardId) : undefined
   const Icon = value ? PAYMENT_METHOD_ICONS[value] : WalletCards
+  const choose = (next: string) => {
+    if (next.startsWith('card:')) {
+      onChange('card')
+      onCardChange?.(next.slice(5))
+      return
+    }
+    onChange(isPaymentMethod(next) ? next : null)
+    onCardChange?.(null)
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -59,19 +86,24 @@ export function PaymentMethodChip({
             variant="outline"
             size="sm"
             className={cn(className, !value && 'text-muted-foreground')}
-            aria-label={value ? `Paid with: ${PAYMENT_METHOD_LABELS[value]}` : 'Paid with: not noted'}
+            aria-label={
+              card
+                ? `Paid with: ${cardLabel(card)}`
+                : value
+                  ? `Paid with: ${PAYMENT_METHOD_LABELS[value]}`
+                  : 'Paid with: not noted'
+            }
           />
         }
       >
         <Icon className={value ? 'text-primary' : 'text-faint'} />
-        {value ? PAYMENT_METHOD_LABELS[value] : 'Paid with…'}
+        <span className="max-w-40 truncate">
+          {card ? cardLabel(card) : value ? PAYMENT_METHOD_LABELS[value] : 'Paid with…'}
+        </span>
         <ChevronDown className="text-faint" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-44">
-        <DropdownMenuRadioGroup
-          value={value ?? 'none'}
-          onValueChange={(next: string) => onChange(isPaymentMethod(next) ? next : null)}
-        >
+      <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuRadioGroup value={card ? `card:${card.id}` : (value ?? 'none')} onValueChange={choose}>
           {PAYMENT_METHODS.map((method) => {
             const MethodIcon = PAYMENT_METHOD_ICONS[method]
             return (
@@ -81,6 +113,20 @@ export function PaymentMethodChip({
               </DropdownMenuRadioItem>
             )
           })}
+          {cards && cards.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Your cards</DropdownMenuLabel>
+                {cards.map((c) => (
+                  <DropdownMenuRadioItem key={c.id} value={`card:${c.id}`} closeOnClick>
+                    <CreditCard />
+                    <span className="truncate">{cardLabel(c)}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuGroup>
+            </>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuRadioItem value="none" closeOnClick>
             Not noted

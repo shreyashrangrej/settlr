@@ -23,6 +23,10 @@ export type ExpenseTarget =
       month?: string
       /** A new expense for this family member (from their page). */
       familyMember?: FamilyMemberTag
+      /** A new expense paid with this credit card (from its page). */
+      creditCardId?: string
+      /** A new expense's currency, instead of the one picked in Settings. */
+      currency?: Currency
     }
   | { kind: 'friend'; friend: Friend; expense?: FriendExpense }
   | { kind: 'group'; group: Group; expense?: GroupExpense }

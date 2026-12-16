@@ -12,6 +12,7 @@ import { familyField, familyMemberArg, memberMap, type MemberTag } from './lib/f
 
 export { memberMap }
 import { attachReceipt } from './lib/receipts'
+import { creditCardArg, paidWith } from './lib/creditCards'
 import { category, currency, paymentMethodArg } from './lib/validators'
 
 // Enough for any realistic month; the page says so if a month has more.
@@ -35,6 +36,7 @@ export function expenseView(e: Doc<'personalExpenses'>, members: Map<string, Mem
     recurring: e.recurringId !== undefined,
     familyMember: (e.familyMemberId && members.get(e.familyMemberId)) || null,
     paymentMethod: e.paymentMethod ?? null,
+    creditCardId: e.creditCardId ?? null,
   }
 }
 
@@ -127,6 +129,8 @@ const fields = {
   familyMemberId: familyMemberArg,
   // Cash, UPI or card; null for none; left out keeps it.
   paymentMethod: paymentMethodArg,
+  // One of your credit cards (makes it 'card'); null for none; left out keeps it.
+  creditCardId: creditCardArg,
 }
 
 async function requireExpense(ctx: QueryCtx, userId: string, expenseId: Id<'personalExpenses'>) {
@@ -153,7 +157,7 @@ export const add = mutation({
       receiptId: await attachReceipt(ctx, userId, args.receiptId),
       tags: input.tags(args.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId),
-      paymentMethod: input.paymentMethod(args.paymentMethod),
+      ...(await paidWith(ctx, userId, args, { payer: true })),
     })
     await rememberHabit(ctx, userId, habitTarget.personal, {
       description,
@@ -183,7 +187,7 @@ export const update = mutation({
       receiptId: await attachReceipt(ctx, userId, args.receiptId, expense.receiptId),
       tags: input.tags(args.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId, expense.familyMemberId),
-      paymentMethod: input.paymentMethod(args.paymentMethod, expense.paymentMethod),
+      ...(await paidWith(ctx, userId, args, { payer: true, existing: expense })),
     })
     return null
   },
@@ -215,6 +219,7 @@ export const remove = mutation({
           recurringId: expense.recurringId,
           familyMemberId: expense.familyMemberId,
           paymentMethod: expense.paymentMethod,
+          creditCardId: expense.creditCardId,
         },
       },
     })

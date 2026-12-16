@@ -30,6 +30,7 @@ import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, paymentMethodArg } from './lib/validators'
+import { creditCardArg, paidWith } from './lib/creditCards'
 import { findGroup, insertGroupPayment, myGroups, viewerMemberId } from './groups'
 import {
   DAY,
@@ -613,6 +614,8 @@ export const addExpense = mutation({
     receiptId: v.optional(v.id('receipts')),
     tags: v.optional(v.array(v.string())),
     paymentMethod: paymentMethodArg,
+    // One of your credit cards, when you paid.
+    creditCardId: creditCardArg,
   },
   handler: async (ctx, args): Promise<Id<'friendEntries'>> => {
     const me = await requireUser(ctx)
@@ -632,7 +635,7 @@ export const addExpense = mutation({
       date: input.isoDate(args.date),
       receiptId,
       tags: input.tags(args.tags),
-      paymentMethod: input.paymentMethod(args.paymentMethod),
+      ...(await paidWith(ctx, me.userId, args, { payer: args.paidBy === 'me' })),
     })
     await rememberHabit(ctx, me.userId, habitTarget.friend(friend._id), {
       description,
@@ -718,6 +721,17 @@ async function replaceEntry(
   const theirFriend = twin ? await ctx.db.get('friends', twin.friendId) : null
   if (!twin || !theirFriend) return
   const nextTwin = { ...flip(next, theirFriend), mirrorId: entry._id }
+  // Their card stays on their side while they're still the one who paid by card.
+  if (
+    nextTwin.kind === 'expense' &&
+    twin.kind === 'expense' &&
+    twin.creditCardId &&
+    twin.paidBy === 'me' &&
+    nextTwin.paidBy === 'me' &&
+    nextTwin.paymentMethod === 'card'
+  ) {
+    nextTwin.creditCardId = twin.creditCardId
+  }
   await ctx.db.replace('friendEntries', twin._id, nextTwin)
   const theirs = addToBalance(theirFriend.balances, twin.currency, -friendDelta(twin))
   const theirDelta = friendDelta(nextTwin)
@@ -766,6 +780,7 @@ export const updateExpense = mutation({
     receiptId: v.union(v.id('receipts'), v.null()),
     tags: v.optional(v.array(v.string())),
     paymentMethod: paymentMethodArg,
+    creditCardId: creditCardArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -785,7 +800,7 @@ export const updateExpense = mutation({
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, entry.receiptId),
       tags: input.tags(args.tags),
       recurringId: entry.recurringId,
-      paymentMethod: input.paymentMethod(args.paymentMethod, entry.paymentMethod),
+      ...(await paidWith(ctx, me.userId, args, { payer: args.paidBy === 'me', existing: entry })),
     })
     return null
   },
@@ -896,6 +911,7 @@ export const removeEntry = mutation({
           tags: entry.tags,
           recurringId: entry.recurringId,
           paymentMethod: entry.paymentMethod,
+          creditCardId: entry.creditCardId,
         },
       },
     })

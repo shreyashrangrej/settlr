@@ -209,8 +209,15 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
   const [repeat, setRepeat] = useState<Repeat>('never')
   // Cash, UPI or card; null when not noted.
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
-    expense?.paymentMethod ?? null,
+    expense?.paymentMethod ??
+      (target.kind === 'personal' && !expense && target.creditCardId ? 'card' : null),
   )
+  // Which of your credit cards, when it was paid by card (and you paid).
+  const [cardId, setCardId] = useState<string | null>(
+    (expense && 'creditCardId' in expense ? expense.creditCardId : null) ??
+      (target.kind === 'personal' && !expense ? (target.creditCardId ?? null) : null),
+  )
+  const { data: cards } = useQuery(convexQuery(api.creditCards.mine, {}))
   // Personal: who it was for, if not you (a family member, Pro).
   const [forMember, setForMember] = useState<FamilyMemberTag | null>(
     target.kind === 'personal'
@@ -224,11 +231,12 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
   const [personalCurrency, setPersonalCurrency] = useState<Currency>(
     target.kind === 'personal' && target.expense ? target.expense.currency : 'USD',
   )
+  const startCurrency = target.kind === 'personal' ? target.currency : undefined
   useEffect(() => {
     if (target.kind === 'personal' && !target.expense) {
-      setPersonalCurrency(readPreferences().defaultCurrency)
+      setPersonalCurrency(startCurrency ?? readPreferences().defaultCurrency)
     }
-  }, [target.kind, target.expense])
+  }, [target.kind, target.expense, startCurrency])
   const [friendCurrency, setFriendCurrency] = useFriendCurrency(
     target.kind === 'friend' ? target.friend : ({ balances: {} } as Friend),
     target.kind === 'friend' ? target.expense?.currency : undefined,
@@ -327,6 +335,15 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
   const owed = owedFor(mode, cents, splitAmong, inputs, items, extraCents, order)
   const participants = order.filter((id) => owed.has(id))
 
+  // Only whoever paid can put it on their card; for anyone else the card
+  // is left out, which keeps the payer's.
+  const youPaid =
+    target.kind === 'personal' ||
+    (target.kind === 'friend' ? friendPaidBy === 'me' : groupPaidBy === target.group.meMemberId)
+  const creditCardId = youPaid
+    ? ((paymentMethod === 'card' ? cardId : null) as Id<'creditCards'> | null)
+    : undefined
+
   const { run, pending, error, setError } = useAction(
     async () => {
       const receiptId = receipt?.id
@@ -347,6 +364,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             customCategoryId,
             familyMemberId,
             paymentMethod,
+            creditCardId,
             receiptId: receiptId ?? null,
           })
         }
@@ -365,7 +383,14 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             startDate: input.date,
           })
         }
-        return addPersonal({ ...input, customCategoryId, familyMemberId, paymentMethod, receiptId })
+        return addPersonal({
+          ...input,
+          customCategoryId,
+          familyMemberId,
+          paymentMethod,
+          creditCardId,
+          receiptId,
+        })
       }
       if (target.kind === 'friend') {
         const input = friendExpenseInput.parse({
@@ -385,6 +410,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             ...input,
             customCategoryId,
             paymentMethod,
+            creditCardId,
             receiptId: receiptId ?? null,
           })
         }
@@ -409,6 +435,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
           ...input,
           customCategoryId,
           paymentMethod,
+          creditCardId,
           receiptId,
         })
       }
@@ -422,6 +449,7 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
         date,
         tags: tagList,
         paymentMethod,
+        creditCardId,
       }
       const split =
         mode === 'equal'
@@ -789,7 +817,14 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             <DatePicker aria-label="Date" value={date} onChange={changeDate} variant="chip" />
             {!editing && <RepeatChip value={repeat} onChange={setRepeat} />}
             {target.kind === 'personal' && <ForChip value={forMember} onChange={setForMember} />}
-            <PaymentMethodChip value={paymentMethod} onChange={setPaymentMethod} className={chip} />
+            <PaymentMethodChip
+              value={paymentMethod}
+              onChange={setPaymentMethod}
+              cards={youPaid ? cards : undefined}
+              cardId={cardId}
+              onCardChange={setCardId}
+              className={chip}
+            />
           </div>
           {repeat !== 'never' && <p className="text-xs text-faint">{REPEAT_HINT}</p>}
         </div>
