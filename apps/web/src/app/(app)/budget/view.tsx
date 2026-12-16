@@ -4,13 +4,15 @@ import { CategoryBudgets } from '#/components/category-budgets'
 import { convexQuery } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { PiggyBank, User, Users, UsersRound, Wallet } from 'lucide-react'
+import { CircleCheck, PiggyBank, User, Users, UsersRound, Wallet } from 'lucide-react'
 
 import { BudgetCard, type Spending } from '#/components/budget'
 import { IconTile } from '#/components/category'
+import { type Balance, BalanceAvatar, toBalances } from '#/components/ledger'
 import { MonthNav } from '#/components/month-nav'
 import { PageHeader, SplitLayout } from '#/components/page-header'
 import { StatCard, StatGrid } from '#/components/stat-card'
+import { buttonVariants } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import {
   Empty,
@@ -28,6 +30,7 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { formatMoney, formatMonth } from '@settlr/shared/format'
+import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
 
 const SOURCES = [
@@ -53,6 +56,11 @@ export function BudgetView({
   const { data: spending } = useSuspenseQuery(
     convexQuery(api.budgets.monthSpending, { month }),
   )
+  const { data: friends } = useSuspenseQuery(convexQuery(api.friends.list, {}))
+  const { data: groups } = useSuspenseQuery(convexQuery(api.groups.list, {}))
+  // What you still owe right now, from any month: your share of those
+  // expenses already counts above, in the month each one happened.
+  const owing = toBalances(friends, groups).filter((b) => b.cents < 0)
   const sum = (pick: (s: Spending) => number) =>
     spending
       .filter((s) => pick(s) > 0)
@@ -83,14 +91,18 @@ export function BudgetView({
       >
         <StatGrid>
           <StatCard label={`Spent in ${formatMonth(month)}`} icon={<Wallet />} value={sum((s) => s.total)} />
-          {SOURCES.map((source) => (
-            <StatCard
-              key={source.key}
-              label={source.label}
-              icon={source.icon}
-              value={sum((s) => s[source.key])}
-            />
-          ))}
+          {SOURCES.map((source) => {
+            const unsettled = oweTotal(owing.filter((b) => `${b.kind}s` === source.key))
+            return (
+              <StatCard
+                key={source.key}
+                label={source.label}
+                icon={source.icon}
+                value={sum((s) => s[source.key])}
+                hint={unsettled && `${unsettled} not settled`}
+              />
+            )
+          })}
         </StatGrid>
 
         <Card className="gap-0 pb-0">
@@ -173,7 +185,99 @@ export function BudgetView({
             )}
           </CardContent>
         </Card>
+
+        <NotSettled owing={owing} />
       </SplitLayout>
     </>
+  )
+}
+
+/** "₹1,200.00 + $40.00": what `rows` add up to that you owe, per currency. */
+function oweTotal(rows: Array<Balance>) {
+  const totals = new Map<string, number>()
+  for (const b of rows) totals.set(b.currency, (totals.get(b.currency) ?? 0) - b.cents)
+  return [...totals]
+    .map(([currency, cents]) => formatMoney(cents, currency as Balance['currency']))
+    .join(' + ')
+}
+
+/**
+ * Who you still owe, from any month, each with a Settle button. Your share
+ * of those expenses already counts as spending in the month of the expense,
+ * and paying it back doesn't count again, so this is money still to leave
+ * your pocket for spending you've already done.
+ */
+function NotSettled({ owing }: { owing: Array<Balance> }) {
+  return (
+    <Card role="region" className="gap-0 pb-0" aria-labelledby="not-settled-h">
+      <CardHeader className="pb-2.5">
+        <CardTitle id="not-settled-h">Not settled yet</CardTitle>
+        <CardDescription>
+          {owing.length > 0
+            ? `You owe ${oweTotal(owing)} in all, from any month. It already counts as spending in the month of each expense; paying it back won’t count again.`
+            : 'What you still owe friends and groups, from any month.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="px-0">
+        {owing.length === 0 ? (
+          <Empty className="py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <CircleCheck />
+              </EmptyMedia>
+              <EmptyTitle>Nothing to settle</EmptyTitle>
+              <EmptyDescription>You don’t owe anyone.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Who</TableHead>
+                <TableHead className="w-32 text-right">You owe</TableHead>
+                <TableHead className="w-20">
+                  <span className="sr-only">Settle</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {owing.map((b) => {
+                const amount = formatMoney(-b.cents, b.currency)
+                return (
+                  <TableRow key={b.key}>
+                    <TableCell className="font-medium">
+                      <span className="flex items-center gap-2.5">
+                        <BalanceAvatar balance={b} />
+                        <span className="grid min-w-0">
+                          <Link
+                            href={b.href}
+                            className="truncate text-foreground no-underline hover:text-primary"
+                          >
+                            {b.name}
+                          </Link>
+                          <span className="truncate text-xs font-normal text-faint">{b.sub}</span>
+                        </span>
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right font-medium text-destructive tabular-nums">
+                      {amount}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Link
+                        href={b.settleHref}
+                        aria-label={`Settle ${amount} with ${b.name}`}
+                        className={cn(buttonVariants({ variant: 'contrast', size: 'sm' }), 'no-underline')}
+                      >
+                        Settle
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
   )
 }

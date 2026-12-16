@@ -3,13 +3,16 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { avatarTint, hashIndex } from '#/components/category'
+import { Users } from 'lucide-react'
+
+import { avatarTint, groupColor, hashIndex, labelTint } from '#/components/category'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { useAppRouter } from '#/components/navigation-progress'
 import { errorMessage } from '#/lib/errors'
 import { isProMessage } from '#/lib/pro'
-import { formatMoney } from '@settlr/shared/format'
+import type { Friend, GroupSummary } from '#/lib/types'
+import { formatMoney, plural } from '@settlr/shared/format'
 import type { Currency } from '@settlr/shared/schemas'
 import { cn } from '#/lib/utils'
 
@@ -185,4 +188,86 @@ export function FriendStatusBadge({
   if (status === 'pending') return <Badge variant="secondary">Request sent</Badge>
   if (status === 'declined') return <Badge variant="outline">Request declined</Badge>
   return null
+}
+
+// One line in the balances list: a friend (per currency) or a group you
+// aren't square in. Positive `cents` is owed to you.
+export type Balance = {
+  key: string
+  kind: 'friend' | 'group'
+  name: string
+  sub: string
+  href: string
+  // Where to record paying it off: the friend's payment form, or the
+  // group's settle-up plan.
+  settleHref: string
+  cents: number
+  currency: Currency
+  // Groups have a colour; friends get a person avatar.
+  color?: string
+}
+
+/** Every open balance: each friend per currency, and each group you aren't square in. Largest first. */
+export function toBalances(friends: Array<Friend>, groups: Array<GroupSummary>) {
+  const rows: Array<Balance> = []
+  for (const friend of friends) {
+    for (const [currency, cents] of Object.entries(friend.balances)) {
+      if (!cents) continue
+      rows.push({
+        key: `f:${friend.id}:${currency}`,
+        kind: 'friend',
+        name: friend.name,
+        sub: 'Friend',
+        href: `/friends/${friend.id}`,
+        settleHref: `/friends/${friend.id}?tab=payment`,
+        cents,
+        currency: currency as Currency,
+      })
+    }
+  }
+  for (const group of groups) {
+    if (!group.myNetCents) continue
+    rows.push({
+      key: `g:${group.id}`,
+      kind: 'group',
+      name: group.name,
+      sub: `Group · ${plural(group.memberCount, 'person', 'people')}`,
+      href: `/groups/${group.id}`,
+      settleHref: `/groups/${group.id}#settle-up`,
+      cents: group.myNetCents,
+      currency: group.currency,
+      color: groupColor(group.id),
+    })
+  }
+  return rows.sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))
+}
+
+/** A friend's avatar, or a group's colour tile. */
+export function BalanceAvatar({
+  balance,
+  size = 'default',
+  className,
+}: {
+  balance: Pick<Balance, 'name' | 'color'>
+  size?: 'sm' | 'default' | 'lg'
+  className?: string
+}) {
+  if (!balance.color) {
+    return <PersonAvatar name={balance.name} size={size} className={className} />
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'grid shrink-0 place-items-center',
+        size === 'sm' && 'size-5.5 rounded-md [&_svg]:size-3',
+        size === 'default' && 'size-7 rounded-md [&_svg]:size-3.5',
+        size === 'lg' && 'size-9 rounded-lg [&_svg]:size-4.5',
+        className,
+      )}
+      style={labelTint(balance.color)}
+    >
+      <Users />
+    </span>
+  )
 }

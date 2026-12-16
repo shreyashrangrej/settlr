@@ -22,6 +22,9 @@ export default async function BudgetPage({ searchParams }: Props) {
   const queries = await Promise.all([
     prefetchQuery(api.budgets.list, {}),
     prefetchQuery(api.budgets.monthSpending, { month }),
+    // What you still owe friends and groups, for the "Not settled yet" card.
+    prefetchQuery(api.friends.list, {}),
+    prefetchQuery(api.groups.list, {}),
   ])
   return (
     <Prefetched queries={queries.map((q) => q.entry)}>

@@ -26,7 +26,15 @@ import {
   YourShare,
 } from '#/components/expense-list'
 import { SelectField } from '#/components/form-fields'
-import { PersonAvatar, SignedAmount, sumBalances, useAction } from '#/components/ledger'
+import {
+  type Balance,
+  BalanceAvatar,
+  PersonAvatar,
+  SignedAmount,
+  sumBalances,
+  toBalances,
+  useAction,
+} from '#/components/ledger'
 import { PageHeader } from '#/components/page-header'
 import { UpcomingBills } from '#/components/upcoming-bills'
 import { useSession } from '#/components/providers'
@@ -53,7 +61,7 @@ import {
   plural,
 } from '@settlr/shared/format'
 import { addExpenseInput, type Currency } from '@settlr/shared/schemas'
-import type { Friend, GroupSummary } from '#/lib/types'
+import type { GroupSummary } from '#/lib/types'
 import { RECENT_ARGS } from '#/lib/dashboard'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
@@ -68,54 +76,6 @@ const cardTitle = 'm-0 text-sm font-semibold'
 const cardLink =
   'text-xs font-medium text-muted-foreground no-underline hover:text-foreground'
 const fieldLabel = 'text-xs text-muted-foreground'
-
-// One line in the balances list: a friend (per currency) or a group you
-// aren't square in. Positive `cents` is owed to you.
-type Balance = {
-  key: string
-  name: string
-  sub: string
-  href: string
-  // Where to record paying it off: the friend's payment form, or the
-  // group's settle-up plan.
-  settleHref: string
-  cents: number
-  currency: Currency
-  // Groups have a colour; friends get a person avatar.
-  color?: string
-}
-
-function toBalances(friends: Array<Friend>, groups: Array<GroupSummary>) {
-  const rows: Array<Balance> = []
-  for (const friend of friends) {
-    for (const [currency, cents] of Object.entries(friend.balances)) {
-      if (!cents) continue
-      rows.push({
-        key: `f:${friend.id}:${currency}`,
-        name: friend.name,
-        sub: 'Friend',
-        href: `/friends/${friend.id}`,
-        settleHref: `/friends/${friend.id}?tab=payment`,
-        cents,
-        currency: currency as Currency,
-      })
-    }
-  }
-  for (const group of groups) {
-    if (!group.myNetCents) continue
-    rows.push({
-      key: `g:${group.id}`,
-      name: group.name,
-      sub: `Group · ${plural(group.memberCount, 'person', 'people')}`,
-      href: `/groups/${group.id}`,
-      settleHref: `/groups/${group.id}#settle-up`,
-      cents: group.myNetCents,
-      currency: group.currency,
-      color: groupColor(group.id),
-    })
-  }
-  return rows.sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))
-}
 
 type Filter = 'all' | 'owed' | 'owe'
 
@@ -236,36 +196,6 @@ export function DashboardView({ month, today }: { month: string; today: string }
         </div>
       </div>
     </>
-  )
-}
-
-/** A friend's avatar, or a group's colour tile. */
-function BalanceAvatar({
-  balance,
-  size = 'default',
-  className,
-}: {
-  balance: Pick<Balance, 'name' | 'color'>
-  size?: 'sm' | 'default' | 'lg'
-  className?: string
-}) {
-  if (!balance.color) {
-    return <PersonAvatar name={balance.name} size={size} className={className} />
-  }
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'grid shrink-0 place-items-center',
-        size === 'sm' && 'size-5.5 rounded-md [&_svg]:size-3',
-        size === 'default' && 'size-7 rounded-md [&_svg]:size-3.5',
-        size === 'lg' && 'size-9 rounded-lg [&_svg]:size-4.5',
-        className,
-      )}
-      style={labelTint(balance.color)}
-    >
-      <Users />
-    </span>
   )
 }
 

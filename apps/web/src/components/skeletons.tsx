@@ -241,6 +241,7 @@ export function BudgetSkeleton() {
       <Split aside={<SideCardSkeleton lines={4} />}>
         <StatRowSkeleton />
         <TableSkeleton rows={3} />
+        <TableSkeleton rows={2} />
       </Split>
     </Status>
   )
