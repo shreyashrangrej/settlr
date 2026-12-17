@@ -78,7 +78,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 
 - `convex/`: the Convex backend, where all app data lives. `schema.ts`
   (friends, friendEntries, groups, groupExpenses, groupPayments,
-  personalExpenses, familyMembers, receipts, groupInvites, budgets, notifications, profiles, activity,
+  personalExpenses, familyMembers, creditCards, receipts, groupInvites, budgets, notifications, profiles, activity,
   comments, trash, recurring, assistantChats/assistantMessages, inboxItems,
   usage),
   `friends.ts`, `groups.ts` (also invite/share links, members added by email
@@ -115,6 +115,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `overview` and `member` read a month per member, `remove` untags their
   expenses in the background with `unlink`; `lib/family.ts` has
   `familyField`, the Pro check personal and recurring mutations use),
+  `creditCards.ts` (cards with a statement and a due day; expenses you paid
+  for point at one with `creditCardId`, kept to the payer by `paidWith` in
+  `lib/creditCards.ts`, and `overview`/`statement` add up each bill; the
+  cycle math is `packages/shared/src/cards.ts`),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
   `notifyEmail.ts` (emails; the digest's signed `/unsubscribe` link), `expenses.ts` (`month`: every expense you're part of in
@@ -168,7 +172,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `expense` (any kind, by `kind`/`id`/`parent`), `settle` and `settled`,
   `notifications`, `profile`, `budget`, `family/index`, `family/[memberId]`
   and the `family/new` sheet (Settlr Pro, from Spending's Family card; Add
-  expense's For chip, `?for=<id>`), `assistant` (`?prompt=` fills its
+  expense's For chip, `?for=<id>`), `cards/index`, `cards/[cardId]` and the
+  `cards/new` sheet (credit cards and their bills, from Spending's Credit
+  cards card; Add expense's Paid with sheet, `?card=<id>`), `assistant` (`?prompt=` fills its
   box), `search` (universal search, from the search button on each tab;
   recent searches in prefs, `lib/search.ts`); signed out:
   `welcome`, `sign-in`, `verify`. `src/theme/` the Tally tokens

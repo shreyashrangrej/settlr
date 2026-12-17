@@ -16,6 +16,7 @@ import { Bar, Card, Empty, Rise, Row, Rows, Section, SkeletonRows } from '@/comp
 import { Label, Sub, Text } from '@/components/text'
 import { CategoryTile, Tile } from '@/components/tiles'
 import { categoryLook } from '@/lib/category'
+import { sumTotals } from '@/lib/cards'
 import { totalsText } from '@/lib/family'
 import { localIsoDate, money, monthName } from '@/lib/format'
 import { usePrefs } from '@/lib/prefs'
@@ -38,6 +39,8 @@ export default function SpendingScreen() {
 
   const budgets = useQuery(api.budgets.list)
   const family = useQuery(api.family.overview, { month })
+  const cards = useQuery(api.creditCards.overview, { today })
+  const nextBills = sumTotals((cards ?? []).map((c) => c.next.totals))
   const list = useQuery(api.expenses.month, {
     month,
     q: '',
@@ -190,6 +193,27 @@ export default function SpendingScreen() {
                   : family.count === 0
                     ? `Nothing on ${family.members.length === 1 ? family.members[0]?.name : `your ${family.members.length} family members`} this month`
                     : `${totalsText(family.totals)} on ${family.members.length === 1 ? family.members[0]?.name : `${family.members.length} people`}`}
+              </Sub>
+            </View>
+            <Icons.chevR color={colors.faint} size={18} />
+          </Card>
+        </Rise>
+      ) : null}
+
+      {cards ? (
+        <Rise index={3}>
+          <Card onPress={() => router.push('/cards')} accessibilityLabel="Credit cards" style={styles.family}>
+            <Tile hue="violet" size={40} radius={13} icon={Icons.card} iconSize={18} />
+            <View style={styles.grow}>
+              <Text weight={700} size={15}>
+                Credit cards
+              </Text>
+              <Sub numberOfLines={1}>
+                {cards.length === 0
+                  ? 'See what your next card bill will be'
+                  : nextBills.length === 0
+                    ? `Nothing on your next ${cards.length === 1 ? 'bill' : 'bills'} yet`
+                    : `${totalsText(nextBills)} on your next ${cards.length === 1 ? 'bill' : 'bills'}`}
               </Sub>
             </View>
             <Icons.chevR color={colors.faint} size={18} />

@@ -6,13 +6,14 @@ import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
-import { StyleSheet, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, IconButton } from '@/components/button'
 import { Icons } from '@/components/icons'
 import { confirm, toast } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
+import { cardLabel } from '@/lib/cards'
 import { methodName, type PaymentMethod } from '@/lib/payment-method'
 import { Card, Empty, Rise, Row, RowEnd, Rows, Section, Skeleton } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
@@ -44,6 +45,8 @@ type Detail = {
   forMember?: { id: string; name: string } | null
   /** How it was paid, if noted. */
   paymentMethod: PaymentMethod | null
+  /** Paid with one of your credit cards (only ever yours). */
+  creditCardId?: string | null
 }
 
 /** One expense: what, who paid, how it's split, the receipt and comments. */
@@ -54,6 +57,8 @@ export default function ExpenseScreen() {
   const params = useLocalSearchParams<Params>()
   const today = localIsoDate()
   const detail = useDetail(params)
+  const cards = useQuery(api.creditCards.mine, detail?.creditCardId ? {} : 'skip')
+  const card = detail?.creditCardId ? cards?.find((c) => c.id === detail.creditCardId) : undefined
   const receipt = useQuery(api.receipts.forExpense, detail?.hasReceipt ? { source: params.kind, expenseId: params.id } : 'skip')
   const removeGroup = useMutation(api.groups.removeExpense)
   const removeFriend = useMutation(api.friends.removeEntry)
@@ -175,9 +180,17 @@ export default function ExpenseScreen() {
                 {categoryLook(detail).name}
               </Badge>
               {detail.paymentMethod ? (
-                <Badge size="md" icon={Icons[detail.paymentMethod === 'upi' ? 'phone' : detail.paymentMethod]}>
-                  {methodName(detail.paymentMethod)}
-                </Badge>
+                card ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Paid with ${cardLabel(card)}`} onPress={() => router.push(`/cards/${card.id}`)}>
+                    <Badge size="md" tone="accent" icon={Icons.card}>
+                      {cardLabel(card)}
+                    </Badge>
+                  </Pressable>
+                ) : (
+                  <Badge size="md" icon={Icons[detail.paymentMethod === 'upi' ? 'phone' : detail.paymentMethod]}>
+                    {methodName(detail.paymentMethod)}
+                  </Badge>
+                )
               ) : null}
               {detail.tags.map((t) => (
                 <Badge key={t} size="md" icon={Icons.hash}>
@@ -388,6 +401,7 @@ function useDetail(params: Params): Detail | null | undefined {
           : `Split by ${mode === 'percent' ? '%' : mode === 'shares' ? 'shares' : mode === 'items' ? 'items' : 'amounts'} · ${people.length} people`,
       hasReceipt: groupExpense.receiptId !== null,
       paymentMethod: groupExpense.paymentMethod,
+      creditCardId: groupExpense.creditCardId,
     }
   }
   if (params.kind === 'friend') {
@@ -414,6 +428,7 @@ function useDetail(params: Params): Detail | null | undefined {
       splitLabel: e.split === 'equal' ? 'Split equally · 2 people' : e.split === 'full' ? 'Owed in full' : 'Split by amount',
       hasReceipt: Boolean(e.receiptId),
       paymentMethod: e.paymentMethod ?? null,
+      creditCardId: e.creditCardId ?? null,
     }
   }
   if (personal === undefined) return undefined
@@ -434,6 +449,7 @@ function useDetail(params: Params): Detail | null | undefined {
     hasReceipt: e.receiptId !== null,
     forMember: e.familyMember ?? null,
     paymentMethod: e.paymentMethod,
+    creditCardId: e.creditCardId,
   }
 }
 

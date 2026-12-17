@@ -99,6 +99,9 @@ export default function RootLayout() {
             <Stack.Screen name="family/index" />
             <Stack.Screen name="family/new" options={sheet} />
             <Stack.Screen name="family/[memberId]" />
+            <Stack.Screen name="cards/index" />
+            <Stack.Screen name="cards/new" options={sheet} />
+            <Stack.Screen name="cards/[cardId]" />
             <Stack.Screen name="expense" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="profile" />

@@ -12,7 +12,9 @@ let counter = 0
  * account's name until it's changed in Settings.
  */
 export function uniqueEmail(name: string) {
-  return `${name.toLowerCase()}-${Date.now().toString(36)}${counter++}@example.com`
+  // Two workers can get here in the same millisecond, so their number is in it.
+  const worker = process.env.TEST_WORKER_INDEX ?? '0'
+  return `${name.toLowerCase()}-${Date.now().toString(36)}w${worker}c${counter++}@example.com`
 }
 
 /**
