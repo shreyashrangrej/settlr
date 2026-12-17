@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import { Spinner } from '#/components/ui/spinner'
+import { localIsoDate } from '#/lib/local-today'
 import { errorMessage } from '#/lib/errors'
 import { formatDate, formatMoney, plural } from '@settlr/shared/format'
 import { readPreferences } from '#/lib/preferences'
@@ -86,13 +87,6 @@ type Message =
 // What you decided about an expense the assistant offered to delete, by the
 // expense's `ref`. No entry means it's still waiting for you.
 type Decisions = Record<string, 'deleted' | 'kept'>
-
-// The viewer's own date, not UTC: "today" is wherever they are.
-function localIsoDate() {
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
 
 /**
  * A chat that adds, finds and changes expenses from plain language. Every

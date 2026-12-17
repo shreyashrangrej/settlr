@@ -1,5 +1,6 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
+import { FIRST_BILL } from '@settlr/shared/cards'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -14,7 +15,7 @@ import { Bar, Card, Empty, Rise, Row, RowEnd, Rows, Section, Skeleton, SkeletonR
 import { Label, Sub, Text } from '@/components/text'
 import { Badge, CategoryTile, Tile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
-import { billDates, billSpan, billTitle, cardDays, cardLabel, limitUsed } from '@/lib/cards'
+import { billDates, billSpan, billTitle, cardDays, cardLabel, limitText, limitUsed } from '@/lib/cards'
 import { totalsText } from '@/lib/family'
 import { localIsoDate, money, shortDate } from '@/lib/format'
 import { useColors } from '@/theme'
@@ -79,7 +80,7 @@ export default function CardScreen() {
         <Rise index={2}>
           <Card style={styles.total}>
             <View style={styles.billRow}>
-              <IconButton icon={Icons.chevL} label="Previous bill" size={34} iconSize={17} onPress={() => setOffset((o) => o - 1)} disabled={offset <= -36} />
+              <IconButton icon={Icons.chevL} label="Previous bill" size={34} iconSize={17} onPress={() => setOffset((o) => o - 1)} disabled={offset <= FIRST_BILL} />
               <Label>{billTitle(at)}</Label>
               <IconButton icon={Icons.chevR} label="Next bill" size={34} iconSize={17} onPress={() => setOffset((o) => o + 1)} disabled={offset >= 0} />
             </View>
@@ -93,15 +94,14 @@ export default function CardScreen() {
               align="center"
               adjustsFontSizeToFit
               numberOfLines={1}
-              accessibilityLabel={billTitle(at)}
             >
               {bill && card ? totalsText(bill.totals) || money(0, card.currency) : ' '}
             </Text>
             <Sub align="center">{bill ? billDates(bill, today) : ' '}</Sub>
-            {used !== null && card?.limitCents ? (
+            {used !== null && bill && card ? (
               <View style={{ marginTop: 12, gap: 6 }}>
                 <Bar value={Math.min(used, 1)} color={used > 1 ? colors.owe : colors.accent} height={6} />
-                <Sub align="center">{`${Math.round(used * 100)}% of the ${money(card.limitCents, card.currency)} limit`}</Sub>
+                <Sub align="center">{limitText(bill.totals, card)}</Sub>
               </View>
             ) : null}
             {at === 0 ? (
@@ -145,7 +145,7 @@ export default function CardScreen() {
               </Rows>
             </Card>
           )}
-          {bill?.truncated ? <Sub style={{ marginTop: 10 }}>Some expenses on this bill aren’t shown.</Sub> : null}
+          {bill?.truncated ? <Sub style={{ marginTop: 10 }}>This bill has a lot of expenses; only the latest are shown and added up.</Sub> : null}
           <Sub style={{ marginTop: 12 }}>The whole amount counts, even when it’s split: that’s what the card was charged.</Sub>
         </Rise>
       </Screen>

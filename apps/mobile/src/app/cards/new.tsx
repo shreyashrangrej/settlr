@@ -31,7 +31,7 @@ export default function CreditCardSheet() {
   const router = useRouter()
   const prefs = usePrefs()
   const { id } = useLocalSearchParams<{ id?: string }>()
-  const cards = useQuery(api.creditCards.mine)
+  const cards = useQuery(api.creditCards.mine, id ? {} : 'skip')
   const create = useMutation(api.creditCards.create)
   const update = useMutation(api.creditCards.update)
   const { pending, run } = useRun()
@@ -46,6 +46,8 @@ export default function CreditCardSheet() {
   const [picking, setPicking] = useState<'statement' | 'due' | null>(null)
   const [errors, setErrors] = useState<Errors>({})
   const existing = id ? cards?.find((c) => c.id === id) : undefined
+  // Editing a card that isn't there (yet): there's nothing to save to.
+  const missing = Boolean(id) && !existing
 
   // Editing: start from what the card has, once it's loaded.
   const loaded = useRef(false)
@@ -71,6 +73,7 @@ export default function CreditCardSheet() {
   }
 
   async function submit() {
+    if (missing) return
     const limitCents = limitFromText(limit)
     if (limitCents !== null && Number.isNaN(limitCents)) return setErrors({ limit: 'Enter the limit as an amount, or leave it empty.' })
     const parsed = creditCardForm.safeParse({ name, last4, statementDay, dueDay, currency, limitCents })
@@ -177,8 +180,13 @@ export default function CreditCardSheet() {
             onSubmitEditing={submit}
           />
         </View>
+        {missing && cards ? (
+          <Text weight={700} size={13.5} color="owe" align="center" style={{ paddingTop: 16 }} accessibilityRole="alert">
+            This card was removed.
+          </Text>
+        ) : null}
         <View style={styles.actions}>
-          <Button wide icon={id ? Icons.check : Icons.plus} onPress={submit} loading={pending} style={{ height: 56 }}>
+          <Button wide icon={id ? Icons.check : Icons.plus} onPress={submit} loading={pending} disabled={missing} style={{ height: 56 }}>
             {id ? 'Save' : 'Add card'}
           </Button>
         </View>

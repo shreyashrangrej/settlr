@@ -9,7 +9,7 @@ import { Screen, TopBar } from '@/components/screen'
 import { Bar, Card, Empty, Rise, Section, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { Tile } from '@/components/tiles'
-import { billDates, cardDays, cardLabel, lastBillOpen, limitUsed, sumTotals } from '@/lib/cards'
+import { billDates, cardDays, cardLabel, lastBillOpen, limitText, limitUsed, sumTotals } from '@/lib/cards'
 import { totalsText } from '@/lib/family'
 import { localIsoDate, money, shortDate } from '@/lib/format'
 import { useColors } from '@/theme'
@@ -64,8 +64,12 @@ export default function CardsScreen() {
           cards.map((card) => {
             const used = limitUsed(card.next.totals, card)
             const label = cardLabel(card)
+            const next = totalsText(card.next.totals) || money(0, card.currency)
+            const last = lastBillOpen(card.last, today)
+              ? `Last bill ${totalsText(card.last.totals)} · due ${shortDate(card.last.due, today)}`
+              : ''
             return (
-              <Card key={card.id} onPress={() => router.push(`/cards/${card.id}`)} accessibilityLabel={label} style={styles.card}>
+              <Card key={card.id} onPress={() => router.push(`/cards/${card.id}`)} accessibilityLabel={`${label}, next bill so far ${next}${last ? `, ${last}` : ''}`} style={styles.card}>
                 <View style={styles.head}>
                   <Tile hue="violet" size={40} radius={13} icon={Icons.card} iconSize={18} />
                   <View style={styles.grow}>
@@ -78,20 +82,21 @@ export default function CardsScreen() {
                 </View>
                 <Label style={{ marginTop: 14 }}>Next bill so far</Label>
                 <Text display weight={800} size={26} lineHeight={32} tabular numberOfLines={1} adjustsFontSizeToFit>
-                  {totalsText(card.next.totals) || money(0, card.currency)}
+                  {next}
                 </Text>
                 <Sub>{`${card.next.count === 1 ? '1 expense' : `${card.next.count} expenses`} · ${billDates(card.next, today)}`}</Sub>
-                {used !== null && card.limitCents ? (
+                {used !== null ? (
                   <View style={{ marginTop: 10, gap: 6 }}>
                     <Bar value={Math.min(used, 1)} color={used > 1 ? colors.owe : colors.accent} height={6} />
-                    <Sub>{`${Math.round(used * 100)}% of ${money(card.limitCents, card.currency)}`}</Sub>
+                    <Sub>{limitText(card.next.totals, card)}</Sub>
                   </View>
                 ) : null}
-                {lastBillOpen(card.last, today) ? (
+                {last ? (
                   <Text weight={700} size={13} color="owe" style={{ marginTop: 8 }}>
-                    {`Last bill ${totalsText(card.last.totals)} · due ${shortDate(card.last.due, today)}`}
+                    {last}
                   </Text>
                 ) : null}
+                {card.truncated ? <Sub style={{ marginTop: 8 }}>There’s more on this card than is added up here.</Sub> : null}
               </Card>
             )
           })

@@ -10,6 +10,7 @@ import {
   cardToSend,
   lastBillOpen,
   limitFromText,
+  limitText,
   limitUsed,
   paidWithChip,
   sumTotals,
@@ -65,6 +66,9 @@ describe('credit cards', () => {
     expect(billCents(totals, 'EUR')).toBe(0)
     expect(limitUsed(totals, { currency: 'INR', limitCents: 1000000 })).toBe(0.15)
     expect(limitUsed(totals, { currency: 'INR', limitCents: null })).toBeNull()
+    expect(limitText(totals, { currency: 'INR', limitCents: 1000000 })).toBe('15% of the ₹10,000 limit (INR only)')
+    expect(limitText(totals.slice(0, 1), { currency: 'INR', limitCents: 1000000 })).toBe('15% of the ₹10,000 limit')
+    expect(limitText(totals, { currency: 'INR', limitCents: null })).toBe('')
     expect(sumTotals([totals, [{ currency: 'USD', cents: 30000 }]])).toEqual([
       { currency: 'INR', cents: 150000 },
       { currency: 'USD', cents: 110000 },
@@ -85,5 +89,8 @@ describe('credit cards', () => {
     expect(limitFromText('100000')).toBe(10000000)
     expect(limitFromText('2500.5')).toBe(250050)
     expect(limitFromText('abc')).toBeNaN()
+    // Not quietly read as 50 or 1000.
+    expect(limitFromText('50k')).toBeNaN()
+    expect(limitFromText('-1000')).toBeNaN()
   })
 })

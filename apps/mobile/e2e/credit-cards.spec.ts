@@ -70,12 +70,24 @@ test('add a card, pay with it, and see its next bill', async ({ user: { page } }
   // The card's list: the next bill, and the one before it.
   await button(page, 'Credit cards').click()
   await expect(seen(page, '1 expense', false)).toBeVisible()
-  await button(page, 'Regalia ··4242').click()
+  await button(page, 'Regalia ··4242, next bill so far ₹600').click()
   await expect(seen(page, 'Dinner')).toBeVisible()
   await expect(seen(page, 'Fuel')).toBeHidden()
   await button(page, 'Previous bill').click()
   await expect(seen(page, 'Last bill')).toBeVisible()
   await expect(seen(page, 'Nothing on this bill')).toBeVisible()
+
+  // Editing changes this card; it doesn't add another.
+  await button(page, 'Card options').click()
+  await button(page, 'Edit').click()
+  await expect(page.getByLabel('Card name', { exact: true })).toHaveValue('Regalia')
+  await page.getByLabel('Credit limit (optional)', { exact: true }).fill('50k')
+  await button(page, 'Save').click()
+  await expect(seen(page, 'Enter the limit as an amount, or leave it empty.')).toBeVisible()
+  await page.getByLabel('Credit limit (optional)', { exact: true }).fill('')
+  await page.getByLabel('Card name', { exact: true }).fill('Regalia Gold')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('heading', { name: 'Regalia Gold ··4242' })).toBeVisible()
 
   // Remove it: its expenses stay.
   await button(page, 'Card options').click()

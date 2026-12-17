@@ -2,6 +2,8 @@ import { ConvexError, v } from 'convex/values'
 
 import {
   CARD_NAME_MAX,
+  FIRST_BILL,
+  LAST_BILL,
   MAX_CREDIT_CARDS,
   billingCycle,
   type BillingCycle,
@@ -29,6 +31,14 @@ type FriendExpense = Extract<Doc<'friendEntries'>, { kind: 'expense' }>
 
 // Per source, more than any one bill has.
 const MAX_PER_SOURCE = 1000
+// Expenses read across all of someone's cards at once, well under what one
+// query may read.
+const READ_BUDGET = 24_000
+const perSource = (cards: number) =>
+  Math.min(MAX_PER_SOURCE, Math.floor(READ_BUDGET / (Math.max(cards, 1) * 3)))
+
+/** Groups read once per query, however many cards and expenses share them. */
+type GroupCache = Map<Id<'groups'>, Promise<Doc<'groups'> | null>>
 
 /** A card as pickers and pages show it. */
 function cardView(card: Doc<'creditCards'>) {
@@ -58,45 +68,63 @@ async function findCard(ctx: QueryCtx, userId: string, cardId: string) {
   return card && card.userId === userId ? card : null
 }
 
-/** Everything put on `card` dated `from` to `to` (inclusive), from each source. */
-async function charges(ctx: QueryCtx, card: Doc<'creditCards'>, from: string, to: string) {
+/**
+ * Everything put on `card` dated `from` to `to` (inclusive), from each
+ * source: the newest `max` of each if there are more. A group expense only
+ * counts while the card's owner is still the member who paid it, since
+ * someone who was taken out of a group can't see into it any more.
+ */
+async function charges(
+  ctx: QueryCtx,
+  card: Doc<'creditCards'>,
+  from: string,
+  to: string,
+  { max = MAX_PER_SOURCE, groups = new Map() }: { max?: number; groups?: GroupCache } = {},
+) {
   const [personal, entries, groupRows] = await Promise.all([
     ctx.db
       .query('personalExpenses')
       .withIndex('by_creditCardId_and_date', (q) =>
         q.eq('creditCardId', card._id).gte('date', from).lte('date', to),
       )
-      .take(MAX_PER_SOURCE + 1),
+      .order('desc')
+      .take(max + 1),
     ctx.db
       .query('friendEntries')
       .withIndex('by_creditCardId_and_date', (q) =>
         q.eq('creditCardId', card._id).gte('date', from).lte('date', to),
       )
-      .take(MAX_PER_SOURCE + 1),
+      .order('desc')
+      .take(max + 1),
     ctx.db
       .query('groupExpenses')
       .withIndex('by_creditCardId_and_date', (q) =>
         q.eq('creditCardId', card._id).gte('date', from).lte('date', to),
       )
-      .take(MAX_PER_SOURCE + 1),
+      .order('desc')
+      .take(max + 1),
   ])
-  const truncated = [personal, entries, groupRows].some((rows) => rows.length > MAX_PER_SOURCE)
+  const truncated = [personal, entries, groupRows].some((rows) => rows.length > max)
   const friendRows = entries
-    .slice(0, MAX_PER_SOURCE)
+    .slice(0, max)
     .filter((e): e is FriendExpense => e.kind === 'expense' && e.userId === card.userId)
-  const groupIds = [...new Set(groupRows.slice(0, MAX_PER_SOURCE).map((e) => e.groupId))]
-  const groups = new Map(
-    (await Promise.all(groupIds.map((id) => ctx.db.get('groups', id))))
-      .filter((g) => g !== null)
-      .map((g) => [g._id, g]),
+  const readGroup = (id: Id<'groups'>) => {
+    const read = groups.get(id) ?? ctx.db.get('groups', id)
+    groups.set(id, read)
+    return read
+  }
+  const group = await Promise.all(
+    groupRows.slice(0, max).map(async (expense) => {
+      const doc = await readGroup(expense.groupId)
+      return doc && viewerMemberId(doc, card.userId) === expense.paidBy
+        ? { expense, group: doc }
+        : null
+    }),
   )
   return {
-    personal: personal.slice(0, MAX_PER_SOURCE).filter((e) => e.userId === card.userId),
+    personal: personal.slice(0, max).filter((e) => e.userId === card.userId),
     friend: friendRows,
-    group: groupRows.slice(0, MAX_PER_SOURCE).flatMap((e) => {
-      const group = groups.get(e.groupId)
-      return group ? [{ expense: e, group }] : []
-    }),
+    group: group.filter((g) => g !== null),
     truncated,
   }
 }
@@ -148,11 +176,12 @@ export const overview = query({
     const { userId } = await requireUser(ctx)
     const today = input.isoDate(args.today)
     const cards = await cardsOf(ctx, userId)
+    const opts = { max: perSource(cards.length), groups: new Map() }
     return await Promise.all(
       cards.map(async (card) => {
         const next = billingCycle(today, card)
         const last = billingCycle(today, card, -1)
-        const found = await charges(ctx, card, last.start, next.end)
+        const found = await charges(ctx, card, last.start, next.end, opts)
         const rows = amounts(found)
         return {
           ...cardView(card),
@@ -162,6 +191,30 @@ export const overview = query({
         }
       }),
     )
+  },
+})
+
+/**
+ * How many cards you have and what their next bills add up to, per
+ * currency: the Android app's Spending tab, which stays subscribed, so it
+ * only reads the bills still adding up.
+ */
+export const nextBills = query({
+  args: { today: v.string() },
+  handler: async (ctx, args) => {
+    const { userId } = await requireUser(ctx)
+    const today = input.isoDate(args.today)
+    const cards = await cardsOf(ctx, userId)
+    const opts = { max: perSource(cards.length), groups: new Map() }
+    const rows = await Promise.all(
+      cards.map(async (card) => {
+        const { start, end } = billingCycle(today, card)
+        return amounts(await charges(ctx, card, start, end, opts))
+      }),
+    )
+    const all = rows.flat()
+    const totals = cards.length > 0 ? totalsOf(all, cards[0].currency) : []
+    return { cards: cards.length, totals: totals.sort((a, b) => b.cents - a.cents) }
   },
 })
 
@@ -178,7 +231,7 @@ export const statement = query({
     const card = await findCard(ctx, userId, args.cardId)
     if (!card) return null
     const today = input.isoDate(args.today)
-    if (!Number.isInteger(args.offset) || args.offset < -36 || args.offset > 12) {
+    if (!Number.isInteger(args.offset) || args.offset < FIRST_BILL || args.offset > LAST_BILL) {
       throw new ConvexError('That bill is out of range.')
     }
     const cycle = billingCycle(today, card, args.offset)
@@ -248,7 +301,7 @@ async function checked(
   }
   const statementDay = day(args.statementDay, 'The statement day')
   const dueDay = day(args.dueDay, 'The due day')
-  const limitCents = args.limitCents ? input.amount(args.limitCents) : undefined
+  const limitCents = args.limitCents == null ? undefined : input.amount(args.limitCents)
   const mine = await cardsOf(ctx, userId)
   const same = (c: Doc<'creditCards'>) =>
     c._id !== self &&

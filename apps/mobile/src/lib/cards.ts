@@ -1,8 +1,8 @@
 import { ordinal } from '@settlr/shared/cards'
 import type { Currency } from '@settlr/shared/schemas'
 
-import { shortDate } from './format'
-import { cleanAmount, amountCents } from './keypad'
+import { money, shortDate } from './format'
+import { amountCents } from './keypad'
 import { methodChip, type PaymentMethod } from './payment-method'
 
 // Credit cards (convex/creditCards.ts): expenses you paid with one add up
@@ -73,6 +73,14 @@ export function limitUsed(totals: Totals, card: { currency: Currency; limitCents
   return card.limitCents ? billCents(totals, card.currency) / card.limitCents : null
 }
 
+/** "15% of the ₹10,000 limit", saying so when the bill has other currencies too. */
+export function limitText(totals: Totals, card: { currency: Currency; limitCents: number | null }) {
+  const used = limitUsed(totals, card)
+  if (used === null || !card.limitCents) return ''
+  const only = totals.some((t) => t.currency !== card.currency) ? ` (${card.currency} only)` : ''
+  return `${Math.round(used * 100)}% of the ${money(card.limitCents, card.currency)} limit${only}`
+}
+
 /** Whether the last bill still needs paying: generated, not yet due, not empty. */
 export function lastBillOpen(last: Bill, today: string) {
   return last.count > 0 && last.due >= today
@@ -91,6 +99,6 @@ export function sumTotals(all: ReadonlyArray<Totals>) {
  */
 export function limitFromText(text: string) {
   if (!text.trim()) return null
-  const plain = cleanAmount(text.replace(/,/g, ''))
+  const plain = text.replace(/[,\s]/g, '')
   return /^\d+(\.\d{1,2})?$/.test(plain) ? amountCents(plain) || Number.NaN : Number.NaN
 }

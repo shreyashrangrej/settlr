@@ -176,7 +176,7 @@ export function Badge({
   return (
     <View style={[styles.badge, { height, paddingHorizontal: size === 'sm' ? 8 : 11, backgroundColor: background }]}>
       {Icon ? <Icon color={color} size={font + 2} strokeWidth={2.4} /> : null}
-      <Text weight={800} size={font} lineHeight={font + 3} color={color} numberOfLines={1}>
+      <Text weight={800} size={font} lineHeight={font + 3} color={color} numberOfLines={1} style={{ flexShrink: 1 }}>
         {children}
       </Text>
     </View>
@@ -190,6 +190,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     gap: 4,
     borderRadius: 999,
   },

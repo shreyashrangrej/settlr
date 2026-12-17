@@ -29,7 +29,7 @@ import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, groupSplitInput, original, paymentMethodArg } from './lib/validators'
-import { creditCardArg, paidWith } from './lib/creditCards'
+import { creditCardArg, ownCards, paidWith } from './lib/creditCards'
 import { emailKey, looksLikeEmail, sameEmail } from './lib/emailKey'
 import { emailInvite } from './lib/inviteEmail'
 import { COMMENTS_PER_HOUR, DAY, GROUP_INVITES_PER_DAY, HOUR, withinLimit } from './usage'
@@ -45,6 +45,12 @@ type User = Awaited<ReturnType<typeof requireUser>>
 // member is the owner.
 export function memberUserId(group: Doc<'groups'>, member: Member) {
   return member.userId ?? (member.id === group.meMemberId ? group.userId : undefined)
+}
+
+/** The user behind the member who paid, if they're on Settlr. */
+export function payerUserId(group: Doc<'groups'>, paidBy: string) {
+  const payer = group.members.find((m) => m.id === paidBy)
+  return payer && memberUserId(group, payer)
 }
 
 // Which member the viewer is (the owner, or a linked member).
@@ -280,7 +286,6 @@ export const expenses = query({
     const limit = input.listLimit(args.limit)
     const q = args.q.trim().slice(0, 100)
     const { builtIn, custom } = splitCategoryFilter(args.category)
-    const me = viewerMemberId(group, userId)
 
     let rows: Array<Doc<'groupExpenses'>>
     if (q) {
@@ -332,6 +337,7 @@ export const expenses = query({
         .take(limit + 1)
     }
 
+    const cards = await ownCards(ctx, userId, rows)
     return {
       items: rows.slice(0, limit).map((e) => ({
         id: e._id,
@@ -351,8 +357,8 @@ export const expenses = query({
         date: e.date,
         receiptId: e.receiptId ?? null,
         paymentMethod: e.paymentMethod ?? null,
-        // Only the payer's to see: it's their card.
-        creditCardId: e.paidBy === me ? (e.creditCardId ?? null) : null,
+        // Only its owner's to see.
+        creditCardId: e.creditCardId && cards.has(e.creditCardId) ? e.creditCardId : null,
       })),
       hasMore: rows.length > limit,
     }
@@ -368,6 +374,7 @@ export const expense = query({
     const id = ctx.db.normalizeId('groupExpenses', args.expenseId)
     const expense = group && id ? await ctx.db.get('groupExpenses', id) : null
     if (!group || !expense || expense.groupId !== group._id) return null
+    const cards = await ownCards(ctx, userId, [expense])
     return {
       id: expense._id,
       description: expense.description,
@@ -382,8 +389,7 @@ export const expense = query({
       date: expense.date,
       receiptId: expense.receiptId ?? null,
       paymentMethod: expense.paymentMethod ?? null,
-      creditCardId:
-        expense.paidBy === viewerMemberId(group, userId) ? (expense.creditCardId ?? null) : null,
+      creditCardId: expense.creditCardId && cards.has(expense.creditCardId) ? expense.creditCardId : null,
     }
   },
 })
@@ -1100,7 +1106,7 @@ export const updateExpense = mutation({
       ...(await paidWith(ctx, me.userId, args, {
         payer: checked.paidBy === viewerMemberId(group, me.userId),
         existing: old,
-        keepOthers: checked.paidBy === old.paidBy,
+        stillPaidBy: checked.paidBy === old.paidBy ? payerUserId(group, old.paidBy) : undefined,
       })),
     }
     await ctx.db.replace('groupExpenses', old._id, next)

@@ -58,6 +58,33 @@ async function linkedFriends(t: Backend) {
   return { alice, bob, aliceSide, bobSide }
 }
 
+/** Alice's group Goa with Bob linked as m2, and a hotel she paid for. */
+async function groupWithBob(alice: ReturnType<typeof as>, bobFriendId: Id<'friends'>) {
+  const groupId = await alice.mutation(api.groups.create, {
+    name: 'Goa',
+    currency: 'INR',
+    members: ['Bob'],
+  })
+  await alice.mutation(api.groups.update, {
+    groupId,
+    name: 'Goa',
+    currency: 'INR',
+    members: [
+      { id: 'm1', name: 'Alice' },
+      { id: 'm2', name: 'Bob', friendId: bobFriendId },
+    ],
+  })
+  const hotel = {
+    description: 'Hotel',
+    amountCents: 20000,
+    paidBy: 'm1',
+    splitAmong: ['m1', 'm2'],
+    category: 'lodging' as const,
+    date: '2026-12-06',
+  }
+  return { groupId, hotel }
+}
+
 const nextBill = async (user: ReturnType<typeof as>, today = TODAY) =>
   (await user.query(api.creditCards.overview, { today }))[0]
 
@@ -397,6 +424,132 @@ describe('cards', () => {
     expect((await nextBill(alice)).next.count).toBe(0)
   })
 
+  test('when the payer stays the same, nobody else can take an expense off their card', async () => {
+    const t = setup()
+    const { alice, bob, aliceSide } = await linkedFriends(t)
+    const cardId = await alice.mutation(api.creditCards.create, regalia)
+    await alice.mutation(api.friends.addExpense, {
+      friendId: aliceSide,
+      ...spend('Dinner', 4000, '2026-12-05'),
+      paidBy: 'me',
+      split: 'equal',
+      creditCardId: cardId,
+    })
+    const twin = await t.run(
+      async (ctx) => (await ctx.db.query('friendEntries').collect()).find((e) => e.kind === 'expense' && e.paidBy === 'friend')!,
+    )
+    const dinner = {
+      entryId: twin._id,
+      ...spend('Dinner', 4000, '2026-12-05'),
+      paidBy: 'friend' as const,
+      split: 'equal' as const,
+      receiptId: null,
+    }
+    await expect(
+      bob.mutation(api.friends.updateExpense, { ...dinner, paymentMethod: 'cash' }),
+    ).rejects.toThrow('on their credit card')
+    await expect(
+      bob.mutation(api.friends.updateExpense, { ...dinner, paymentMethod: null }),
+    ).rejects.toThrow('on their credit card')
+    expect((await nextBill(alice)).next.count).toBe(1)
+
+    const { groupId, hotel } = await groupWithBob(alice, aliceSide)
+    const expenseId = await alice.mutation(api.groups.addExpense, {
+      groupId,
+      ...hotel,
+      creditCardId: cardId,
+    })
+    const edit = { expenseId, ...hotel, receiptId: null }
+    await expect(
+      bob.mutation(api.groups.updateExpense, { ...edit, paymentMethod: 'upi' }),
+    ).rejects.toThrow('on their credit card')
+    expect((await nextBill(alice)).next.count).toBe(2)
+    // Alice can, and then it's anyone's to note.
+    await alice.mutation(api.groups.updateExpense, { ...edit, paymentMethod: 'cash' })
+    await bob.mutation(api.groups.updateExpense, { ...edit, paymentMethod: 'upi' })
+    expect((await nextBill(alice)).next.count).toBe(1)
+  })
+
+  test('someone unlinked from a group stops seeing it, and their card isn’t passed on', async () => {
+    const t = setup()
+    const { alice, bob, aliceSide } = await linkedFriends(t)
+    const carol = as(t, 'Carol')
+    const carolFriend = await alice.mutation(api.friends.create, {
+      name: 'Carol',
+      email: 'carol@example.com',
+    })
+    const { requests } = await carol.query(api.notifications.list, {})
+    await carol.mutation(api.notifications.acceptRequest, { requestId: requests[0].id })
+
+    const { groupId, hotel } = await groupWithBob(alice, aliceSide)
+    const bobCard = await bob.mutation(api.creditCards.create, regalia)
+    const byBob = { ...hotel, paidBy: 'm2' }
+    const add = () => bob.mutation(api.groups.addExpense, { groupId, ...byBob, creditCardId: bobCard })
+    const expenseId = await add()
+    const trashId = await alice.mutation(api.groups.removeExpense, { expenseId: await add() })
+    expect((await nextBill(bob)).next.count).toBe(1)
+
+    // Alice gives Bob's place in the group to Carol.
+    await alice.mutation(api.groups.update, {
+      groupId,
+      name: 'Goa',
+      currency: 'INR',
+      members: [
+        { id: 'm1', name: 'Alice' },
+        { id: 'm2', name: 'Carol', friendId: carolFriend },
+      ],
+    })
+    // Bob isn't in the group: none of it shows on his card.
+    expect((await nextBill(bob)).next).toMatchObject({ count: 0, totals: [] })
+    const bill = await bob.query(api.creditCards.statement, { cardId: bobCard, today: TODAY, offset: 0 })
+    expect(bill!.items).toEqual([])
+    // Carol never sees Bob's card, and can edit the expense.
+    const list = () =>
+      carol.query(api.groups.expenses, {
+        groupId,
+        q: '',
+        category: 'all',
+        paidBy: '',
+        sort: 'date',
+        order: 'desc',
+        limit: 10,
+      })
+    expect((await list()).items.map((e) => e.creditCardId)).toEqual([null])
+    expect(await carol.query(api.groups.expense, { groupId, expenseId })).toMatchObject({
+      creditCardId: null,
+    })
+    await alice.mutation(api.groups.updateExpense, {
+      expenseId,
+      ...byBob,
+      receiptId: null,
+      paymentMethod: 'cash',
+    })
+    // Nor does one restored from the trash come back on Bob's card.
+    await alice.mutation(api.trash.restore, { trashId })
+    const cards = await t.run(async (ctx) =>
+      (await ctx.db.query('groupExpenses').collect()).map((e) => e.creditCardId ?? null),
+    )
+    expect(cards).toEqual([null, null])
+  })
+
+  test('next bills for the Spending tab match the cards page', async () => {
+    const t = setup()
+    const { alice, cardId } = await withCard(t)
+    expect(await as(t, 'Mallory').query(api.creditCards.nextBills, { today: TODAY })).toEqual({
+      cards: 0,
+      totals: [],
+    })
+    const amex = await alice.mutation(api.creditCards.create, { ...regalia, name: 'Amex', statementDay: 1 })
+    // On Regalia's next bill, on its last one, and on Amex's next bill.
+    await alice.mutation(api.personal.add, { ...spend('Lunch', 1000, '2026-12-01'), creditCardId: cardId })
+    await alice.mutation(api.personal.add, { ...spend('Fuel', 3000, '2026-11-15'), creditCardId: cardId })
+    await alice.mutation(api.personal.add, { ...spend('Books', 500, '2026-12-02'), creditCardId: amex })
+    expect(await alice.query(api.creditCards.nextBills, { today: TODAY })).toEqual({
+      cards: 2,
+      totals: [{ currency: 'INR', cents: 1500 }],
+    })
+  })
+
   test('are checked, and someone else’s are unreadable and unchangeable', async () => {
     const t = setup()
     const { alice, cardId } = await withCard(t)
@@ -408,6 +561,10 @@ describe('cards', () => {
       'last 4 digits',
     )
     await expect(alice.mutation(api.creditCards.create, { ...regalia, name: ' ' })).rejects.toThrow()
+    // A limit of 0 is refused, not read as "no limit".
+    await expect(
+      alice.mutation(api.creditCards.create, { ...regalia, name: 'Zero', limitCents: 0 }),
+    ).rejects.toThrow('greater than zero')
     await expect(alice.mutation(api.creditCards.create, regalia)).rejects.toThrow('already have a card')
     // Same name, other digits: fine.
     await alice.mutation(api.creditCards.create, { ...regalia, last4: '1111', limitCents: null })

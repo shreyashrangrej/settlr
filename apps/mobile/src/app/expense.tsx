@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton } from '@/components/button'
 import { Icons } from '@/components/icons'
 import { confirm, toast } from '@/components/overlay'
+import { ripple } from '@/components/ripple'
 import { Screen, TopBar } from '@/components/screen'
 import { cardLabel } from '@/lib/cards'
 import { methodName, type PaymentMethod } from '@/lib/payment-method'
@@ -57,7 +58,7 @@ export default function ExpenseScreen() {
   const params = useLocalSearchParams<Params>()
   const today = localIsoDate()
   const detail = useDetail(params)
-  const cards = useQuery(api.creditCards.mine, detail?.creditCardId ? {} : 'skip')
+  const cards = useQuery(api.creditCards.mine)
   const card = detail?.creditCardId ? cards?.find((c) => c.id === detail.creditCardId) : undefined
   const receipt = useQuery(api.receipts.forExpense, detail?.hasReceipt ? { source: params.kind, expenseId: params.id } : 'skip')
   const removeGroup = useMutation(api.groups.removeExpense)
@@ -181,7 +182,14 @@ export default function ExpenseScreen() {
               </Badge>
               {detail.paymentMethod ? (
                 card ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Paid with ${cardLabel(card)}`} onPress={() => router.push(`/cards/${card.id}`)}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Paid with ${cardLabel(card)}`}
+                    onPress={() => router.push(`/cards/${card.id}`)}
+                    hitSlop={11}
+                    android_ripple={ripple(colors.accentInk)}
+                    style={styles.cardBadge}
+                  >
                     <Badge size="md" tone="accent" icon={Icons.card}>
                       {cardLabel(card)}
                     </Badge>
@@ -458,6 +466,7 @@ const styles = StyleSheet.create({
   gutter: { marginHorizontal: 16 },
   pad: { paddingHorizontal: 20 },
   center: { alignItems: 'center', paddingHorizontal: 20 },
+  cardBadge: { maxWidth: '100%', borderRadius: 999, overflow: 'hidden' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 8 },
   footer: { flexDirection: 'row', gap: 10 },
   receipt: { marginTop: 14, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },

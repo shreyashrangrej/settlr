@@ -30,7 +30,7 @@ import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, paymentMethodArg } from './lib/validators'
-import { creditCardArg, paidWith } from './lib/creditCards'
+import { creditCardArg, keepsTheirCard, paidWith } from './lib/creditCards'
 import { findGroup, insertGroupPayment, myGroups, viewerMemberId } from './groups'
 import {
   DAY,
@@ -721,15 +721,15 @@ async function replaceEntry(
   const theirFriend = twin ? await ctx.db.get('friends', twin.friendId) : null
   if (!twin || !theirFriend) return
   const nextTwin = { ...flip(next, theirFriend), mirrorId: entry._id }
-  // Their card stays on their side while they're still the one who paid by card.
+  // On their card, it stays there while they're still the one who paid.
   if (
     nextTwin.kind === 'expense' &&
     twin.kind === 'expense' &&
     twin.creditCardId &&
     twin.paidBy === 'me' &&
-    nextTwin.paidBy === 'me' &&
-    nextTwin.paymentMethod === 'card'
+    nextTwin.paidBy === 'me'
   ) {
+    keepsTheirCard(nextTwin.paymentMethod)
     nextTwin.creditCardId = twin.creditCardId
   }
   await ctx.db.replace('friendEntries', twin._id, nextTwin)

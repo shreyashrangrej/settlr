@@ -340,9 +340,13 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
   const youPaid =
     target.kind === 'personal' ||
     (target.kind === 'friend' ? friendPaidBy === 'me' : groupPaidBy === target.group.meMemberId)
+  // A card that's been removed since goes as none.
+  const ownCardId = cards && !cards.some((c) => c.id === cardId) ? null : cardId
   const creditCardId = youPaid
-    ? ((paymentMethod === 'card' ? cardId : null) as Id<'creditCards'> | null)
+    ? ((paymentMethod === 'card' ? ownCardId : null) as Id<'creditCards'> | null)
     : undefined
+  // Repeating expenses don't carry a card, so none is shown or offered.
+  const repeats = repeat !== 'never'
 
   const { run, pending, error, setError } = useAction(
     async () => {
@@ -820,13 +824,20 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
             <PaymentMethodChip
               value={paymentMethod}
               onChange={setPaymentMethod}
-              cards={youPaid ? cards : undefined}
+              cards={youPaid && !repeats ? cards : undefined}
               cardId={cardId}
               onCardChange={setCardId}
               className={chip}
             />
           </div>
-          {repeat !== 'never' && <p className="text-xs text-faint">{REPEAT_HINT}</p>}
+          {repeats && (
+            <p className="text-xs text-faint">
+              {REPEAT_HINT}
+              {youPaid && paymentMethod === 'card' && ownCardId && (
+                <> Repeating expenses aren’t added to a credit card’s bill.</>
+              )}
+            </p>
+          )}
         </div>
 
         {target.kind === 'friend' && (

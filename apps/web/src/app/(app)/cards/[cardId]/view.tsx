@@ -16,18 +16,22 @@ import {
 
 import { AllExpenseRow } from '#/components/all-expense-row'
 import { ConfirmAction } from '#/components/confirm-action'
-import { EditCreditCard, billAmount, type CreditCardValue } from '#/components/credit-cards'
+import { EditCreditCard, billAmount, limitUse, type CreditCardValue } from '#/components/credit-cards'
 import { ExpenseDialog } from '#/components/expense-dialog'
 import { ExpenseSection, ExpenseTable } from '#/components/expense-list'
 import { ExpensePage, PageIcon } from '#/components/expense-page'
 import { useAction } from '#/components/ledger'
 import { useAppRouter } from '#/components/navigation-progress'
+import { cardLabel } from '#/components/payment-method'
 import { PageHeader } from '#/components/page-header'
 import { StatCard, StatGrid } from '#/components/stat-card'
 import { Button, buttonVariants } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '#/components/ui/empty'
 import { Progress } from '#/components/ui/progress'
-import { ordinal } from '@settlr/shared/cards'
+import { useLocalToday } from '#/lib/local-today'
+import { cn } from '#/lib/utils'
+import { LAST_BILL, FIRST_BILL, ordinal } from '@settlr/shared/cards'
 import { formatDate, formatMoney, plural } from '@settlr/shared/format'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { api } from '@settlr/backend/convex/_generated/api'
@@ -38,22 +42,34 @@ import { api } from '@settlr/backend/convex/_generated/api'
  */
 export function CardView({
   cardId,
-  today,
+  today: serverToday,
   offset,
 }: {
   cardId: string
   today: string
   offset: number
 }) {
+  const today = useLocalToday(serverToday)
   const { data } = useSuspenseQuery(
     convexQuery(api.creditCards.statement, { cardId, today, offset }),
   )
-  // Removed (in another tab): the page goes back to the list.
-  if (!data) return null
+  // Removed while open (here or in another tab).
+  if (!data) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>This card was removed</EmptyTitle>
+          <EmptyDescription>
+            <Link href="/cards">Back to credit cards</Link>
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    )
+  }
   const { card } = data
   const generated = data.end < today
   const title = offset === 0 ? 'Next bill' : offset > 0 ? 'Later bill' : 'Bill'
-  const main = data.totals.find((t) => t.currency === card.currency)?.cents ?? 0
+  const limit = limitUse(data.totals, card)
 
   return (
     <>
@@ -64,7 +80,7 @@ export function CardView({
             <CreditCard />
           </PageIcon>
         }
-        title={card.last4 ? `${card.name} ··${card.last4}` : card.name}
+        title={cardLabel(card)}
         description={`Bill generated on the ${ordinal(card.statementDay)}, due on the ${ordinal(card.dueDay)}`}
         actions={
           <>
@@ -100,14 +116,16 @@ export function CardView({
             <StatCard
               label="Of the limit"
               icon={<CreditCard />}
-              value={card.limitCents ? `${Math.round((main / card.limitCents) * 100)}%` : ''}
-              hint={card.limitCents ? formatMoney(card.limitCents, card.currency) : 'No limit set'}
+              value={limit ? `${limit.percent}%` : ''}
+              hint={
+                limit ? `${formatMoney(card.limitCents ?? 0, card.currency)}${limit.note}` : 'No limit set'
+              }
             />
           </StatGrid>
         }
         aside={
           <div className="grid gap-4">
-            {card.limitCents !== null && <Limit card={card} cents={main} />}
+            {limit && <Limit card={card} limit={limit} />}
             <RemoveCard card={card} />
           </div>
         }
@@ -124,7 +142,7 @@ export function CardView({
                   : `You didn’t put anything on ${card.name} from ${formatDate(data.start)} to ${formatDate(data.end)}.`,
             }
           }
-          note={data.truncated && 'This bill has a lot of expenses; only the first ones are shown.'}
+          note={data.truncated && 'This bill has a lot of expenses; only the latest are shown and added up.'}
         >
           <ExpenseTable columns={['Where', 'Paid by']}>
             {data.items.map((item) => (
@@ -149,16 +167,21 @@ function BillNav({
   start: string
   end: string
 }) {
-  const link = (to: number, label: string, icon: React.ReactNode) => (
-    <Link
-      href={to === 0 ? `/cards/${cardId}` : `/cards/${cardId}?bill=${to}`}
-      aria-label={label}
-      title={label}
-      className={buttonVariants({ variant: 'ghost', size: 'icon-xs' })}
-    >
-      {icon}
-    </Link>
-  )
+  const link = (to: number, label: string, icon: React.ReactNode) =>
+    to < FIRST_BILL || to > LAST_BILL ? (
+      <Button variant="ghost" size="icon-xs" aria-label={label} disabled>
+        {icon}
+      </Button>
+    ) : (
+      <Link
+        href={to === 0 ? `/cards/${cardId}` : `/cards/${cardId}?bill=${to}`}
+        aria-label={label}
+        title={label}
+        className={buttonVariants({ variant: 'ghost', size: 'icon-xs' })}
+      >
+        {icon}
+      </Link>
+    )
   return (
     <nav
       className="flex h-8.5 items-center gap-0.5 rounded-lg border border-input bg-card px-0.5 sm:h-7.5"
@@ -173,20 +196,28 @@ function BillNav({
   )
 }
 
-function Limit({ card, cents }: { card: CreditCardValue; cents: number }) {
-  const limit = card.limitCents ?? 1
-  const left = limit - cents
+function Limit({
+  card,
+  limit: { used, left, percent, note },
+}: {
+  card: CreditCardValue
+  limit: NonNullable<ReturnType<typeof limitUse>>
+}) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Credit limit</CardTitle>
-        <CardDescription>This bill against the card’s limit.</CardDescription>
+        <CardDescription>This bill against the card’s limit{note}.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-2 text-sm">
-        <Progress value={Math.min(100, (cents / limit) * 100)} aria-label="Of the credit limit" />
+        <Progress
+          value={Math.min(100, percent)}
+          aria-label="Of the credit limit"
+          className={cn(left < 0 && '[&_[data-slot=progress-indicator]]:bg-destructive')}
+        />
         <div className="flex justify-between gap-2 tabular-nums">
-          <span>{formatMoney(cents, card.currency)} used</span>
-          <span className="text-muted-foreground">
+          <span>{formatMoney(used, card.currency)} used</span>
+          <span className={left < 0 ? 'text-destructive' : 'text-muted-foreground'}>
             {left >= 0
               ? `${formatMoney(left, card.currency)} left`
               : `${formatMoney(-left, card.currency)} over`}

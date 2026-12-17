@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { CURRENCIES } from './schemas'
+import { CURRENCIES, MAX_AMOUNT_CENTS } from './schemas'
 
 // Credit cards (convex/creditCards.ts): each has a statement day, the day
 // of the month its bill is generated, and a due day. Expenses paid with a
@@ -21,7 +21,12 @@ export const creditCardForm = z.object({
   statementDay: z.number().int().min(1).max(31),
   dueDay: z.number().int().min(1).max(31),
   currency: z.enum(CURRENCIES),
-  limitCents: z.number().int().positive().nullable(),
+  limitCents: z
+    .number()
+    .int()
+    .positive('Enter a limit greater than zero, or leave it empty.')
+    .max(MAX_AMOUNT_CENTS, 'A limit can be at most 1,000,000.00.')
+    .nullable(),
 })
 export type CreditCardForm = z.infer<typeof creditCardForm>
 
@@ -87,7 +92,11 @@ export function ordinal(day: number) {
   return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`
 }
 
+/** How far a card's page goes back and forward, in bills from the next one. */
+export const FIRST_BILL = -36
+export const LAST_BILL = 12
+
 /** A card page's `?bill=`: 0 is the next bill, -1 the last one, and so on. */
 export const cardSearchSchema = z.object({
-  bill: z.coerce.number().int().min(-36).max(12).default(0).catch(0),
+  bill: z.coerce.number().int().min(FIRST_BILL).max(LAST_BILL).default(0).catch(0),
 })

@@ -45,6 +45,24 @@ export function billAmount(totals: Array<{ currency: Currency; cents: number }>,
     : formatMoney(0, currency)
 }
 
+/**
+ * How a bill sits against the card's limit: only what's in the card's own
+ * currency counts, and `note` says so when there's more on it.
+ */
+export function limitUse(
+  totals: Array<{ currency: Currency; cents: number }>,
+  card: { currency: Currency; limitCents: number | null },
+) {
+  if (!card.limitCents) return null
+  const used = totals.find((t) => t.currency === card.currency)?.cents ?? 0
+  return {
+    used,
+    left: card.limitCents - used,
+    percent: Math.round((used / card.limitCents) * 100),
+    note: totals.some((t) => t.currency !== card.currency) ? ` (${card.currency} only)` : '',
+  }
+}
+
 const DAYS = Array.from({ length: 31 }, (_, i) => ({
   value: String(i + 1),
   label: ordinal(i + 1),

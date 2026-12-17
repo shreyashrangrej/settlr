@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values'
 
+import { MAX_CREDIT_CARDS } from '@settlr/shared/cards'
 import type { PaymentMethod } from '@settlr/shared/schemas'
 import type { Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
@@ -17,10 +18,14 @@ import * as input from './input'
  */
 export const creditCardArg = v.optional(v.union(v.id('creditCards'), v.null()))
 
+const THEIR_CARD =
+  'It’s on their credit card, so only whoever paid can change how it was paid.'
+
 /**
  * The `paymentMethod` and `creditCardId` to save. `payer` is whether the
- * caller paid it; `keepOthers` whether a card the payer put on it stays
- * when someone else edits it (a group expense whose payer didn't change).
+ * caller paid it; `stillPaidBy` the user who did when someone else edits it
+ * without changing the payer (a group expense). If it's on that user's
+ * card it stays there, and how it was paid can't be changed.
  */
 export async function paidWith(
   ctx: QueryCtx,
@@ -29,7 +34,7 @@ export async function paidWith(
   opts: {
     payer: boolean
     existing?: { paymentMethod?: PaymentMethod; creditCardId?: Id<'creditCards'> }
-    keepOthers?: boolean
+    stillPaidBy?: string
   },
 ): Promise<{ paymentMethod: PaymentMethod | undefined; creditCardId: Id<'creditCards'> | undefined }> {
   const { existing } = opts
@@ -42,15 +47,37 @@ export async function paidWith(
     return { paymentMethod: 'card', creditCardId: card._id }
   }
   const paymentMethod = input.paymentMethod(args.paymentMethod, existing?.paymentMethod)
-  if (paymentMethod !== 'card' || !existing?.creditCardId) {
-    return { paymentMethod, creditCardId: undefined }
-  }
-  // Someone else paid: their card is theirs to change.
-  if (!opts.payer) {
-    return { paymentMethod, creditCardId: opts.keepOthers ? existing.creditCardId : undefined }
-  }
-  if (args.creditCardId === null) return { paymentMethod, creditCardId: undefined }
-  // Left out: keep it, if it's still the caller's (the payer may have changed).
+  if (!existing?.creditCardId) return { paymentMethod, creditCardId: undefined }
   const card = await ctx.db.get('creditCards', existing.creditCardId)
-  return { paymentMethod, creditCardId: card?.userId === userId ? card._id : undefined }
+  if (!opts.payer) {
+    // Not the payer's card (they changed, or the member is someone else now).
+    if (!card || card.userId !== opts.stillPaidBy) return { paymentMethod, creditCardId: undefined }
+    keepsTheirCard(paymentMethod)
+    return { paymentMethod, creditCardId: card._id }
+  }
+  // Yours: left out keeps it, if it's still yours (the payer may have changed).
+  const keep = paymentMethod === 'card' && args.creditCardId !== null && card?.userId === userId
+  return { paymentMethod, creditCardId: keep ? card._id : undefined }
+}
+
+/** Refuses a method that would take an expense off the payer's card. */
+export function keepsTheirCard(paymentMethod: PaymentMethod | undefined) {
+  if (paymentMethod !== 'card') throw new ConvexError(THEIR_CARD)
+}
+
+/**
+ * Which of these expenses' cards are the caller's. Being the payer isn't
+ * enough to see one: a group member can be linked to someone else later.
+ */
+export async function ownCards(
+  ctx: QueryCtx,
+  userId: string,
+  expenses: Array<{ creditCardId?: Id<'creditCards'> }>,
+): Promise<Set<Id<'creditCards'>>> {
+  if (!expenses.some((e) => e.creditCardId)) return new Set()
+  const cards = await ctx.db
+    .query('creditCards')
+    .withIndex('by_userId', (q) => q.eq('userId', userId))
+    .take(MAX_CREDIT_CARDS)
+  return new Set(cards.map((c) => c._id))
 }

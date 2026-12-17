@@ -4,7 +4,7 @@ import { internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import { internalMutation, mutation, query, type QueryCtx } from './_generated/server'
 import { record, requireFriend } from './friends'
-import { MAX_GROUPS, insertGroupExpense, requireGroup } from './groups'
+import { MAX_GROUPS, insertGroupExpense, payerUserId, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
 import { freshSnapshot } from './lib/categories'
 import { FREE_RESTORE_DAYS, isPro, proMessage } from './lib/plan'
@@ -110,9 +110,14 @@ export const restore = mutation({
     const item = row.item
     // The category may have been renamed or deleted since.
     item.expense.customCategory = await freshSnapshot(ctx, item.expense.customCategory)
-    // And the card it was paid with may have been removed.
-    const cardId = item.expense.creditCardId
-    if (cardId && !(await ctx.db.get('creditCards', cardId))) item.expense.creditCardId = undefined
+    // And the card it was paid with may have been removed, or (in a group)
+    // the member who paid may be someone else now.
+    if (item.expense.creditCardId) {
+      const card = await ctx.db.get('creditCards', item.expense.creditCardId)
+      const group = item.kind === 'group' ? await ctx.db.get('groups', item.groupId) : null
+      const payer = item.kind === 'group' ? group && payerUserId(group, item.expense.paidBy) : me.userId
+      if (!card || card.userId !== payer) item.expense.creditCardId = undefined
+    }
     if (item.kind === 'personal') {
       // So may the family member it was for.
       const memberId = item.expense.familyMemberId

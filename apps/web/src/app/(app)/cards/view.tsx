@@ -5,8 +5,9 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { CalendarClock, ChevronRight, CreditCard, History, Receipt } from 'lucide-react'
 
-import { AddCreditCard, billAmount } from '#/components/credit-cards'
+import { AddCreditCard, billAmount, limitUse } from '#/components/credit-cards'
 import { PageIcon } from '#/components/expense-page'
+import { cardLabel } from '#/components/payment-method'
 import { PageHeader, SplitLayout } from '#/components/page-header'
 import { StatCard, StatGrid } from '#/components/stat-card'
 import {
@@ -26,6 +27,8 @@ import {
   EmptyTitle,
 } from '#/components/ui/empty'
 import { Progress } from '#/components/ui/progress'
+import { useLocalToday } from '#/lib/local-today'
+import { cn } from '#/lib/utils'
 import { formatDate, formatMoney } from '@settlr/shared/format'
 import type { Currency } from '@settlr/shared/schemas'
 import type { FunctionReturnType } from 'convex/server'
@@ -44,7 +47,8 @@ function sum(all: Array<Totals>): Totals {
  * Credit cards: each card with what's on its next bill so far (the
  * expenses you paid with it since its last statement) and its last bill.
  */
-export function CardsView({ today }: { today: string }) {
+export function CardsView({ today: serverToday }: { today: string }) {
+  const today = useLocalToday(serverToday)
   const { data: cards } = useSuspenseQuery(convexQuery(api.creditCards.overview, { today }))
   const next = sum(cards.map((c) => c.next.totals))
   const last = sum(cards.filter((c) => c.last.due >= today).map((c) => c.last.totals))
@@ -112,12 +116,12 @@ export function CardsView({ today }: { today: string }) {
 }
 
 function CardTile({ card, today }: { card: CardRow; today: string }) {
-  const main = card.next.totals.find((t) => t.currency === card.currency)?.cents ?? 0
+  const limit = limitUse(card.next.totals, card)
   const lastDue = card.last.due >= today && card.last.count > 0
   return (
     <Link
       href={`/cards/${card.id}`}
-      aria-label={card.name}
+      aria-label={`${cardLabel(card)}, next bill so far ${billAmount(card.next.totals, card.currency)}${lastDue ? `, last bill ${billAmount(card.last.totals, card.currency)} due ${formatDate(card.last.due)}` : ''}`}
       className="block h-full rounded-xl no-underline outline-none transition-[translate] duration-200 ease-out-quint hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <Card size="sm" className="h-full transition-[border-color] duration-200 hover:border-primary/50">
@@ -144,15 +148,21 @@ function CardTile({ card, today }: { card: CardRow; today: string }) {
               {billAmount(card.next.totals, card.currency)}
             </span>
           </div>
-          {card.limitCents !== null && (
+          {limit && card.limitCents !== null && (
             <div className="grid gap-1">
               <Progress
-                value={Math.min(100, (main / card.limitCents) * 100)}
+                value={Math.min(100, limit.percent)}
                 aria-label="Of the credit limit"
+                className={cn(limit.left < 0 && '[&_[data-slot=progress-indicator]]:bg-destructive')}
               />
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {Math.round((main / card.limitCents) * 100)}% of{' '}
-                {formatMoney(card.limitCents, card.currency)} limit
+              <span
+                className={cn(
+                  'text-xs tabular-nums',
+                  limit.left < 0 ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {limit.percent}% of {formatMoney(card.limitCents, card.currency)} limit
+                {limit.note}
               </span>
             </div>
           )}
@@ -169,6 +179,11 @@ function CardTile({ card, today }: { card: CardRow; today: string }) {
               <>Due {formatDate(card.next.due)}, after this bill is generated</>
             )}
           </p>
+          {card.truncated && (
+            <p className="text-xs text-muted-foreground">
+              There’s more on this card than is added up here.
+            </p>
+          )}
         </CardContent>
       </Card>
     </Link>

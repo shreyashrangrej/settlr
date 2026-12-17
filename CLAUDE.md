@@ -117,7 +117,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `familyField`, the Pro check personal and recurring mutations use),
   `creditCards.ts` (cards with a statement and a due day; expenses you paid
   for point at one with `creditCardId`, kept to the payer by `paidWith` in
-  `lib/creditCards.ts`, and `overview`/`statement` add up each bill; the
+  `lib/creditCards.ts`, and `overview`/`statement`/`nextBills` add up each bill; the
   cycle math is `packages/shared/src/cards.ts`),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
