@@ -5,7 +5,12 @@ import { usePathname } from 'next/navigation'
 
 import type { AuthUser } from '#/lib/types'
 
-export type Session = { token: string | null; user: AuthUser | null }
+export type Session = {
+  token: string | null
+  user: AuthUser | null
+  /** The server made the token for this page load; the browser's cookie doesn't have it. */
+  minted?: boolean
+}
 
 const SessionContext = createContext<Session>({ token: null, user: null })
 

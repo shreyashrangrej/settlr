@@ -1,6 +1,7 @@
 'use client'
 
 import { AppShell } from '#/components/app-shell'
+import { PrefetchedPromise, type PrefetchedQuery } from '#/components/prefetched'
 import { Providers } from '#/components/providers'
 import type { Session } from '#/components/session-provider'
 import { Toaster } from '#/components/ui/sonner'
@@ -13,15 +14,20 @@ import { Toaster } from '#/components/ui/sonner'
 export function SignedInShell({
   session,
   sidebarCollapsed,
+  shellQueries,
   children,
 }: {
   session: Session
   sidebarCollapsed: boolean
+  /** What the sidebar and top bar show (see `prefetchShell` in convex.server.ts). */
+  shellQueries: Promise<Array<PrefetchedQuery>>
   children: React.ReactNode
 }) {
   return (
     <Providers session={session}>
-      <AppShell sidebarCollapsed={sidebarCollapsed}>{children}</AppShell>
+      <PrefetchedPromise queries={shellQueries}>
+        <AppShell sidebarCollapsed={sidebarCollapsed}>{children}</AppShell>
+      </PrefetchedPromise>
       <Toaster position="bottom-right" />
     </Providers>
   )

@@ -5,7 +5,8 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { convexQuery } from '@convex-dev/react-query'
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import type { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import {
   Bell,
   ChevronDown,
@@ -25,6 +26,8 @@ import { APP_SECTIONS, sectionFor } from '#/components/app-nav'
 import { LogoMark, Wordmark } from '#/components/brand'
 import { groupColor, labelTint } from '#/components/category'
 import { NavLink } from '#/components/nav-link'
+import { isNavigating } from '#/components/navigation-progress'
+import { preloadExpenseForm } from '#/components/expense-dialog'
 import { ProAppearanceGuard, usePlan } from '#/components/pro'
 import { NotificationBell } from '#/components/notification-bell'
 import { RouteTransition } from '#/components/route-transition'
@@ -39,6 +42,11 @@ import { SIDEBAR_COOKIE } from '#/lib/sidebar'
 import { DOCS_URL } from '#/lib/site'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
+
+// How long after the first page to start loading the other sections, and
+// how long between one and the next.
+const WARM_AFTER_MS = 1200
+const WARM_EVERY_MS = 400
 
 // How many groups the sidebar lists; "All groups" has the rest.
 const SIDEBAR_GROUPS = 6
@@ -97,6 +105,7 @@ export function AppShell({
     // shade of the accent (styles.css).
     <div className="flex min-h-svh items-stretch bg-background lg:h-svh lg:frame-art">
       <ProAppearanceGuard />
+      <WarmSections />
       <aside
         data-collapsed={collapsed || undefined}
         // The width snaps rather than slides: sliding it would reflow the
@@ -142,6 +151,39 @@ export function AppShell({
       <BottomNav onMore={() => setDrawerOpen(true)} />
     </div>
   )
+}
+
+// The sections people move between most, likeliest first.
+const WARM_SECTIONS = ['/groups', '/friends', '/dashboard', '/expenses', '/personal', '/budget']
+
+/**
+ * Loads the expense form and the main sections once the first page has
+ * settled, so opening one is instant the first time too. One at a time, and
+ * none while you're on your way to a page, which would have to share the
+ * connection and the server with them. The router keeps them for a few
+ * minutes (`staleTimes` in next.config.ts); what you change meanwhile still
+ * shows (lib/freshness.ts). Skipped when the browser is saving data or on a
+ * very slow connection.
+ */
+function WarmSections() {
+  const router = useRouter()
+  useEffect(() => {
+    const { connection } = navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string }
+    }
+    if (connection?.saveData || connection?.effectiveType?.includes('2g')) return
+    const left = WARM_SECTIONS.filter((path) => path !== window.location.pathname)
+    let timer = setTimeout(function next() {
+      if (!isNavigating()) {
+        void preloadExpenseForm()
+        const path = left.shift()
+        if (path) router.prefetch(path, { kind: 'full' as PrefetchKind })
+      }
+      if (left.length > 0) timer = setTimeout(next, WARM_EVERY_MS)
+    }, WARM_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [router])
+  return null
 }
 
 /**
@@ -332,7 +374,7 @@ function SidebarContent({ collapsed, onToggle }: { collapsed: boolean; onToggle?
               </NavLink>
             )
           })}
-          {/* Loads in the browser; hold the space so the list doesn't jump in. */}
+          {/* Comes with the page; hold the space if it couldn't. */}
           {!groups &&
             [0, 1, 2].map((i) => (
               <div key={i} className={cn('flex h-7.5 items-center gap-2.25 px-2', collapsed && 'px-2.5')}>
@@ -450,7 +492,7 @@ const SUBPAGES: Record<string, string> = {
 /**
  * Where you are: the section, then the group or friend (with the group's
  * colour), then the page within it. Names come from the same live lists the
- * sidebar reads, so they're usually already loaded.
+ * sidebar reads, so a group's is there from the start.
  */
 function Breadcrumbs() {
   const pathname = usePathname()

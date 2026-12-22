@@ -29,8 +29,8 @@ const PREVIEW = 5
  * Header bell with the number of friend requests, group invites and unread
  * notifications.
  * It opens a dropdown with the latest ones; "More" goes to the full page.
- * The data loads in the browser (the server renders the bare bell) and then
- * updates live.
+ * The count comes with the page; the list loads when it's opened. Both stay
+ * live.
  */
 export function NotificationBell() {
   const [open, setOpen] = useState(false)

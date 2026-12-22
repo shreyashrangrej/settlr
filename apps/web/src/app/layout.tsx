@@ -10,6 +10,7 @@ import { SiteHeader } from '#/components/site-header'
 import { SIDEBAR_COOKIE } from '#/lib/sidebar'
 import { themeInitScript } from '#/lib/theme'
 import { getAuthSession } from '#/server/auth.server'
+import { prefetchShell } from '#/server/convex.server'
 
 import '#/styles.css'
 
@@ -92,7 +93,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <NavigationProgress />
         </Suspense>
         {signedIn ? (
-          <SignedInShellLoader session={session} sidebarCollapsed={sidebarCollapsed}>
+          <SignedInShellLoader
+            session={session}
+            sidebarCollapsed={sidebarCollapsed}
+            shellQueries={prefetchShell()}
+          >
             {children}
           </SignedInShellLoader>
         ) : (

@@ -13,19 +13,18 @@ use the `#/` alias for `apps/web/src`.
 | --- | --- |
 | `src/app/` | Routes. `layout.tsx` is the root document; `(app)/` is the signed-in area |
 | `src/server/` | Server-only code; every file imports `server-only` |
-| `src/lib/` | Isomorphic helpers: `types`, `search` (`parseSearch`, `searchHref`), `preferences` (localStorage), `theme` (appearance), `dashboard` (the recent-expenses args its page and view share), `auth-client`, `errors` (`errorMessage`), `export` (CSV downloads), `splitwise` (parses a Splitwise export), `sidebar` (the collapse cookie), `site` (`DOCS_URL`), `utils` (`cn`) |
+| `src/lib/` | Isomorphic helpers: `types`, `search` (`parseSearch`, `searchHref`), `preferences` (localStorage), `theme` (appearance), `dashboard` (the recent-expenses args its page and view share), `auth-client`, `errors` (`errorMessage`), `export` (CSV downloads), `splitwise` (parses a Splitwise export), `freshness` and `auth-events` (see [What keeps it quick](#what-keeps-it-quick)), `sidebar` (the collapse cookie), `site` (`DOCS_URL`), `utils` (`cn`) |
 | `src/components/` | App components |
 | `src/components/ui/` | shadcn/ui components built on Base UI |
 | `src/styles.css` | Design tokens from `design/DESIGN.md` (Gr8r Studio's design system) |
 
 Route groups such as `(list)`, `(detail)` and `(expenses)` only exist to give
-sibling pages their own `loading.tsx`.
+sibling pages a layout or a `loading.tsx` of their own.
 
 ## Pages
 
 Each page is a **server** `page.tsx` that prefetches data and renders a
-**client** `view.tsx` beside it, with a `loading.tsx` skeleton from
-`src/components/skeletons.tsx`:
+**client** `view.tsx` beside it:
 
 ```tsx title="page.tsx"
 export default async function Page() {
@@ -50,6 +49,9 @@ export function FriendsView() {
 - Pass query args in the **same key order** on both sides: Convex hashes
   query keys with `JSON.stringify`.
 - Don't call `router.refresh()` after mutations; queries are live.
+- Prefetch **every** query the view reads with `useSuspenseQuery`. There's
+  no `loading.tsx` to fall back to, so one that's missing holds the page
+  back until the live connection answers it.
 - A server component can render client components but can't call functions
   exported from a `'use client'` module (such as `buttonVariants()`), so
   keep server components to data loading and composition.
@@ -159,12 +161,52 @@ passed down.
 Use `next/link` with string hrefs, `<NavLink>` for links that show the
 current page, and `useAppRouter()` instead of `useRouter()` so the top
 progress bar shows. The bar (`navigation-progress.tsx`) starts on in-app
-link clicks and `useAppRouter()` navigations, creeps forward while the next
-page loads and keeps going while a page's loading skeleton is on screen
-(the skeletons in `skeletons.tsx` render `<NavigationPending />`), since
-with a `loading.tsx` the URL changes at once and the page streams in
-behind it. Nested pages pass `back={{ fallback, label }}` to
-`PageHeader`.
+link clicks and `useAppRouter()` navigations and creeps forward while the
+next page loads. It moves its own element, not React state: a state update
+would make React start over on the page it's rendering behind the bar, which
+on a slow phone could go on for many seconds. Nested pages pass
+`back={{ fallback, label }}` to `PageHeader`.
+
+Signed-in pages have **no `loading.tsx`**: the page you're on stays up, with
+the bar running, until the next one is ready, usually a tenth of a second
+later. A skeleton would be slower, since React keeps one up for at least
+0.3 s once it's shown, and it makes a missing group or friend answer 200
+instead of 404. The exceptions are pages that take long or load in the
+browser (`/assistant`, `/recap`, a receipt, a group's insights and wrapped);
+their skeletons in `skeletons.tsx` render `<NavigationPending />`, which
+keeps the bar going.
+
+## What keeps it quick
+
+| What | Where |
+| --- | --- |
+| The server runs next to the database (Sydney), since a page asks it for several things | `regions` in `vercel.json` |
+| The router keeps a page for 5 minutes, so going back to it asks for nothing | `staleTimes` in `next.config.ts` |
+| The main sections and the expense form load ahead one by one, once the first page has settled; other links load when you point at them | `WarmSections` in `app-shell.tsx`, `dynamicOnHover` |
+| The sidebar's groups, the unread count and your plan come with the page | `prefetchShell()`, `PrefetchedPromise` |
+| The live connection signs in once, with the token the page came with | `useServerSession` in `providers.tsx` ([Authentication](/docs/development/auth#the-live-connection)) |
+| A new expense is on the page before the server has it | `@settlr/backend/optimistic` |
+
+A page loaded ahead, or kept, has the data from when the server made it.
+What's on screen is live, so that only matters for one you open after
+changing something. `src/lib/freshness.ts` takes care of it: every write
+stamps the `settlr_wrote` cookie, the server passes the stamp it saw along
+with the data, and `<Prefetched>` leaves out data from before the latest
+write, so those queries load live.
+
+### Adding an expense
+
+`packages/backend/optimistic.ts` (outside `convex/`, so it isn't deployed)
+puts a new expense in the lists on screen as the server would: pass
+`addPersonalExpense`, `addFriendExpense` or `addGroupExpense` to
+`withOptimisticUpdate`. The dialog closes at once. The row is dimmed and has
+no menu until it's saved (`isPending(id)`); balances and totals follow with
+the answer. If the server refuses, the row goes and the dialog is back with
+everything typed in it and the reason. Editing, repeating expenses and ones
+in a month that isn't on screen still wait for the server.
+`convex/optimistic.test.ts` checks the guessed rows against what the
+mutations really save, so a change to one that isn't made to the other fails
+there.
 
 ## UI
 

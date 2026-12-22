@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
-import { ConvexBetterAuthProvider } from '@convex-dev/better-auth/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConvexQueryClient } from '@convex-dev/react-query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ConvexProviderWithAuth } from 'convex/react'
 
 import {
   HasProvidersContext,
@@ -13,8 +13,43 @@ import {
   type Session,
 } from '#/components/session-provider'
 import { authClient } from '#/lib/auth-client'
+import { onSignOutElsewhere } from '#/lib/auth-events'
+import { noteRunning, noteWrite } from '#/lib/freshness'
 
 export { canGoBack, useSession, type Session }
+
+function makeClients(token: string | null) {
+  const convexQueryClient = new ConvexQueryClient(process.env.NEXT_PUBLIC_CONVEX_URL, {
+    expectAuth: Boolean(token),
+    initialAuthTokenReuse: true,
+  })
+  // During SSR, anything not prefetched runs over HTTP as this user.
+  if (token) convexQueryClient.serverHttpClient?.setAuth(token)
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        queryKeyHashFn: convexQueryClient.hashFn(),
+        queryFn: convexQueryClient.queryFn(),
+      },
+    },
+  })
+  convexQueryClient.connect(queryClient)
+  return { convexQueryClient, queryClient }
+}
+
+let tabClients: ReturnType<typeof makeClients> | undefined
+
+/**
+ * One set of clients per request on the server, and one per browser tab,
+ * kept out here rather than in React state: if anything below waits for data
+ * while the first page is mounting, React throws that state away and starts
+ * over, and each round would open another connection. (Signing out loads the
+ * page afresh, so a tab never needs a second set.)
+ */
+function getClients(token: string | null) {
+  if (typeof window === 'undefined') return makeClients(token)
+  return (tabClients ??= makeClients(token))
+}
 
 /**
  * Convex queries run through TanStack Query: server components prefetch
@@ -25,6 +60,11 @@ export { canGoBack, useSession, type Session }
  * auth token before running queries, so signed-in users never see a
  * signed-out flash. Signed out there's no token to wait for, so public
  * pages (a share, pay or bill link) run their queries straight away.
+ *
+ * The connection signs in once, with the token the page was rendered with
+ * (`initialAuthTokenReuse`), and renews it shortly before it runs out.
+ * Signing in again on every load, as Better Auth's own provider does, made
+ * Convex run every query on the page a second time.
  */
 export function Providers({
   session,
@@ -33,36 +73,77 @@ export function Providers({
   session: Session
   children: React.ReactNode
 }) {
-  // One set of clients per browser tab (and per request during SSR).
-  const [{ convexQueryClient, queryClient }] = useState(() => {
-    const convexQueryClient = new ConvexQueryClient(process.env.NEXT_PUBLIC_CONVEX_URL, {
-      expectAuth: Boolean(session.token),
+  const [{ convexQueryClient, queryClient }] = useState(() => getClients(session.token))
+
+  useEffect(noteRunning, [])
+
+  // Notes when this tab writes something, so pages loaded before that don't
+  // show their old numbers (lib/freshness.ts).
+  useEffect(() => {
+    let writing = 0
+    return convexQueryClient.convexClient.subscribeToConnectionState((state) => {
+      const now = state.inflightMutations + state.inflightActions
+      if (now !== writing) noteWrite()
+      writing = now
     })
-    // During SSR, anything not prefetched runs over HTTP as this user.
-    if (session.token) convexQueryClient.serverHttpClient?.setAuth(session.token)
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: {
-          queryKeyHashFn: convexQueryClient.hashFn(),
-          queryFn: convexQueryClient.queryFn(),
-        },
-      },
-    })
-    convexQueryClient.connect(queryClient)
-    return { convexQueryClient, queryClient }
-  })
+  }, [convexQueryClient])
 
   return (
-    <ConvexBetterAuthProvider
-      client={convexQueryClient.convexClient}
-      authClient={authClient}
-      initialToken={session.token}
-    >
-      <QueryClientProvider client={queryClient}>
-        <HasProvidersContext value={true}>
-          <SessionProvider session={session}>{children}</SessionProvider>
-        </HasProvidersContext>
-      </QueryClientProvider>
-    </ConvexBetterAuthProvider>
+    <SessionProvider session={session}>
+      <ConvexProviderWithAuth client={convexQueryClient.convexClient} useAuth={useServerSession}>
+        <QueryClientProvider client={queryClient}>
+          <HasProvidersContext value={true}>
+            <SessionKeeper />
+            {children}
+          </HasProvidersContext>
+        </QueryClientProvider>
+      </ConvexProviderWithAuth>
+    </SessionProvider>
   )
+}
+
+/**
+ * How the Convex client signs in: with the session the server rendered the
+ * page with, so there's nothing to ask first. A new token is fetched only
+ * when Convex says the current one is about to run out.
+ */
+function useServerSession() {
+  const { token: initialToken } = useSession()
+  const token = useRef(initialToken)
+  const fetchAccessToken = useCallback(
+    async ({ forceRefreshToken }: { forceRefreshToken: boolean }) => {
+      if (token.current && !forceRefreshToken) return token.current
+      const { data, error } = await authClient.convex
+        .token({ fetchOptions: { throw: false } })
+        .catch(() => ({ data: null, error: null }))
+      // The session itself has ended: start over at the sign-in page.
+      if (error?.status === 401) window.location.assign('/')
+      token.current = data?.token ?? null
+      return token.current
+    },
+    [],
+  )
+  const isAuthenticated = initialToken !== null
+  return useMemo(
+    () => ({ isLoading: false, isAuthenticated, fetchAccessToken }),
+    [isAuthenticated, fetchAccessToken],
+  )
+}
+
+/** The bits of keeping a session that happen beside the page. */
+function SessionKeeper() {
+  const { token, minted } = useSession()
+
+  // The server made the token for this page, and pages can't set cookies.
+  // Fetch one, which does, or it would make another for every page to come.
+  useEffect(() => {
+    if (token && minted) void authClient.convex.token({ fetchOptions: { throw: false } }).catch(() => {})
+  }, [token, minted])
+
+  // A full page load, so nothing of the account stays in memory.
+  useEffect(() => {
+    if (token) return onSignOutElsewhere(() => window.location.assign('/'))
+  }, [token])
+
+  return null
 }

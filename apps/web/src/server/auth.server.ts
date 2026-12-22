@@ -48,7 +48,14 @@ function userFromToken(token: string): AuthUser {
   }
 }
 
-export type AuthSession = { token: string | null; user: AuthUser | null }
+export type AuthSession = {
+  token: string | null
+  user: AuthUser | null
+  /** The token was made for this request, so it isn't in the browser's cookie. */
+  minted: boolean
+}
+
+const SIGNED_OUT: AuthSession = { token: null, user: null, minted: false }
 
 /**
  * The Convex auth token for this request's session and the signed-in user,
@@ -62,13 +69,12 @@ export const getAuthSession = cache(async (): Promise<AuthSession> => {
     // anonymous requests with no session cookie. Short-circuit immediately when
     // neither a Better Auth session cookie nor a cached Convex JWT is present.
     const reqHeaders = await headers()
-    const hasAuthCookie =
-      getSessionCookie(reqHeaders) !== null ||
-      getSessionCookie(reqHeaders, { cookieName: JWT_COOKIE_NAME }) !== null
-    if (!hasAuthCookie) return { token: null, user: null }
+    const cachedToken = getSessionCookie(reqHeaders, { cookieName: JWT_COOKIE_NAME })
+    if (getSessionCookie(reqHeaders) === null && cachedToken === null) return SIGNED_OUT
 
     const token = (await getToken()) ?? null
-    return { token, user: token ? userFromToken(token) : null }
+    if (!token) return SIGNED_OUT
+    return { token, user: userFromToken(token), minted: token !== cachedToken }
   } catch (error) {
     // Next.js signals dynamic rendering (and redirects) with errors of its
     // own; let those through.
@@ -76,6 +82,6 @@ export const getAuthSession = cache(async (): Promise<AuthSession> => {
     // An unreachable auth backend shouldn't take the whole site down;
     // render signed out instead.
     console.error('Could not load the auth session', error)
-    return { token: null, user: null }
+    return SIGNED_OUT
   }
 })

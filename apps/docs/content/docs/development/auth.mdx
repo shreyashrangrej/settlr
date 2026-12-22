@@ -58,6 +58,27 @@ cached token a query rejects is replaced and the query retried. The name
 shown in the shell comes from that token, so `updateName` fetches a new one
 before the page refreshes.
 
+## The live connection
+
+The server reads the Convex JWT for every page anyway, so the browser's
+connection signs in with that one: `providers.tsx` gives Convex's own
+`ConvexProviderWithAuth` the page's token and `initialAuthTokenReuse`, and
+fetches another only when Convex asks for it, shortly before it runs out.
+(Better Auth's provider fetches a second token on every load, and signing in
+again makes Convex run every query on the page again.) Without a session
+check on load:
+
+- a session that has ended shows up when the token can't be renewed (a
+  401), and the page goes to the sign-in form;
+- signing out tells the other tabs (`lib/auth-events.ts`, a
+  `BroadcastChannel`), which go there too;
+- if the server had to make a new token for the page (`minted`), the browser
+  fetches one once, which puts it in the cookie for the pages after.
+
+The clients are made once per tab, outside React's state: state is thrown
+away when something below waits for data while the first page mounts, and
+each round would open another connection.
+
 ## The Android app
 
 The app in `apps/mobile` signs in with the same accounts through
@@ -81,7 +102,7 @@ the `expo()` server plugin in `convex/auth.ts`, and `expoClient` in
   web app, whose `/api/auth/*` route forwards to Convex), not to the
   `.convex.site` URL.
 - `ConvexBetterAuthProvider` from `@convex-dev/better-auth/react` swaps the
-  session for a Convex JWT, as on the web.
+  session for a Convex JWT.
 
 ## Allowed origins
 

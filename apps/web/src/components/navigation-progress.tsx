@@ -34,6 +34,11 @@ export function startNavigation() {
   store.emit()
 }
 
+/** Whether another page is on its way, so nothing less urgent gets in between. */
+export function isNavigating() {
+  return store.navigating
+}
+
 /** `router.push`/`replace` that also shows the progress bar. */
 export function useAppRouter() {
   const router = useRouter()
@@ -63,9 +68,11 @@ export function NavigationPending() {
   return null
 }
 
-// A plain left click on a same-origin link to another page.
+// A plain left click on a same-origin link to another page. By the time it
+// gets here `next/link` has called `preventDefault()` on it, as it always
+// does to navigate itself, so that says nothing.
 function isInAppNavigation(event: MouseEvent) {
-  if (event.defaultPrevented || event.button !== 0) return false
+  if (event.button !== 0) return false
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
   const anchor = (event.target as Element | null)?.closest('a')
   if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return false
@@ -73,6 +80,8 @@ function isInAppNavigation(event: MouseEvent) {
   if (url.origin !== window.location.origin) return false
   return url.pathname + url.search !== window.location.pathname + window.location.search
 }
+
+const barTransform = (progress: number) => `translateX(${(progress - 1) * 100}%)`
 
 type Bar = { state: 'idle' | 'loading' | 'done'; progress: number }
 
@@ -87,6 +96,7 @@ export function NavigationProgress() {
   const [bar, setBar] = useState<Bar>({ state: 'idle', progress: 0 })
   const barRef = useRef(bar)
   barRef.current = bar
+  const fillRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let show: ReturnType<typeof setTimeout> | undefined
@@ -97,18 +107,17 @@ export function NavigationProgress() {
 
     const begin = () => {
       clearTimeout(hide)
-      setBar((b) =>
-        b.state === 'loading' ? b : { state: 'loading', progress: 0.12 + Math.random() * 0.1 },
-      )
+      let progress = 0.12 + Math.random() * 0.1
+      setBar((b) => (b.state === 'loading' ? b : { state: 'loading', progress }))
       clearInterval(trickle)
       // Each step covers a share of what's left, so it slows near the end
-      // but never stops or reaches it.
+      // but never stops or reaches it. It moves the element itself, not
+      // React state: a state update here makes React throw away the page
+      // it's half-way through rendering behind the bar, so on a slow phone
+      // the page started over on every step and could take many seconds.
       trickle = setInterval(() => {
-        setBar((b) =>
-          b.state === 'loading'
-            ? { ...b, progress: b.progress + (0.94 - b.progress) * (0.04 + Math.random() * 0.08) }
-            : b,
-        )
+        progress += (0.94 - progress) * (0.04 + Math.random() * 0.08)
+        if (fillRef.current) fillRef.current.style.transform = barTransform(progress)
       }, TRICKLE_MS)
     }
 
@@ -181,6 +190,7 @@ export function NavigationProgress() {
       className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[2.5px]"
     >
       <div
+        ref={fillRef}
         className={cn(
           'relative h-full w-full bg-linear-to-r from-primary/40 via-primary/85 to-primary',
           'transition-[transform,opacity] ease-out-quint',
@@ -188,7 +198,7 @@ export function NavigationProgress() {
           bar.state === 'loading' && 'opacity-100 duration-500',
           bar.state === 'done' && 'opacity-0 duration-300 [transition-delay:0ms,180ms]',
         )}
-        style={{ transform: `translateX(${(bar.progress - 1) * 100}%)` }}
+        style={{ transform: barTransform(bar.progress) }}
       >
         {/* The glowing tip. */}
         <div className="absolute top-0 right-0 h-full w-24 shadow-[0_0_10px_var(--accent),0_0_4px_var(--accent)]" />

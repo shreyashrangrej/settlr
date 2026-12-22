@@ -20,6 +20,13 @@ The Vercel project for the web app uses:
 | Framework | Next.js |
 | Build Command | from `apps/web/vercel.json` |
 | Environment | `CONVEX_DEPLOY_KEY`, `NEXT_PUBLIC_CONVEX_SITE_URL` (separate values for Production and Preview) |
+| Function region | Sydney (`syd1`), from `apps/web/vercel.json` |
+
+The function region is the one the Convex deployment is in: a page asks
+Convex for several things while it renders, and from Vercel's default
+(Washington) each of those crosses the world. If your deployment is
+somewhere else (Convex's dashboard says where), change `regions` to the
+[Vercel region](https://vercel.com/docs/regions) nearest to it.
 
 Vercel installs the whole pnpm workspace from the repository root, then runs
 the build command in `apps/web/vercel.json`:

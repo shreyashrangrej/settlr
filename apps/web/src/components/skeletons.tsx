@@ -161,50 +161,6 @@ export function PageSkeleton() {
   )
 }
 
-/** The dashboard: the stats strip, then lists beside the quick-split form. */
-export function DashboardSkeleton() {
-  return (
-    <Status>
-      <HeaderSkeleton actions={2} />
-      <div className="grid gap-4">
-        <StatRowSkeleton />
-        {/* The dashboard's two columns (one on narrow screens). */}
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-          <div className="grid gap-4">
-            <TableSkeleton rows={4} />
-            <TableSkeleton rows={5} />
-          </div>
-          <div className="grid gap-4">
-            <SideCardSkeleton lines={4} />
-            <SideCardSkeleton lines={2} />
-          </div>
-        </div>
-      </div>
-    </Status>
-  )
-}
-
-export function FriendsSkeleton() {
-  return (
-    <Status>
-      <HeaderSkeleton />
-      <Split aside={<SideCardSkeleton lines={3} />}>
-        <StatRowSkeleton />
-        <CardGridSkeleton min="16rem" />
-      </Split>
-    </Status>
-  )
-}
-
-export function GroupsSkeleton() {
-  return (
-    <Status>
-      <HeaderSkeleton actions={1} />
-      <CardGridSkeleton />
-    </Status>
-  )
-}
-
 /**
  * Every expense page (a group, a friend, personal, all expenses): the header
  * with its icon and actions, the stats strip, then the list beside the side
@@ -280,11 +236,3 @@ export function ReceiptSkeleton() {
   )
 }
 
-/** A form page inside a group (add or edit an expense). */
-export function FormSkeleton() {
-  return (
-    <Status>
-      <Skeleton className="h-[34rem] w-full rounded-2xl" />
-    </Status>
-  )
-}

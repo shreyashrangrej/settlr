@@ -25,6 +25,13 @@ const nextConfig: NextConfig = {
   experimental: {
     turbopackRustReactCompiler: true,
     optimizePackageImports: ['@base-ui/react', '@settlr/shared'],
+    // Pages the browser has already loaded are shown again at once for 5
+    // minutes instead of being asked for each time. What's on them stays
+    // live over Convex, so this only reuses the page around the data (see
+    // `Prefetched` for data that changed in between). Pointing at a link
+    // loads its whole page, so it's usually there by the click.
+    staleTimes: { dynamic: 300, static: 300 },
+    dynamicOnHover: true,
   },
   env: { NEXT_PUBLIC_COMMIT_SHA: commitSha() },
   poweredByHeader: false,
