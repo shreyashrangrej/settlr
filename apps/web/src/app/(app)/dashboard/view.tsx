@@ -65,6 +65,7 @@ import type { GroupSummary } from '#/lib/types'
 import { RECENT_ARGS } from '#/lib/dashboard'
 import { cn } from '#/lib/utils'
 import { api } from '@settlr/backend/convex/_generated/api'
+import { addGroupExpense, isPending } from '@settlr/backend/optimistic'
 
 const PREVIEW = 5
 const MAX_BALANCES = 8
@@ -320,7 +321,7 @@ function QuickSplit({
   const { data: group } = useQuery(
     convexQuery(api.groups.get, selected ? { groupId: selected.id } : 'skip'),
   )
-  const addExpense = useConvexMutation(api.groups.addExpense)
+  const addExpense = useConvexMutation(api.groups.addExpense).withOptimisticUpdate(addGroupExpense)
   const { run, pending, error, setError } = useAction(addExpense, {
     success: 'Expense added',
   })
@@ -786,6 +787,7 @@ function RecentExpenses({ month, className }: { month: string; className?: strin
           {data.items.map((item) => (
             <ExpenseRow
               key={item.key}
+              pending={isPending(item.id)}
               icon={<CategoryIcon category={item.category} customCategory={item.customCategory} />}
               title={item.description}
               paymentMethod={item.paymentMethod}

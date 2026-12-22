@@ -100,6 +100,7 @@ import {
 import type { Friend, FriendEntry } from '#/lib/types'
 import type { FunctionReturnType } from 'convex/server'
 import { api } from '@settlr/backend/convex/_generated/api'
+import { isPending } from '@settlr/backend/optimistic'
 
 type FriendSummary = FunctionReturnType<typeof api.friends.summary>
 type FriendDetail = NonNullable<FunctionReturnType<typeof api.friends.get>>
@@ -376,6 +377,7 @@ function EntryRow({ entry, friend }: { entry: FriendEntry; friend: Friend }) {
         )
       }
       title={title}
+      pending={isPending(entry.id)}
       tags={entry.kind === 'expense' ? entry.tags : undefined}
       paymentMethod={entry.paymentMethod}
       receipt={

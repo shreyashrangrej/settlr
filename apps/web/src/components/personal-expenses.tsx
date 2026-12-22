@@ -22,6 +22,7 @@ import { formatMoney, formatMonth } from '@settlr/shared/format'
 import { isFiltered, type ExpenseFilter } from '@settlr/shared/schemas'
 import type { PersonalMonth } from '#/lib/types'
 import { api } from '@settlr/backend/convex/_generated/api'
+import { isPending } from '@settlr/backend/optimistic'
 
 // Personal expenses as the Personal page and each family member's page
 // (`/family/[memberId]`) show them: the month's stats, by category, and
@@ -127,6 +128,7 @@ export function PersonalExpenseRow({ expense }: { expense: PersonalExpense }) {
     <ExpenseRow
       icon={<CategoryIcon category={expense.category} customCategory={expense.customCategory} />}
       title={expense.description}
+      pending={isPending(expense.id)}
       tags={expense.tags}
       paymentMethod={expense.paymentMethod}
       receipt={expense.receiptId && <ReceiptLink source="personal" expenseId={expense.id} />}

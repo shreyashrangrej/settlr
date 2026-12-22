@@ -22,13 +22,14 @@ import { cn } from '#/lib/utils'
  * Runs a mutation with pending and error state for a form or button. On
  * success it shows `success` as a toast. On failure the message is in
  * `error` for a form to show next to its fields, or, with `toastErrors`
- * (for buttons and dialogs that have nowhere to show it), a toast. A
+ * (for buttons and dialogs that have nowhere to show it), a toast; as text,
+ * it's the toast's title, with the reason under it. A
  * refusal because something is part of Settlr Pro always gets a toast
  * with an Upgrade button too.
  */
 export function useAction<Args extends Array<unknown>, Result>(
   action: (...args: Args) => Promise<Result>,
-  { success, toastErrors }: { success?: string; toastErrors?: boolean } = {},
+  { success, toastErrors }: { success?: string; toastErrors?: boolean | string } = {},
 ) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +51,8 @@ export function useAction<Args extends Array<unknown>, Result>(
           id: 'settlr-pro',
           action: { label: 'Upgrade', onClick: () => router.push('/pro') },
         })
-      } else if (toastErrors) toast.error(message)
+      } else if (typeof toastErrors === 'string') toast.error(toastErrors, { description: message })
+      else if (toastErrors) toast.error(message)
       return null
     } finally {
       setPending(false)

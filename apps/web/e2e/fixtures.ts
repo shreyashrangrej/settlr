@@ -89,4 +89,14 @@ export async function addExpense(page: Page, amount: string, description: string
   await dialog.getByLabel('Description').fill(description)
   await dialog.getByRole('button', { name: 'Add expense' }).click()
   await expect(dialog).toBeHidden()
+  await saved(page)
+}
+
+/**
+ * Waits until every expense just added is saved: the dialog closes and the
+ * row shows before the server has it, and leaving the page (`goto`) sooner
+ * would lose it.
+ */
+export async function saved(page: Page) {
+  await expect(page.locator('tr[data-pending]')).toHaveCount(0)
 }

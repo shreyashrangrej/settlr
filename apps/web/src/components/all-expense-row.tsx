@@ -17,6 +17,7 @@ import {
 import { formatMoney } from '@settlr/shared/format'
 import type { FunctionReturnType } from 'convex/server'
 import { api } from '@settlr/backend/convex/_generated/api'
+import { isPending } from '@settlr/backend/optimistic'
 
 // A row for an expense from any source (a group, a friend or personal):
 // All expenses and a credit card's bill. It links to where the expense
@@ -66,6 +67,7 @@ export function AllExpenseRow({ item }: { item: Item }) {
     <ExpenseRow
       icon={<CategoryIcon category={item.category} customCategory={item.customCategory} />}
       title={item.description}
+      pending={isPending(item.id)}
       tags={item.tags}
       paymentMethod={item.paymentMethod}
       href={whereHref(item)}

@@ -99,6 +99,7 @@ import { hasStayDates, nightsStayed, presentOn } from '@settlr/shared/trip'
 import type { FunctionReturnType } from 'convex/server'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { api } from '@settlr/backend/convex/_generated/api'
+import { addFriendExpense, addGroupExpense, addPersonalExpense } from '@settlr/backend/optimistic'
 
 import {
   useFriendCurrency,
@@ -179,16 +180,27 @@ function signedCents(text: string) {
 
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 
-export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone: () => void }) {
+export function ExpenseForm({
+  target,
+  onDone,
+  onSaving,
+  onAnswer,
+}: {
+  target: ExpenseTarget
+  onDone: () => void
+  onSaving: () => void
+  onAnswer: (saved: boolean) => void
+}) {
   const expense = target.expense
   const editing = expense !== undefined
   const groupExpense = target.kind === 'group' ? target.expense : undefined
 
-  const addPersonal = useConvexMutation(api.personal.add)
+  // New expenses show in the lists before the server answers.
+  const addPersonal = useConvexMutation(api.personal.add).withOptimisticUpdate(addPersonalExpense)
   const updatePersonal = useConvexMutation(api.personal.update)
-  const addFriend = useConvexMutation(api.friends.addExpense)
+  const addFriend = useConvexMutation(api.friends.addExpense).withOptimisticUpdate(addFriendExpense)
   const updateFriend = useConvexMutation(api.friends.updateExpense)
-  const addGroup = useConvexMutation(api.groups.addExpense)
+  const addGroup = useConvexMutation(api.groups.addExpense).withOptimisticUpdate(addGroupExpense)
   const updateGroup = useConvexMutation(api.groups.updateExpense)
   const createRecurring = useConvexMutation(api.recurring.create)
   const getRate = useConvexAction(api.fx.rate)
@@ -348,6 +360,18 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
   // Repeating expenses don't carry a card, so none is shown or offered.
   const repeats = repeat !== 'never'
 
+  // A new personal expense saved to another month than the one on screen
+  // says where it went and stays open for the next one, so it doesn't look
+  // lost.
+  const toOtherMonth =
+    target.kind === 'personal' &&
+    !editing &&
+    !repeats &&
+    target.month !== undefined &&
+    date.slice(0, 7) !== target.month
+  // Anything else that's new closes the form at once and is saved behind it.
+  const instant = !editing && !repeats && !toOtherMonth
+
   const { run, pending, error, setError } = useAction(
     async () => {
       const receiptId = receipt?.id
@@ -505,6 +529,8 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
         : repeat !== 'never'
           ? 'Repeating expense set up'
           : 'Expense added',
+      // The form may be gone by then, so it says which one.
+      toastErrors: instant && `“${description.trim()}” wasn’t added`,
     },
   )
 
@@ -618,17 +644,13 @@ export function ExpenseForm({ target, onDone }: { target: ExpenseTarget; onDone:
         return
       }
     }
+    if (instant) {
+      onSaving()
+      onAnswer((await run()) !== null)
+      return
+    }
     if (!(await run())) return
-    // A new personal expense saved to another month than the one on screen
-    // says where it went and stays open for the next one, so it doesn't
-    // look lost.
-    if (
-      target.kind === 'personal' &&
-      !editing &&
-      repeat === 'never' &&
-      target.month &&
-      date.slice(0, 7) !== target.month
-    ) {
+    if (toOtherMonth) {
       setDescription('')
       setAmount('')
       setReceipt(null)

@@ -286,9 +286,12 @@ export function ExpenseRow({
   actions,
   tags,
   paymentMethod,
+  pending = false,
 }: {
   icon: React.ReactNode
   title: string
+  /** Just added and still being saved (`isPending`): shown, but not usable yet. */
+  pending?: boolean
   /** How it was paid, as a small chip after the title. */
   paymentMethod?: PaymentMethod | null
   /** Shown as small chips after the title. */
@@ -315,7 +318,11 @@ export function ExpenseRow({
   ]
 
   return (
-    <TableRow>
+    <TableRow
+      aria-busy={pending || undefined}
+      data-pending={pending || undefined}
+      className="data-pending:opacity-60"
+    >
       <TableCell className="font-medium">
         <span className="flex items-center gap-2.5">
           {icon}
@@ -324,7 +331,7 @@ export function ExpenseRow({
               title ran over the Date column instead of truncating. */}
           <span className="grid min-w-0 grid-cols-1">
             <span className="flex items-center gap-1">
-              {href ? (
+              {href && !pending ? (
                 <Link
                   href={href}
                   title={title}
@@ -375,7 +382,7 @@ export function ExpenseRow({
       </TableCell>
       {layout.actions && (
         <TableCell className="pl-0">
-          <span className="flex justify-end">{actions}</span>
+          <span className="flex justify-end">{!pending && actions}</span>
         </TableCell>
       )}
     </TableRow>

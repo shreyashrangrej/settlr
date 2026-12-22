@@ -17,9 +17,10 @@ const nextConfig: NextConfig = {
   // never clash with `pnpm dev` or `pnpm build`.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // The Better Auth component ships ESM that has to go through Next's
-  // compiler rather than be required by Node directly. `@settlr/shared` is
-  // TypeScript source from this monorepo.
-  transpilePackages: ['@convex-dev/better-auth', '@settlr/shared'],
+  // compiler rather than be required by Node directly. `@settlr/shared` and
+  // `@settlr/backend` (its `optimistic.ts`) are TypeScript source from this
+  // monorepo.
+  transpilePackages: ['@convex-dev/better-auth', '@settlr/backend', '@settlr/shared'],
   reactCompiler: true,
   experimental: {
     turbopackRustReactCompiler: true,

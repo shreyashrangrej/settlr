@@ -31,6 +31,7 @@ import {
 } from '@settlr/shared/schemas'
 import type { Group, GroupExpense } from '#/lib/types'
 import { api } from '@settlr/backend/convex/_generated/api'
+import { isPending } from '@settlr/backend/optimistic'
 
 
 /**
@@ -147,6 +148,7 @@ function GroupExpenseRow({
     <ExpenseRow
       icon={<CategoryIcon category={expense.category} customCategory={expense.customCategory} />}
       title={expense.description}
+      pending={isPending(expense.id)}
       receipt={expense.receiptId && <ReceiptLink source="group" expenseId={expense.id} />}
       tags={expense.tags}
       paymentMethod={expense.paymentMethod}
