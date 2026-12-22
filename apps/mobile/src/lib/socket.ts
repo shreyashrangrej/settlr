@@ -5,53 +5,68 @@
 // without a signal and gets one. So its connections are made here, and while
 // a token is being fetched (`hold`) a new one waits for it.
 
-let held: symbol | null = null
-let waiting: PatientSocket | null = null
+/** What one Convex client connects with. */
+export function patientSockets() {
+  let held: symbol | null = null
+  let waiting: PatientSocket | null = null
+  let ended = false
 
-/** No new connections until `release` is called with what this returns, or with a later one's. */
-export function hold() {
-  return (held = Symbol())
-}
+  /** What Convex uses of a WebSocket, for its `webSocketConstructor`. */
+  class PatientSocket {
+    onopen: ((event: Event) => void) | null = null
+    onclose: ((event: Pick<CloseEvent, 'code' | 'reason'>) => void) | null = null
+    onerror: ((event: Event) => void) | null = null
+    onmessage: ((event: MessageEvent) => void) | null = null
+    private url: string | URL
+    private socket: WebSocket | null = null
 
-export function release(hold: symbol) {
-  if (hold !== held) return
-  held = null
-  waiting?.connect()
-  waiting = null
-}
+    constructor(url: string | URL) {
+      this.url = url
+      if (ended) return
+      // Convex gives up on one that takes long and makes another: the latest counts.
+      if (held) waiting = this
+      else this.connect()
+    }
 
-/** What Convex uses of a WebSocket, for its `webSocketConstructor`. */
-export class PatientSocket {
-  onopen: ((event: Event) => void) | null = null
-  onclose: ((event: Pick<CloseEvent, 'code' | 'reason'>) => void) | null = null
-  onerror: ((event: Event) => void) | null = null
-  onmessage: ((event: MessageEvent) => void) | null = null
-  private url: string | URL
-  private socket: WebSocket | null = null
+    connect() {
+      const socket = new WebSocket(this.url)
+      this.socket = socket
+      socket.onopen = (event) => this.onopen?.(event)
+      socket.onclose = (event) => this.onclose?.(event)
+      socket.onerror = (event) => this.onerror?.(event)
+      socket.onmessage = (event) => this.onmessage?.(event)
+    }
 
-  constructor(url: string | URL) {
-    this.url = url
-    // Convex gives up on one that takes long and makes another: the latest counts.
-    if (held) waiting = this
-    else this.connect()
+    send(data: string) {
+      this.socket?.send(data)
+    }
+
+    close() {
+      if (this.socket) return this.socket.close()
+      if (waiting === this) waiting = null
+      queueMicrotask(() => this.onclose?.({ code: 1000, reason: '' }))
+    }
   }
 
-  connect() {
-    const socket = new WebSocket(this.url)
-    this.socket = socket
-    socket.onopen = (event) => this.onopen?.(event)
-    socket.onclose = (event) => this.onclose?.(event)
-    socket.onerror = (event) => this.onerror?.(event)
-    socket.onmessage = (event) => this.onmessage?.(event)
-  }
+  return {
+    PatientSocket,
 
-  send(data: string) {
-    this.socket?.send(data)
-  }
+    /** No new connections until `release` is called with what this returns, or with a later one's. */
+    hold() {
+      return (held = Symbol())
+    },
 
-  close() {
-    if (this.socket) return this.socket.close()
-    if (waiting === this) waiting = null
-    queueMicrotask(() => this.onclose?.({ code: 1000, reason: '' }))
+    release(hold: symbol) {
+      if (hold !== held) return
+      held = null
+      waiting?.connect()
+      waiting = null
+    },
+
+    /** No new connections any more: the client is done with. */
+    end() {
+      ended = true
+      waiting = null
+    },
   }
 }

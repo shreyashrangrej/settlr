@@ -197,7 +197,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   only the rows around those on screen; use it for lists that can grow),
   `last-seen` (`useLastSeenQuery`: Home, Groups and Friends start from the
   last answers kept on the phone, `lib/last-seen.ts`), `ConvexAuthProvider`
-  (signs Convex in, in place of Better Auth's own provider; `lib/socket.ts`
+  (signs Convex in, in place of Better Auth's own provider, with a new
+  client for each session (`lib/convex.ts`; in components use `useConvex()`),
+  so nothing of one account reaches the next; `lib/socket.ts`
   makes Convex's connections, which wait while a token is being fetched), `StatusBarScrim` (`Screen` paints it so content never
   scrolls under the see-through status bar), `ripple()`/`useRipple()`
   (Android's press ripple, on every pressable; `pressedStyle()` is the web

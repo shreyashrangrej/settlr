@@ -1,6 +1,6 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import { CURRENCIES, profileName } from '@settlr/shared/schemas'
-import { useMutation, useQuery } from 'convex/react'
+import { useConvex, useMutation, useQuery } from 'convex/react'
 import Constants from 'expo-constants'
 import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
@@ -32,6 +32,7 @@ export default function ProfileScreen() {
   const router = useRouter()
   const me = useMe()
   const prefs = usePrefs()
+  const convex = useConvex()
   const profile = useQuery(api.profiles.me)
   const update = useMutation(api.profiles.update)
   const { run } = useRun()
@@ -39,7 +40,13 @@ export default function ProfileScreen() {
   const [signingOut, setSigningOut] = useState(false)
 
   async function onSignOut() {
-    const ok = await confirm({ title: 'Sign out?', body: 'You can sign back in with a code sent to your email.', confirm: 'Sign out', icon: Icons.logout })
+    const unsaved = convex.connectionState().inflightMutations > 0
+    const ok = await confirm({
+      title: 'Sign out?',
+      body: unsaved ? 'Something you added isn’t saved yet and would be lost.' : 'You can sign back in with a code sent to your email.',
+      confirm: 'Sign out',
+      icon: Icons.logout,
+    })
     if (!ok) return
     setSigningOut(true)
     try {

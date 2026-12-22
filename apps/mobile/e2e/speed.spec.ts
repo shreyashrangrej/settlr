@@ -1,6 +1,18 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
 
-import { actingAs, button, createGroup, expect, fillExpense, openTab, saved, seen, signIn, test } from './fixtures'
+import {
+  actingAs,
+  button,
+  createGroup,
+  expect,
+  fillExpense,
+  openTab,
+  saved,
+  seen,
+  signInFromWelcome,
+  test,
+  uniqueEmail,
+} from './fixtures'
 
 // What keeps the app quick, checked by what's on screen before the server
 // has answered rather than by a stopwatch.
@@ -239,27 +251,87 @@ for (const first of ['connection', 'sign-in'] as const) {
   })
 }
 
-test('a session that has ended goes to Welcome', async ({ user: { page, email } }) => {
-  await createGroup(page, 'Goa Trip', ['Priya'])
+/** Notes whenever `pattern` is on screen from now on, however briefly. */
+async function watchFor(page: Page, pattern: string) {
+  const watch = await page.evaluateHandle((source) => {
+    const shown: Array<string> = []
+    const look = () => {
+      const text = document.body.innerText
+      if (new RegExp(source).test(text)) shown.push(text)
+    }
+    look()
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true })
+    return shown
+  }, pattern)
+  return () => watch.jsonValue()
+}
+
+test('a session that has ended goes to Welcome, and the next one starts afresh', async ({ user: { page, email } }) => {
   let socket: WebSocketRoute | undefined
   await page.routeWebSocket(/\/api\/.*sync/, (ws) => {
     socket = ws
     ws.connectToServer()
   })
+  /** Signed out from another device; then the token here runs out. */
+  async function end() {
+    // Not while the token is still being confirmed.
+    await page.waitForTimeout(3000)
+    await page.context().clearCookies()
+    socket!.send(JSON.stringify({ type: 'AuthError', error: 'Token expired', baseVersion: 9, authUpdateAttempted: false }))
+    await expect(button(page, 'Continue with email')).toBeVisible()
+  }
   await page.goto('/')
-  await openTab(page, 'Groups')
-  await expect(seen(page, 'Goa Trip')).toBeVisible()
-  await expect.poll(() => socket).toBeTruthy()
-  await page.waitForTimeout(3000)
+  await createGroup(page, 'Goa Trip', ['Priya'])
+  await end()
 
-  // Signed out from another device; then the token here runs out.
-  await page.context().clearCookies()
-  socket!.send(JSON.stringify({ type: 'AuthError', error: 'Token expired', baseVersion: 9, authUpdateAttempted: false }))
+  // The same person again, without opening the app afresh: it's live.
+  await signInFromWelcome(page, email)
+  await openTab(page, 'Groups')
+  await seen(page, 'Goa Trip').click()
+  await button(page, 'Add expense to Goa Trip').click()
+  await fillExpense(page, '900', 'Dinner at Thalassa')
+  await button(page, 'Add expense').click()
+  await expect(seen(page, 'You paid ₹900 · 2 people')).toBeVisible()
+  await saved(page)
+  await end()
+
+  // Someone else on the same phone sees nothing of it, not for a moment.
+  const shown = await watchFor(page, 'Goa Trip|Thalassa|₹450')
+  await signInFromWelcome(page, uniqueEmail('bob'))
+  await openTab(page, 'Groups')
+  await expect(seen(page, 'No groups yet')).toBeVisible()
+  await createGroup(page, 'Flat 4B', ['Ira'])
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('settlr_last_seen'))).toContain('Flat 4B')
+  expect(await page.evaluate(() => localStorage.getItem('settlr_last_seen'))).not.toContain('Goa Trip')
+  expect(await shown()).toEqual([])
+})
+
+test('signing out says so when an expense isn’t saved yet', async ({ user: { page } }) => {
+  const live = await connection(page)
+  const alert = page.getByRole('alert')
+  await button(page, 'Profile and settings').click()
+  await button(page, 'Sign out').click()
+  await expect(alert.getByText('You can sign back in with a code sent to your email.')).toBeVisible()
+  await alert.getByRole('button', { name: 'Cancel' }).click()
+  await button(page, 'Back').click()
+
+  await openTab(page, 'Spending')
+  await button(page, 'Add expense').click()
+  await fillExpense(page, '80', 'Auto')
+  live.hold()
+  await button(page, 'Add expense').click()
+  await expect.poll(() => live.count()).toBe(1)
+  await openTab(page, 'Home')
+  await button(page, 'Profile and settings').click()
+  await button(page, 'Sign out').click()
+  await expect(alert.getByText('Something you added isn’t saved yet and would be lost.')).toBeVisible()
+  await alert.getByRole('button', { name: 'Sign out' }).click()
   await expect(button(page, 'Continue with email')).toBeVisible()
 
-  await signIn(page, email)
-  await openTab(page, 'Groups')
-  await expect(seen(page, 'Goa Trip')).toBeVisible()
+  // Nor does the reminder to keep the app open come after that.
+  const shown = await watchFor(page, 'Still saving')
+  await page.waitForTimeout(6000)
+  expect(await shown()).toEqual([])
 })
 
 test('a long list draws the rows around the ones on screen, and keeps its place as it grows', async ({

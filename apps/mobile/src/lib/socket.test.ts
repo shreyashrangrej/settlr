@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-import { hold, PatientSocket, release } from './socket'
+import { patientSockets } from './socket'
 
 /** The phone's own WebSocket: the ones made, and what was sent on them. */
 let made: Array<FakeSocket> = []
@@ -28,11 +28,11 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket)
 })
 afterEach(() => {
-  release(hold())
   vi.unstubAllGlobals()
 })
 
 test('with nothing to wait for, it is a plain connection', () => {
+  const { PatientSocket } = patientSockets()
   const socket = new PatientSocket('wss://example')
   expect(made.map((s) => s.url)).toEqual(['wss://example'])
   const heard: Array<unknown> = []
@@ -50,6 +50,7 @@ test('with nothing to wait for, it is a plain connection', () => {
 })
 
 test('while a token is on its way, new connections wait for it, and only the latest is made', () => {
+  const { PatientSocket, hold, release } = patientSockets()
   // Already being made when the token is asked for: that one goes on.
   new PatientSocket('wss://first')
   const token = hold()
@@ -63,7 +64,8 @@ test('while a token is on its way, new connections wait for it, and only the lat
   expect(made).toHaveLength(3)
 })
 
-test('a token for an earlier session doesn’t let the next one’s through', () => {
+test('an earlier token asked for doesn’t let through what waits for a later one', () => {
+  const { PatientSocket, hold, release } = patientSockets()
   const earlier = hold()
   const later = hold()
   new PatientSocket('wss://example')
@@ -74,6 +76,7 @@ test('a token for an earlier session doesn’t let the next one’s through', ()
 })
 
 test('one closed while it waits is never made', async () => {
+  const { PatientSocket, hold, release } = patientSockets()
   const token = hold()
   const socket = new PatientSocket('wss://example')
   const closed = new Promise((resolve) => (socket.onclose = resolve))
@@ -81,4 +84,18 @@ test('one closed while it waits is never made', async () => {
   expect(await closed).toEqual({ code: 1000, reason: '' })
   release(token)
   expect(made).toHaveLength(0)
+})
+
+test('clients don’t wait for each other, and one that has ended never connects again', () => {
+  const alice = patientSockets()
+  const bob = patientSockets()
+  const token = alice.hold()
+  new alice.PatientSocket('wss://alice')
+  new bob.PatientSocket('wss://bob')
+  expect(made.map((s) => s.url)).toEqual(['wss://bob'])
+
+  alice.end()
+  alice.release(token)
+  new alice.PatientSocket('wss://alice-again')
+  expect(made.map((s) => s.url)).toEqual(['wss://bob'])
 })

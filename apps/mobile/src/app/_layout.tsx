@@ -19,7 +19,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller'
 
 import { ConvexAuthProvider } from '@/components/convex-auth'
 import { LastSeenProvider } from '@/components/last-seen'
-import { DialogHost, ToastHost } from '@/components/overlay'
+import { clearOverlays, DialogHost, ToastHost } from '@/components/overlay'
 import { authClient } from '@/lib/auth-client'
 import { loadPrefs } from '@/lib/prefs'
 import { useColors, useIsDark } from '@/theme'
@@ -56,6 +56,11 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready) SplashScreen.hideAsync()
   }, [ready])
+
+  // What they say is about the account that was signed in.
+  useEffect(() => {
+    if (!signedIn) clearOverlays()
+  }, [signedIn])
 
   if (!ready) return null
 

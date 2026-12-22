@@ -4,7 +4,7 @@ import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { addFriendExpense, addGroupExpense, addPersonalExpense } from '@settlr/backend/optimistic'
 import { CATEGORIES, CURRENCIES, type Category, type Currency, type CustomCategory } from '@settlr/shared/schemas'
 import { hasStayDates, presentOn } from '@settlr/shared/trip'
-import { useMutation, useQuery } from 'convex/react'
+import { useConvex, useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -31,7 +31,7 @@ import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles
 import { errorText } from '@/lib/actions'
 import { cardDays, cardLabel, cardToSend, paidWithChip } from '@/lib/cards'
 import { categoryLook, guessCategory } from '@/lib/category'
-import { convex } from '@/lib/convex'
+import { isCurrent } from '@/lib/convex'
 import {
   effectFor,
   friendArgs,
@@ -275,6 +275,7 @@ function AddExpenseScreenForm() {
   }, [existing, group, loaded, order, prefs.currency])
 
   // New expenses are in the lists behind the sheet at once.
+  const convex = useConvex()
   const addPersonal = useMutation(api.personal.add).withOptimisticUpdate(addPersonalExpense)
   const updatePersonal = useMutation(api.personal.update)
   const addFriend = useMutation(api.friends.addExpense).withOptimisticUpdate(addFriendExpense)
@@ -431,7 +432,10 @@ function AddExpenseScreenForm() {
       done()
       // The signal can go right as you press Add. Its row is dimmed until
       // it's saved; this says why not to close the app before.
-      const slow = setTimeout(() => toast(`Still saving “${desc}”. Keep Settlr open.`), SLOW_SAVE_MS)
+      const slow = setTimeout(() => {
+        // Not once you've signed out: it's lost then, and not the next person's to see.
+        if (isCurrent(convex)) toast(`Still saving “${desc}”. Keep Settlr open.`)
+      }, SLOW_SAVE_MS)
       save().finally(() => clearTimeout(slow)).catch(async (err) => {
         // Opened over a sheet that's still closing, its Back would close it.
         await left.promise

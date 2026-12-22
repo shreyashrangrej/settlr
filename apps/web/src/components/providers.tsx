@@ -14,7 +14,7 @@ import {
   type Session,
 } from '#/components/session-provider'
 import { authClient } from '#/lib/auth-client'
-import { onSignOutElsewhere } from '#/lib/auth-events'
+import { announceSignOut, onSignOutElsewhere } from '#/lib/auth-events'
 import { noteRunning, noteWrite } from '#/lib/freshness'
 
 export { canGoBack, useSession, type Session }
@@ -139,6 +139,7 @@ function useServerSession() {
       // Nothing to answer here: without a token, what's on this one would
       // fail first.
       await authClient.signOut().catch(() => {})
+      announceSignOut()
       window.location.assign('/')
       return new Promise<null>(() => {})
     },

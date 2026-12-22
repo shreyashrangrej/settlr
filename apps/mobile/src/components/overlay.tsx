@@ -365,6 +365,12 @@ function closeDialog(ok: boolean) {
   dialogListeners.forEach((l) => l())
 }
 
+/** Takes down the snackbar and any question still open, for when you're signed out. */
+export function clearOverlays() {
+  dismissToast()
+  closeDialog(false)
+}
+
 export function DialogHost() {
   const colors = useColors()
   const current = useSyncExternalStore(

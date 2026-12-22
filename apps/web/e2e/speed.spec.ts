@@ -380,12 +380,16 @@ test.describe('renewing the sign-in', () => {
     await expect(page.getByRole('main').getByText('Dinner')).toBeVisible()
   })
 
-  test('once the session has ended, it goes to the sign-in page', async ({ user: { page } }) => {
+  test('once the session has ended, every tab goes to the sign-in page', async ({ user: { page } }) => {
+    const other = await page.context().newPage()
+    await other.goto('/friends')
+    await expect(other.getByRole('main').getByText('Friends').first()).toBeVisible()
     const expire = await ready(page)
     await page.route('**/api/auth/convex/token', (route) => route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } }))
     expire()
     await expect(page.getByLabel('Email')).toBeVisible()
     await expect(page).toHaveURL(/\/$/)
+    await expect(other).toHaveURL(/\/$/)
     // Nothing of it is left to get back in with.
     await page.goto('/groups')
     await expect(page.getByLabel('Email')).toBeVisible()

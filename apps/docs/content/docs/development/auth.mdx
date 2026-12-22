@@ -111,6 +111,13 @@ the `expo()` server plugin in `convex/auth.ts`, and `expoClient` in
   Convex, for its part, forgets to wait for the token once a connection has
   failed, so the app makes its connections itself (`lib/socket.ts`): a new
   one waits while a token is being fetched.
+- Each session gets a Convex client of its own (`lib/convex.ts`), and the
+  earlier one is closed. The app stays open when you sign out, and a client
+  keeps the lists it has loaded, so with one for all, the next person to
+  sign in on the phone could see the last one's.
+- When the session itself has ended (signed out from another device, say),
+  asking for a token gets a 401: the app signs out here too and goes to
+  Welcome. The website does the same, in every open tab.
 
 ## Allowed origins
 

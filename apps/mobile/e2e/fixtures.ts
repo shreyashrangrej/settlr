@@ -17,6 +17,11 @@ export function uniqueEmail(name: string) {
 /** Signs in (or up) through Welcome → email → code, and waits for Home. */
 export async function signIn(page: Page, email: string) {
   await page.goto('/')
+  await signInFromWelcome(page, email)
+}
+
+/** `signIn` without opening the app afresh, as after signing out. */
+export async function signInFromWelcome(page: Page, email: string) {
   await button(page, 'Continue with email').click()
   await page.getByLabel('Email').fill(email)
   await button(page, 'Send code').click()
