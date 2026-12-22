@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
 import { Icons, type IconComponent } from '@/components/icons'
+import { useLastSeenQuery } from '@/components/last-seen'
 import { FriendBalanceEnd } from '@/components/ledger'
 import { Screen, TabHeader } from '@/components/screen'
 import { Card, Empty, Rise, Row, Rows, Section, SkeletonRows } from '@/components/surfaces'
@@ -19,7 +20,7 @@ import { useColors } from '@/theme'
 
 export default function FriendsScreen() {
   const router = useRouter()
-  const friends = useQuery(api.friends.list)
+  const friends = useLastSeenQuery(api.friends.list, {})
   const inbox = useQuery(api.notifications.list, { limit: 10 })
   const accept = useMutation(api.notifications.acceptRequest)
   const { run } = useRun()

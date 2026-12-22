@@ -18,6 +18,7 @@ import * as SystemUI from 'expo-system-ui'
 import { useEffect, useState } from 'react'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 
+import { LastSeenProvider } from '@/components/last-seen'
 import { DialogHost, ToastHost } from '@/components/overlay'
 import { authClient } from '@/lib/auth-client'
 import { convex } from '@/lib/convex'
@@ -69,54 +70,56 @@ export default function RootLayout() {
     // with it instead of jumping once it's open.
     <KeyboardProvider>
       <ConvexBetterAuthProvider client={convex} authClient={authClient}>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
-        {/* Signing in or out flips the guards, and the router moves to the
-            first screen that's allowed: the tabs or Welcome. */}
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            // The platform's own push: on Android 13+ the new page slides in
-            // a tenth of the width and is fully visible in ~130ms, where
-            // slide_from_right drags the whole width over 400ms.
-            animation: 'default',
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-        >
-          <Stack.Protected guard={signedIn}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="add" options={up} />
-            <Stack.Screen name="settle" options={sheet} />
-            <Stack.Screen name="settled" options={{ animation: 'fade' }} />
-            <Stack.Screen name="groups/new" options={up} />
-            <Stack.Screen name="groups/[groupId]/index" />
-            <Stack.Screen name="groups/[groupId]/balances" />
-            <Stack.Screen name="groups/[groupId]/trip" />
-            <Stack.Screen name="groups/[groupId]/wrapped" />
-            <Stack.Screen name="bill/new" options={up} />
-            <Stack.Screen name="bill/[token]" />
-            <Stack.Screen name="friends/new" options={sheet} />
-            <Stack.Screen name="friends/[friendId]" />
-            <Stack.Screen name="family/index" />
-            <Stack.Screen name="family/new" options={sheet} />
-            <Stack.Screen name="family/[memberId]" />
-            <Stack.Screen name="cards/index" />
-            <Stack.Screen name="cards/new" options={sheet} />
-            <Stack.Screen name="cards/[cardId]" />
-            <Stack.Screen name="expense" />
-            <Stack.Screen name="notifications" />
-            <Stack.Screen name="profile" />
-            <Stack.Screen name="budget" />
-            <Stack.Screen name="assistant" />
-            <Stack.Screen name="search" options={{ animation: 'fade' }} />
-          </Stack.Protected>
-          <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="welcome" options={{ contentStyle: { backgroundColor: colors.hero } }} />
-            <Stack.Screen name="sign-in" />
-            <Stack.Screen name="verify" />
-          </Stack.Protected>
-        </Stack>
-        <ToastHost />
-        <DialogHost />
+        <LastSeenProvider user={session?.user.id ?? null}>
+          <StatusBar style={isDark ? 'light' : 'dark'} />
+          {/* Signing in or out flips the guards, and the router moves to the
+              first screen that's allowed: the tabs or Welcome. */}
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              // The platform's own push: on Android 13+ the new page slides in
+              // a tenth of the width and is fully visible in ~130ms, where
+              // slide_from_right drags the whole width over 400ms.
+              animation: 'default',
+              contentStyle: { backgroundColor: colors.bg },
+            }}
+          >
+            <Stack.Protected guard={signedIn}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="add" options={up} />
+              <Stack.Screen name="settle" options={sheet} />
+              <Stack.Screen name="settled" options={{ animation: 'fade' }} />
+              <Stack.Screen name="groups/new" options={up} />
+              <Stack.Screen name="groups/[groupId]/index" />
+              <Stack.Screen name="groups/[groupId]/balances" />
+              <Stack.Screen name="groups/[groupId]/trip" />
+              <Stack.Screen name="groups/[groupId]/wrapped" />
+              <Stack.Screen name="bill/new" options={up} />
+              <Stack.Screen name="bill/[token]" />
+              <Stack.Screen name="friends/new" options={sheet} />
+              <Stack.Screen name="friends/[friendId]" />
+              <Stack.Screen name="family/index" />
+              <Stack.Screen name="family/new" options={sheet} />
+              <Stack.Screen name="family/[memberId]" />
+              <Stack.Screen name="cards/index" />
+              <Stack.Screen name="cards/new" options={sheet} />
+              <Stack.Screen name="cards/[cardId]" />
+              <Stack.Screen name="expense" />
+              <Stack.Screen name="notifications" />
+              <Stack.Screen name="profile" />
+              <Stack.Screen name="budget" />
+              <Stack.Screen name="assistant" />
+              <Stack.Screen name="search" options={{ animation: 'fade' }} />
+            </Stack.Protected>
+            <Stack.Protected guard={!signedIn}>
+              <Stack.Screen name="welcome" options={{ contentStyle: { backgroundColor: colors.hero } }} />
+              <Stack.Screen name="sign-in" />
+              <Stack.Screen name="verify" />
+            </Stack.Protected>
+          </Stack>
+          <ToastHost />
+          <DialogHost />
+        </LastSeenProvider>
       </ConvexBetterAuthProvider>
     </KeyboardProvider>
   )

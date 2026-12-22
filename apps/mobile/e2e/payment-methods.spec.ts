@@ -1,4 +1,4 @@
-import { button, expect, fillExpense, openTab, seen, slide, test } from './fixtures'
+import { button, expect, fillExpense, openTab, saved, seen, slide, test } from './fixtures'
 
 // How an expense or a settle-up payment was paid: cash, UPI or a card.
 
@@ -11,6 +11,7 @@ test('an expense records how it was paid, and editing changes it', async ({ user
   await expect(button(page, 'Paid with: UPI')).toBeVisible()
   await button(page, 'Add expense').click()
 
+  await saved(page)
   await seen(page, 'Veg market').click()
   await expect(page.getByRole('heading', { name: 'Veg market' })).toBeVisible()
   await expect(seen(page, 'UPI', true)).toBeVisible()

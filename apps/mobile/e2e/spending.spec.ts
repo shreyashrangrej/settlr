@@ -1,4 +1,4 @@
-import { button, expect, fillExpense, openTab, seen, test } from './fixtures'
+import { button, expect, fillExpense, openTab, saved, seen, test } from './fixtures'
 
 test('first run, a budget, a personal expense, and delete with undo', async ({ user: { page } }) => {
   // A new account starts on "Get started".
@@ -23,6 +23,7 @@ test('first run, a budget, a personal expense, and delete with undo', async ({ u
   await expect(seen(page, 'Chai and samosa')).toBeVisible()
   await expect(page.getByRole('img', { name: '25% of budget used' })).toBeVisible()
   await expect(seen(page, '₹7,500 left')).toBeVisible()
+  await saved(page)
 
   // Delete it, then undo from the snackbar.
   await seen(page, 'Chai and samosa').click()

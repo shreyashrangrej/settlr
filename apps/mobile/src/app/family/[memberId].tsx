@@ -1,5 +1,6 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
+import { isPending } from '@settlr/backend/optimistic'
 import { shiftMonth } from '@settlr/shared/format'
 import { FAMILY_RELATION_LABELS } from '@settlr/shared/schemas'
 import { useMutation, useQuery } from 'convex/react'
@@ -131,6 +132,7 @@ export default function FamilyMemberScreen() {
                     title={e.description}
                     subtitle={`${shortDate(e.date, today)}${e.recurring ? ' · repeats' : ''}`}
                     end={<RowEnd amount={money(e.amountCents, e.currency)} />}
+                    pending={isPending(e.id)}
                     onPress={() => openExpense(router, { source: 'personal', id: e.id, date: e.date })}
                   />
                 ))}

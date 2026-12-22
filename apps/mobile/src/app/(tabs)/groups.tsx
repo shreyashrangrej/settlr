@@ -1,6 +1,5 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import { plural } from '@settlr/shared/format'
-import { useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
@@ -8,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { IconButton } from '@/components/button'
 import { Chip, ChipRow } from '@/components/controls'
 import { Icons } from '@/components/icons'
+import { useLastSeenQuery } from '@/components/last-seen'
 import { pressedStyle, ripple } from '@/components/ripple'
 import { Screen, TabHeader } from '@/components/screen'
 import { Card, Empty, Rise, SkeletonRows } from '@/components/surfaces'
@@ -22,7 +22,7 @@ type Filter = 'all' | 'owed' | 'owe'
 export default function GroupsScreen() {
   const colors = useColors()
   const router = useRouter()
-  const groups = useQuery(api.groups.list)
+  const groups = useLastSeenQuery(api.groups.list, {})
   const [filter, setFilter] = useState<Filter>('all')
 
   const active = (groups ?? []).filter((g) => !g.archived)

@@ -1,4 +1,4 @@
-import { button, expect, fillExpense, openTab, seen, test } from './fixtures'
+import { button, expect, fillExpense, openTab, saved, seen, test } from './fixtures'
 
 // Credit cards on the phone: add one with its bill and due days, pay
 // expenses with it, and see what the next bill adds up to.
@@ -48,6 +48,7 @@ test('add a card, pay with it, and see its next bill', async ({ user: { page } }
   await expect(seen(page, 'Dinner')).toBeVisible()
 
   // The expense says which card, and Spending adds up the next bill.
+  await saved(page)
   await seen(page, 'Dinner').click()
   await expect(page.getByRole('heading', { name: 'Dinner' })).toBeVisible()
   await expect(button(page, 'Paid with Regalia ··4242')).toBeVisible()

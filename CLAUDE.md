@@ -149,6 +149,14 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   Import it from the web app as `@settlr/backend/convex/_generated/api`
   (and `.../dataModel` for types). `convex/` must not import from
   `apps/web`; code both sides need goes in `packages/shared`.
+- `packages/backend/optimistic.ts` (`@settlr/backend/optimistic`, outside
+  `convex/`, so it isn't deployed): `addPersonalExpense`,
+  `addFriendExpense` and `addGroupExpense` for `withOptimisticUpdate`, which
+  put a new expense in the lists on screen before Convex answers, in both
+  apps; `isPending(id)` tells such a row, which can't be opened or edited
+  until it's saved. When a query returns a new field for expense rows, or a
+  mutation takes one, update it too: `convex/optimistic.test.ts` compares its
+  rows with what's really saved.
 - `packages/shared/src/`: `@settlr/shared`, TypeScript source used by the
   web app and Convex. `schemas.ts` (`@settlr/shared/schemas`: currencies,
   categories and the zod schemas shared by search params and forms, with
@@ -183,12 +191,16 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   weight, since Android ignores `fontWeight` for custom fonts; `Button`,
   `Chip`, `Segmented`, `Card`, `Row`, `Avatar`, `Tile`, `Badge`, `Sheet`,
   `SheetPage` (Add expense and New group spring up over a scrim and slide
-  down on Back), `StatusBarScrim` (`Screen` paints it so content never
+  down on Back), `ListScreen` (a `Screen` that ends in a long list, drawing
+  only the rows around those on screen; use it for lists that can grow),
+  `last-seen` (`useLastSeenQuery`: Home, Groups and Friends start from the
+  last answers kept on the phone, `lib/last-seen.ts`), `StatusBarScrim` (`Screen` paints it so content never
   scrolls under the see-through status bar), `ripple()`/`useRipple()`
   (Android's press ripple, on every pressable; `pressedStyle()` is the web
   fallback), `toast()`, `confirm()`, `TabBar`, `Keypad`, `SlideToConfirm`, `icons`
   (Lucide via `lucide-react-native`)), `src/lib/` (unit-tested logic:
-  `balances`, `expense-form`, `keypad`, `format`, `version`, `trip`, `bill`; `prefs.ts` settings kept
+  `balances`, `expense-form`, `keypad`, `format`, `version`, `trip`, `bill`, `list`; `refused.ts` hands an expense the server
+  refused back to the Add sheet; `prefs.ts` settings kept
   on the phone in secure storage; `convex.ts`; `auth-client.ts`, Better
   Auth's `expoClient`, session in `expo-secure-store`). The root layout
   guards routes with `Stack.Protected` on the session, so signing in or
@@ -209,7 +221,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   are built on GitHub Actions (no EAS): `pnpm release:android
   patch|minor|major` (`scripts/release.mjs`) bumps `version` in `app.json`,
   commits, tags `vX.Y.Z` and pushes, and the tag builds the APK. The
-  workflow signs it with the release key in the `ANDROID_KEYSTORE_*` Actions
+  workflow builds for ARM only (`-PreactNativeArchitectures`; Intel is just
+  emulators) and signs it with the release key in the `ANDROID_KEYSTORE_*` Actions
   secrets; without them it keeps the public debug key (unsafe to hand out).
   `app.config.ts` works Android's `versionCode` out from `version`
   (`src/lib/version.ts`), so never set it by hand. Docs:
@@ -238,10 +251,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   groups, personal, budget, notifications and receipt viewer pages live
   under it. Each page is a
   server `page.tsx` that prefetches data and renders a client `view.tsx`
-  beside it; `loading.tsx` is its skeleton. Route groups `(list)`,
-  `(detail)` and `(expenses)` only exist to give sibling pages their own
-  `loading.tsx` (a folder's `loading.tsx` also covers everything nested in
-  it). `api/auth/[...all]` proxies Better Auth to Convex; `api/health` is a
+  beside it, without a `loading.tsx` (see Loading below). Route groups
+  `(list)`, `(detail)` and `(expenses)` give sibling pages their own layout
+  or `loading.tsx`. `api/auth/[...all]` proxies Better Auth to Convex; `api/health` is a
   liveness probe. `api/mcp` is the MCP server (stateless Streamable HTTP:
   swaps the bearer token for a Convex JWT, then calls `api.mcp.handle`),
   `.well-known/oauth-*` serve Better Auth's OAuth metadata from the site
@@ -250,11 +262,15 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 - `src/server/`: server-only code (every file imports `server-only`).
   `auth.server.ts` (Better Auth's Next.js adapter: `handler`, `getToken`,
   `fetchAuthQuery`, and the per-request `getAuthSession()`) and
-  `convex.server.ts` (`prefetchQuery`, `prefetchPublicQuery`) and `mcp.server.ts` (MCP token
+  `convex.server.ts` (`prefetchQuery`, `prefetchPublicQuery`, and
+  `prefetchShell` for what the sidebar and top bar show) and `mcp.server.ts` (MCP token
   exchange, OAuth metadata proxy).
 - `src/lib/`: isomorphic code: `types.ts`, `dashboard.ts` (the recent
   expenses args the dashboard's page and view share),
-  `search.ts` (`parseSearch`, `searchHref`), `preferences.ts`
+  `search.ts` (`parseSearch`, `searchHref`), `freshness.ts` (stamps each
+  write in the `settlr_wrote` cookie, so `<Prefetched>` skips data the server
+  read before it: the router keeps and preloads pages), `auth-events.ts`
+  (signing out in one tab signs the others out), `preferences.ts`
   (localStorage; throws on the server), `theme.ts` (appearance; `applyTheme(choice, originOf(event))` wipes the
   new theme in as a circle from the control pressed) and
   `utils.ts` (shadcn's `cn`).
@@ -320,15 +336,20 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   icon made with `createLucideIcon`, whose `.robot-eye`s can blink), `category.tsx` (category icons and colours, `categoryStyle`/`categoryName`/`CategoryIcon`
   take a built-in category plus an optional `customCategory`, `groupColor`),
   `group-tile.tsx`, `stat-card.tsx`. Framework glue:
-  `providers.tsx` (Convex + TanStack Query clients), `session-provider.tsx`
+  `providers.tsx` (Convex + TanStack Query clients, one set per tab outside
+  React state; the live connection signs in with the page's own token, once),
+  `session-provider.tsx`
   (`useSession()`), `public-providers.tsx` (unauthenticated Convex + Query
   providers for SSR public routes `/pay`, `/share`, `/bill`),
   `prefetched.tsx` (`<Prefetched>`, seeds empty TanStack Query cache entries
   synchronously during render so SSR and hydration match without clobbering
-  live WebSocket updates), `client-only.tsx` (`<ClientOnly>`),
+  live WebSocket updates; `<PrefetchedPromise>` for the shell's, still on
+  their way), `client-only.tsx` (`<ClientOnly>`),
   `nav-link.tsx` (`<NavLink>`, sets `data-status="active"`),
   `navigation-progress.tsx` (the top progress bar, `useAppRouter()`;
-  it also runs while a skeleton renders `<NavigationPending />`),
+  it also runs while a skeleton renders `<NavigationPending />`; it creeps by
+  moving its element, never through React state, which would restart the page
+  rendering behind it),
   `route-transition.tsx` (the page rises in when you move to another page;
   a group's or friend's sub-pages count as one page, so their shared header
   doesn't jump).
@@ -480,10 +501,15 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   content column, which is about 260px narrower on `lg` and up (the 252px
   sidebar and the rim; about 60px with the sidebar collapsed) and at most
   1160px wide.
-- **Loading**: give each page a `loading.tsx` rendering its page-shaped
-  skeleton from `src/components/skeletons.tsx`. The top bar
-  (`navigation-progress.tsx`) starts on link clicks and `useAppRouter()`
-  navigations. Nested pages pass `back={{ fallback: '/path', label }}` to
+- **Loading**: signed-in pages have no `loading.tsx`: the page you're on
+  stays, with the progress bar (`navigation-progress.tsx`, started by link
+  clicks and `useAppRouter()`), until the next is ready. That's quicker than
+  a skeleton (React keeps one up for at least 0.3 s) and keeps real 404s, but
+  every `useSuspenseQuery` in a view must be prefetched by its page. Only
+  `/assistant`, `/recap`, receipts, and a group's insights and wrapped have a
+  `loading.tsx`. The router keeps pages for 5 minutes and loads the main
+  sections ahead (`staleTimes`, `WarmSections` in `app-shell.tsx`); a new
+  main section goes in `WARM_SECTIONS`. Nested pages pass `back={{ fallback: '/path', label }}` to
   `PageHeader` for a back button (phones only; wider screens use the top
   bar's breadcrumb, which `app-shell.tsx` builds from the path).
 - Dark mode is the `.dark` class on `<html>` (set before paint by the inline
@@ -541,9 +567,12 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `packages/backend/.env.local` has `CONVEX_DEPLOYMENT` for the CLI.
   `convex dev` there doesn't write the web app's file, so copy the URLs. `NEXT_PUBLIC_*`
   values are inlined at build time, so rebuild after changing them.
-- Pages with a `loading.tsx` stream: the status is sent before the page
-  finishes, so a `notFound()` there still responds 200 (with the not-found
-  UI and a `noindex` tag).
+- The few pages with a `loading.tsx` stream: the status is sent before the
+  page finishes, so a `notFound()` there still responds 200 (with the
+  not-found UI and a `noindex` tag). The others respond 404.
+- Vercel runs the web app's functions in Sydney (`regions` in
+  `apps/web/vercel.json`), next to the production Convex deployment. Moving
+  one means moving both.
 - Deployment: the Vercel project `settlr` (Root Directory `apps/web`) has
   two environments, each with its own `CONVEX_DEPLOY_KEY` and
   `NEXT_PUBLIC_CONVEX_SITE_URL`. **Production** (every push to `main`,
@@ -560,7 +589,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   app links to them through `DOCS_URL` in `src/lib/site.ts`
   (`NEXT_PUBLIC_DOCS_URL` overrides it).
   `transpilePackages` in `apps/web/next.config.ts` compiles
-  `@convex-dev/better-auth` and `@settlr/shared`.
+  `@convex-dev/better-auth`, `@settlr/shared` and `@settlr/backend`.
 - `ui.shadcn.com` may be blocked in sandboxed environments. The registry
   sources are on GitHub (`apps/v4/registry/bases/base/ui/*.tsx`, with the
   nova style's `cn-*` classes in `apps/v4/registry/styles/style-nova.css`);

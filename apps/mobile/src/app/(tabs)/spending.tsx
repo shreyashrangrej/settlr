@@ -10,14 +10,16 @@ import { Button, IconButton } from '@/components/button'
 import { Chip, ChipRow, Segmented } from '@/components/controls'
 import { Icons } from '@/components/icons'
 import { MonthItemRow } from '@/components/ledger'
+import { ListScreen } from '@/components/list-screen'
 import { Ring } from '@/components/ring'
-import { Screen, TabHeader } from '@/components/screen'
-import { Bar, Card, Empty, Rise, Row, Rows, Section, SkeletonRows } from '@/components/surfaces'
+import { TabHeader } from '@/components/screen'
+import { Bar, Card, Empty, Rise, Row, Section, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { CategoryTile, Tile } from '@/components/tiles'
 import { categoryLook } from '@/lib/category'
 import { totalsText } from '@/lib/family'
 import { localIsoDate, money, monthName } from '@/lib/format'
+import { useKept } from '@/lib/list'
 import { usePrefs } from '@/lib/prefs'
 import { cardShadow, useColors, useIsDark } from '@/theme'
 
@@ -39,7 +41,7 @@ export default function SpendingScreen() {
   const budgets = useQuery(api.budgets.list)
   const family = useQuery(api.family.overview, { month })
   const bills = useQuery(api.creditCards.nextBills, { today })
-  const list = useQuery(api.expenses.month, {
+  const loaded = useQuery(api.expenses.month, {
     month,
     q: '',
     category: 'all',
@@ -49,6 +51,7 @@ export default function SpendingScreen() {
     limit,
     ...(tag ? { tag } : {}),
   })
+  const list = useKept(loaded, `${month} ${source} ${tag ?? ''}`)
   // The whole month's totals (not just the filtered list) come with it.
   const spending = list?.spending
 
@@ -85,8 +88,8 @@ export default function SpendingScreen() {
     setTag(null)
   }
 
-  return (
-    <Screen tab>
+  const header = (
+    <>
       <TabHeader
         title="Spending"
         actions={<IconButton icon={Icons.search} tone="filled" label="Search" onPress={() => router.push('/search')} />}
@@ -308,10 +311,12 @@ export default function SpendingScreen() {
           ))}
         </ChipRow>
       ) : null}
-      <Rise index={5} style={styles.gutter}>
-        {list === undefined ? (
+      {list === undefined ? (
+        <Rise index={5} style={styles.gutter}>
           <SkeletonRows count={4} />
-        ) : list.items.length === 0 ? (
+        </Rise>
+      ) : list.items.length === 0 ? (
+        <Rise index={5} style={styles.gutter}>
           <Card>
             <Empty
               title={source === 'personal' ? 'No personal spending' : 'Nothing spent'}
@@ -320,24 +325,33 @@ export default function SpendingScreen() {
               onAction={() => router.push({ pathname: '/add', params: source === 'personal' ? { kind: 'personal' } : {} })}
             />
           </Card>
-        ) : (
-          <>
-            <Card>
-              <Rows>
-                {list.items.map((item) => (
-                  <MonthItemRow key={item.key} item={item} today={today} mode="share" />
-                ))}
-              </Rows>
-            </Card>
-            {list.hasMore ? (
-              <Button variant="neutral" size="md" style={{ marginTop: 12 }} onPress={() => setLimit((l) => l + PAGE)}>
-                Show more
-              </Button>
-            ) : null}
-          </>
-        )}
-      </Rise>
-    </Screen>
+        </Rise>
+      ) : null}
+    </>
+  )
+
+  return (
+    <ListScreen
+      tab
+      header={header}
+      sections={[{ key: month, items: list?.items ?? [] }]}
+      keyOf={(item) => item.key}
+      renderRow={(item) => <MonthItemRow item={item} today={today} mode="share" />}
+      riseIndex={5}
+      footer={
+        list?.hasMore ? (
+          <Button
+            variant="neutral"
+            size="md"
+            style={[styles.gutter, { marginTop: 12 }]}
+            loading={loaded === undefined}
+            onPress={() => setLimit((l) => l + PAGE)}
+          >
+            Show more
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }
 

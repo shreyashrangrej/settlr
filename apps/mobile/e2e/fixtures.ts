@@ -102,6 +102,11 @@ export async function fillExpense(page: Page, amount: string, description: strin
   await page.getByLabel('Description').fill(description)
 }
 
+/** Waits until what was just added is saved: until then its row is dimmed and can't be opened. */
+export async function saved(page: Page) {
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+}
+
 // The screens behind the one in front stay in the page on the web: pushed
 // ones hidden, other tabs `inert`. These find things in front only.
 const live = (page: Page) => page.locator(':not([inert], [inert] *)')
@@ -127,6 +132,11 @@ export async function mutationAs(
   path: string,
   args: Record<string, unknown>,
 ) {
+  return (await actingAs(request, email))(path, args)
+}
+
+/** `mutationAs` for several calls: signs in once and returns the function that makes them. */
+export async function actingAs(request: APIRequestContext, email: string) {
   const origin = 'http://localhost:3200'
   const headers = { origin, 'content-type': 'application/json' }
   const sent = await request.post(`${origin}/api/auth/email-otp/send-verification-otp`, {
@@ -144,11 +154,13 @@ export async function mutationAs(
   const { token } = (await (
     await request.get(`${origin}/api/auth/convex/token`, { headers: { origin } })
   ).json()) as { token: string }
-  const result = await request.post(`${E2E.convexUrl}/api/mutation`, {
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    data: { path, args, format: 'json' },
-  })
-  const body = (await result.json()) as { status: string; value?: unknown; errorMessage?: string }
-  expect(body.errorMessage ?? null).toBeNull()
-  return body.value
+  return async (path: string, args: Record<string, unknown>) => {
+    const result = await request.post(`${E2E.convexUrl}/api/mutation`, {
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      data: { path, args, format: 'json' },
+    })
+    const body = (await result.json()) as { status: string; value?: unknown; errorMessage?: string }
+    expect(body.errorMessage ?? null).toBeNull()
+    return body.value
+  }
 }

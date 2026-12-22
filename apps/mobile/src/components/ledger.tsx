@@ -1,3 +1,4 @@
+import { isPending } from '@settlr/backend/optimistic'
 import type { Category, Currency, CustomCategory } from '@settlr/shared/schemas'
 import { useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
@@ -89,6 +90,7 @@ export function MonthItemRow({ item, today, mode = 'effect' }: { item: MonthItem
       title={item.description}
       subtitle={sub}
       end={end}
+      pending={isPending(item.id)}
       onPress={() => openExpense(router, { source: item.source, id: item.id, parentId: item.where?.id, date: item.date })}
     />
   )

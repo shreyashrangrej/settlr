@@ -1,6 +1,7 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
+import { addFriendExpense, addGroupExpense, addPersonalExpense } from '@settlr/backend/optimistic'
 import { CATEGORIES, CURRENCIES, type Category, type Currency, type CustomCategory } from '@settlr/shared/schemas'
 import { hasStayDates, presentOn } from '@settlr/shared/trip'
 import { useMutation, useQuery } from 'convex/react'
@@ -30,6 +31,7 @@ import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles
 import { errorText } from '@/lib/actions'
 import { cardDays, cardLabel, cardToSend, paidWithChip } from '@/lib/cards'
 import { categoryLook, guessCategory } from '@/lib/category'
+import { convex } from '@/lib/convex'
 import {
   effectFor,
   friendArgs,
@@ -51,6 +53,7 @@ import { PAYMENT_METHODS, methodName, methodToSend, type PaymentMethod } from '@
 import { thud } from '@/lib/haptics'
 import { amountCents, centsToAmount, cleanAmount, displayAmount, pressKey, type Key } from '@/lib/keypad'
 import { setPrefs, usePrefs, type Target } from '@/lib/prefs'
+import { giveBack, takeBack } from '@/lib/refused'
 import { habitTarget, nightsShares, startingSplit } from '@/lib/trip'
 import { fonts, useColors } from '@/theme'
 
@@ -66,6 +69,8 @@ type Params = {
   for?: string
   /** Personal: the credit card it was paid with (from the card's page). */
   card?: string
+  /** The server refused what was added: open with it again (lib/refused.ts). */
+  refused?: string
 }
 
 /** Add (or edit) an expense: amount first on a big keypad, everything else a chip. */
@@ -86,18 +91,21 @@ function AddExpenseScreenForm() {
   const { height: screen } = useWindowDimensions()
   const today = localIsoDate()
   const editing = Boolean(params.edit)
+  const [refused] = useState(() => (params.refused ? takeBack() : null))
+  const typedBefore = refused?.typed
 
   const groups = useQuery(api.groups.list)
   const friends = useQuery(api.friends.list)
 
   const initialTarget: Target =
-    params.kind === 'group' && (params.id || params.parent)
+    typedBefore?.target ??
+    (params.kind === 'group' && (params.id || params.parent)
       ? { kind: 'group', id: (params.id && !editing ? params.id : params.parent)! }
       : params.kind === 'friend' && (params.id || params.parent)
         ? { kind: 'friend', id: (params.id && !editing ? params.id : params.parent)! }
         : params.kind === 'personal'
           ? { kind: 'personal' }
-          : prefs.lastTarget
+          : prefs.lastTarget)
   const [target, setTarget] = useState<Target>(initialTarget)
 
   // A remembered group or friend that's gone falls back to Personal.
@@ -110,26 +118,30 @@ function AddExpenseScreenForm() {
   const group = useQuery(api.groups.get, target.kind === 'group' ? { groupId: target.id } : 'skip')
   const friend = useQuery(api.friends.get, target.kind === 'friend' ? { friendId: target.id } : 'skip')
 
-  const [amount, setAmount] = useState('')
-  const [description, setDescription] = useState('')
-  const [category, setCategory] = useState<Category>('other')
+  const [amount, setAmount] = useState(typedBefore?.amount ?? '')
+  const [description, setDescription] = useState(typedBefore?.description ?? '')
+  const [category, setCategory] = useState<Category>(typedBefore?.category ?? 'other')
   // One of your own categories (or, editing, whoever's the expense has).
-  const [customCategory, setCustomCategory] = useState<CustomCategory | null>(null)
+  const [customCategory, setCustomCategory] = useState<CustomCategory | null>(typedBefore?.customCategory ?? null)
   const ownCategories = useQuery(api.categories.list)
-  const [categoryPicked, setCategoryPicked] = useState(false)
-  const [date, setDate] = useState(today)
-  const [currency, setCurrency] = useState<Currency>(prefs.currency)
-  const [groupSplit, setGroupSplit] = useState<GroupSplit | null>(null)
+  const [categoryPicked, setCategoryPicked] = useState(Boolean(typedBefore))
+  const [date, setDate] = useState(typedBefore?.date ?? today)
+  const [currency, setCurrency] = useState<Currency>(typedBefore?.currency ?? prefs.currency)
+  const [groupSplit, setGroupSplit] = useState<GroupSplit | null>(typedBefore?.groupSplit ?? null)
   // Picked by hand: the split stops following the date (who was there).
-  const [splitTouched, setSplitTouched] = useState(false)
-  const [friendSplit, setFriendSplit] = useState<FriendSplit>({ paidBy: 'me', split: 'equal', owedCents: 0 })
+  const [splitTouched, setSplitTouched] = useState(Boolean(typedBefore))
+  const [friendSplit, setFriendSplit] = useState<FriendSplit>(
+    typedBefore?.friendSplit ?? { paidBy: 'me', split: 'equal', owedCents: 0 },
+  )
   const [sheet, setSheet] = useState<'where' | 'split' | 'category' | 'currency' | 'for' | 'method' | null>(null)
   // Cash, UPI or card; null when not noted.
   const presetCard = !editing && params.card ? params.card : null
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(presetCard ? 'card' : null)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
+    typedBefore?.paymentMethod ?? (presetCard ? 'card' : null),
+  )
   // Which of your credit cards, when you paid by card (its bill adds it up).
   const cards = useQuery(api.creditCards.mine)
-  const [cardId, setCardId] = useState<string | null>(presetCard)
+  const [cardId, setCardId] = useState<string | null>(typedBefore?.cardId ?? presetCard)
   // From a card's page: the expense starts in the card's currency.
   const cardPreset = useRef(false)
   useEffect(() => {
@@ -141,8 +153,8 @@ function AddExpenseScreenForm() {
   }, [cards, presetCard])
   // Personal: who it was for, if not you (a family member, Settlr Pro).
   const family = useQuery(api.family.list)
-  const [forMember, setForMember] = useState<{ id: string; name: string } | null>(null)
-  const [forLoaded, setForLoaded] = useState(false)
+  const [forMember, setForMember] = useState<{ id: string; name: string } | null>(typedBefore?.forMember ?? null)
+  const [forLoaded, setForLoaded] = useState(Boolean(typedBefore))
   useEffect(() => {
     if (forLoaded || editing || !family) return
     const preset = params.for ? family.find((m) => m.id === params.for) : undefined
@@ -150,7 +162,14 @@ function AddExpenseScreenForm() {
     setForLoaded(true)
   }, [editing, family, forLoaded, params.for])
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Settles once this sheet has slid away and is gone.
+  const [left] = useState(() => {
+    let settle = () => {}
+    const promise = new Promise<void>((resolve) => (settle = resolve))
+    return { promise, settle }
+  })
+  useEffect(() => left.settle, [left])
+  const [error, setError] = useState<string | null>(refused?.reason ?? null)
 
   const cents = amountCents(amount)
   const order = useMemo(() => group?.members.map((m) => m.id) ?? [], [group])
@@ -217,10 +236,10 @@ function AddExpenseScreenForm() {
     if (group) setCurrency(group.currency)
   }, [group])
   useEffect(() => {
-    if (!friend || editing) return
+    if (!friend || editing || typedBefore) return
     const open = Object.entries(friend.balances).find(([, c]) => c !== 0)
     if (open) setCurrency(open[0] as Currency)
-  }, [editing, friend])
+  }, [editing, friend, typedBefore])
 
   // The description suggests a category until one is picked by hand.
   useEffect(() => {
@@ -248,11 +267,12 @@ function AddExpenseScreenForm() {
     setLoaded(true)
   }, [existing, group, loaded, order, prefs.currency])
 
-  const addPersonal = useMutation(api.personal.add)
+  // New expenses are in the lists behind the sheet at once.
+  const addPersonal = useMutation(api.personal.add).withOptimisticUpdate(addPersonalExpense)
   const updatePersonal = useMutation(api.personal.update)
-  const addFriend = useMutation(api.friends.addExpense)
+  const addFriend = useMutation(api.friends.addExpense).withOptimisticUpdate(addFriendExpense)
   const updateFriend = useMutation(api.friends.updateExpense)
-  const addGroup = useMutation(api.groups.addExpense)
+  const addGroup = useMutation(api.groups.addExpense).withOptimisticUpdate(addGroupExpense)
   const updateGroup = useMutation(api.groups.updateExpense)
 
   // Only whoever paid can put an expense on their card.
@@ -352,8 +372,7 @@ function AddExpenseScreenForm() {
       editing,
       loaded,
     }) as Id<'creditCards'> | null | undefined
-    setPending(true)
-    try {
+    async function save() {
       if (target.kind === 'personal') {
         if (editing && existing?.kind === 'personal') {
           await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, receiptId: existing.receiptId as Id<'receipts'> | null })
@@ -375,6 +394,8 @@ function AddExpenseScreenForm() {
           await addGroup({ groupId: target.id as Id<'groups'>, ...args, customCategoryId, paymentMethod: method, creditCardId })
         }
       }
+    }
+    function done() {
       thud()
       if (!editing) setPrefs({ lastTarget: target })
       const where = target.kind === 'personal' ? (forMember ? `${firstName(forMember.name)}’s spending` : 'your spending') : targetName
@@ -388,6 +409,29 @@ function AddExpenseScreenForm() {
               : '/spending'
       router.back()
       toast(editing ? 'Expense updated' : `Expense added to ${where}`, editing ? {} : { action: { label: 'View', onPress: () => router.push(href) } })
+    }
+
+    // A new expense is on the page before the server has it, so there's
+    // nothing to wait for. Without a connection there is: it would only be
+    // sent once that's back, and lost if the app is closed before then.
+    if (!editing && convex.connectionState().isWebSocketConnected) {
+      done()
+      save().catch(async (err) => {
+        // Opened over a sheet that's still closing, its Back would close it.
+        await left.promise
+        giveBack(
+          { target, amount, description, category, customCategory, date, currency, groupSplit, friendSplit, paymentMethod, cardId, forMember },
+          errorText(err),
+        )
+        toast(`“${desc}” wasn’t added`, { tone: 'bad' })
+        router.push({ pathname: '/add', params: { refused: '1' } })
+      })
+      return
+    }
+    setPending(true)
+    try {
+      await save()
+      done()
     } catch (err) {
       setError(errorText(err))
     } finally {

@@ -1,6 +1,5 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Currency } from '@settlr/shared/schemas'
-import { useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
 import { profileName } from '@settlr/shared/schemas'
 import { useMemo, useState } from 'react'
@@ -10,6 +9,7 @@ import { Button, IconButton } from '@/components/button'
 import { Field } from '@/components/controls'
 import { Icons, type IconComponent } from '@/components/icons'
 import { pressedStyle, ripple } from '@/components/ripple'
+import { useLastSeenQuery, useOffline } from '@/components/last-seen'
 import { BalanceRowView, MonthItemRow, SettleNextCard } from '@/components/ledger'
 import { Screen } from '@/components/screen'
 import { Bar, Card, Rise, Row, RowEnd, Rows, Section, SkeletonRows } from '@/components/surfaces'
@@ -31,10 +31,11 @@ export default function HomeScreen() {
   const today = localIsoDate()
   const month = today.slice(0, 7)
 
-  const friends = useQuery(api.friends.list)
-  const groups = useQuery(api.groups.list)
-  const budgets = useQuery(api.budgets.list)
-  const recent = useQuery(api.expenses.month, {
+  // From the phone until the live answers are in, so it opens on your balances.
+  const friends = useLastSeenQuery(api.friends.list, {})
+  const groups = useLastSeenQuery(api.groups.list, {})
+  const budgets = useLastSeenQuery(api.budgets.list, {})
+  const recent = useLastSeenQuery(api.expenses.month, {
     month,
     q: '',
     category: 'all',
@@ -45,8 +46,8 @@ export default function HomeScreen() {
   })
   // The month's totals come with the list, so the month is read once.
   const spending = recent?.spending
-  const unread = useQuery(api.notifications.unreadCount)
-  const upcoming = useQuery(api.recurring.upcoming, { today, days: 14 })
+  const unread = useLastSeenQuery(api.notifications.unreadCount, {})
+  const upcoming = useLastSeenQuery(api.recurring.upcoming, { today, days: 14 })
 
   const rows = useMemo(() => (friends && groups ? balanceRows(friends, groups) : []), [friends, groups])
   const sums = useMemo(() => totals(rows), [rows])
@@ -62,7 +63,7 @@ export default function HomeScreen() {
     <Screen tab>
       <View style={styles.header}>
         <View style={styles.grow}>
-          <Sub>{longDate(today)}</Sub>
+          <TodayLine today={today} />
           <Text display weight={700} size={25} lineHeight={31} accessibilityRole="header" numberOfLines={1}>
             {partOfDay()}
             {me.name ? `, ${firstName(me.name)}` : ''}
@@ -199,6 +200,11 @@ export default function HomeScreen() {
       ) : null}
     </Screen>
   )
+}
+
+/** The date, or that what's below may be old. */
+function TodayLine({ today }: { today: string }) {
+  return <Sub numberOfLines={1}>{useOffline() ? 'Offline · last known balances' : longDate(today)}</Sub>
 }
 
 /** A new account has no name yet: ask for it once, on Home. */

@@ -44,6 +44,28 @@ saved chats. The web app has all of them. The
 [user guide's Android page](/docs/guide/android) lists them for people
 using the app.
 
+## What keeps it quick
+
+- **It opens on your last known balances.** Home, Groups and Friends read
+  with `useLastSeenQuery` (`components/last-seen.tsx`), which starts from the
+  last answer this phone got until the live one is in. They're in one file in
+  the app's cache folder (`lib/last-seen.ts`, `lib/saved-file.ts`; never part
+  of the phone's backups), for one account and one app version, and signing
+  out deletes it. Without a connection Home says "Offline · last known
+  balances".
+- **A new expense is there at once.** Add expense closes as you press Add and
+  saves behind it, with the same `@settlr/backend/optimistic` as
+  [the web app](/docs/development/web-app#adding-an-expense). Until it's
+  saved its row is dimmed and can't be opened (`<Row pending>`). If the server
+  refuses, the sheet opens again with what was typed and the reason
+  (`lib/refused.ts`). Without a connection it waits, as it would be lost if
+  the app were closed before it's sent.
+- **Long lists draw the rows around the ones on screen.** A group's
+  expenses, a friend's ledger and Spending's month are a `ListScreen`
+  (`components/list-screen.tsx`, on `FlatList`), not a `Screen` with all its
+  rows. Use it for any list that can grow. "Show more" keeps your place
+  (`useKept` in `lib/list.ts`).
+
 ## Run it on your phone
 
 <Steps>
@@ -119,7 +141,8 @@ the mobile app.
 
 `.github/workflows/android.yml` builds an installable APK on GitHub Actions,
 without EAS: `expo prebuild` generates the native project and Gradle builds
-it. Release one from an up-to-date `main` with:
+it, for ARM phones only (64-bit, and 32-bit for old ones): the Intel builds
+only emulators need would double the download. Release one from an up-to-date `main` with:
 
 ```bash
 pnpm release:android patch   # or minor, or major

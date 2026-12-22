@@ -72,7 +72,8 @@ There's no `RESEND_API_KEY` there, so sign-in codes stay in Better Auth's
 | `otherUser(browser, 'Bob')` | A second account in its own browser context |
 | `signIn(page, email)` | Signs in through the login form, filling in the name step for new accounts |
 | `createGroup(page, name, members)` | Creates a group through the form |
-| `addExpense(page, amount, description)` | Adds an expense from an expense page's "Add expense" button |
+| `addExpense(page, amount, description)` | Adds an expense from an expense page's "Add expense" button, and waits until it's saved |
+| `saved(page)` | Waits until every expense just added is saved: its row shows before that, and a `goto` sooner would lose it |
 
 ```ts
 import { addExpense, createGroup, expect, test } from './fixtures'
@@ -91,6 +92,10 @@ against a server that's already up. Find elements the way people do, by
 role and label (`getByRole`, `getByLabel`), and scope them to
 `getByRole('main')` or the `dialog`, since the top bar repeats some
 buttons ("Add expense" is also the "New" menu).
+
+`e2e/speed.spec.ts` keeps the app quick without a stopwatch, which would
+make for flaky tests: it checks what's on screen while the server doesn't
+answer, and how often a page asks it for something.
 
 ### Running them faster
 
@@ -120,7 +125,7 @@ The Android app (`apps/mobile`) has two kinds of tests of its own.
 logic the screens use: Home's sums of balances, Add expense's splits and the
 arguments it sends to Convex, the amount keypad, money and date formatting,
 the guessed category, the saved settings, the version numbers, the family
-totals and credit card bills.
+totals, credit card bills and the saved last balances.
 
 **Browser tests**, `apps/mobile/e2e/*.spec.ts` (Playwright), run the app's
 own screens, built for the web with `react-native-web`, in Chromium at a
@@ -136,7 +141,9 @@ Pixel 7's size. `apps/mobile/e2e/server.mjs`, which Playwright starts:
 
 The helpers in `apps/mobile/e2e/fixtures.ts`: `test` with `user` (a new
 signed-in account, through Welcome and the code), `createGroup`,
-`fillExpense` and `typeAmount` (the keypad), `slide` (Slide to record), and
+`fillExpense` and `typeAmount` (the keypad), `slide` (Slide to record),
+`saved` (waits until a new expense is saved, before which it can't be
+opened), `actingAs` (calls mutations as the account), and
 `seen(page, text)` / `button(page, name)`. Use those two rather than plain
 `getByText`: on the web, the screens behind the one in front stay in the
 page (pushed ones hidden, other tabs `inert`), and they only match what's

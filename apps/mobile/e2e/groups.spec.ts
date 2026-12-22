@@ -1,4 +1,4 @@
-import { button, createGroup, expect, fillExpense, seen, slide, test, typeAmount } from './fixtures'
+import { button, createGroup, expect, fillExpense, saved, seen, slide, test, typeAmount } from './fixtures'
 
 test('a group: add an expense on the keypad, see the balance, settle up', async ({ user: { page } }) => {
   await createGroup(page, 'Goa Trip', ['Priya', 'Rohan'])
@@ -53,6 +53,7 @@ test('a group expense split by shares', async ({ user: { page } }) => {
   await button(page, 'Add expense').click()
 
   await expect(seen(page, 'Groceries for the flat')).toBeVisible()
+  await saved(page)
   await seen(page, 'Groceries for the flat').click()
   await expect(seen(page, 'Split by shares · 2 people')).toBeVisible()
   await expect(seen(page, '₹200')).toBeVisible()
@@ -67,6 +68,7 @@ test('editing a group expense changes it in place; one deleted meanwhile isn’t
   await expect(seen(page, 'You paid ₹300 · 2 people')).toBeVisible()
 
   // ₹300 → ₹3,000: the same row changes and Ira owes half.
+  await saved(page)
   await seen(page, 'Groceries for the flat').click()
   await page.waitForURL(/\/expense\?/)
   const expenseUrl = page.url()

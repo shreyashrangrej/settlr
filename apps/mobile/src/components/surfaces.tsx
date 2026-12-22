@@ -62,19 +62,24 @@ export function Card({
  * Rows separated by hairlines that start after the leading tile (74px in),
  * like the mocks' `.row + .row::before`.
  */
-export function Rows({ children, inset = 74 }: { children: ReactNode; inset?: number }) {
-  const colors = useColors()
+export function Rows({ children, inset }: { children: ReactNode; inset?: number }) {
   const items = Children.toArray(children).filter(isValidElement)
   return (
     <>
       {items.map((child, i) => (
         <View key={child.key ?? i}>
-          {i > 0 ? <View style={[styles.divider, { left: inset, backgroundColor: colors.divider }]} /> : null}
+          {i > 0 ? <RowDivider inset={inset} /> : null}
           {child}
         </View>
       ))}
     </>
   )
+}
+
+/** The hairline at the top of a row, under the one before it. */
+export function RowDivider({ inset = 74 }: { inset?: number }) {
+  const colors = useColors()
+  return <View style={[styles.divider, { left: inset, backgroundColor: colors.divider }]} />
 }
 
 /** A list row: leading tile or avatar, title and subtitle, and an end slot. */
@@ -91,6 +96,7 @@ export function Row({
   titleColor,
   titleSize = 15.5,
   wrap = false,
+  pending = false,
 }: {
   leading?: ReactNode
   title: ReactNode
@@ -105,6 +111,8 @@ export function Row({
   titleSize?: number
   /** Let the subtitle wrap instead of cutting it short. */
   wrap?: boolean
+  /** Still being saved: dimmed, and it can't be opened yet. */
+  pending?: boolean
 }) {
   const body = (
     <>
@@ -128,7 +136,13 @@ export function Row({
   )
   const rowStyle = [styles.row, { minHeight }, style]
   const ripple = useRipple(undefined, { strength: 0.1 })
-  if (!onPress) return <View style={rowStyle}>{body}</View>
+  if (!onPress || pending) {
+    return (
+      <View style={[rowStyle, pending && styles.pending]} aria-busy={pending || undefined}>
+        {body}
+      </View>
+    )
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -200,6 +214,11 @@ export function DayHeading({ children }: { children: string }) {
  * opens. Nothing moves with reduced motion.
  */
 export function Rise({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <Animated.View style={[style, useRise(index)]}>{children}</Animated.View>
+}
+
+/** The style that makes an `Animated.View` rise in like `<Rise>`, for several to share. */
+export function useRise(index = 0) {
   const reduce = useReduceMotion()
   const progress = useRef(new Animated.Value(reduce ? 1 : 0)).current
   useEffect(() => {
@@ -212,19 +231,10 @@ export function Rise({ index = 0, children, style }: { index?: number; children:
       useNativeDriver: true,
     }).start()
   }, [index, progress, reduce])
-  return (
-    <Animated.View
-      style={[
-        style,
-        {
-          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }),
-          transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-        },
-      ]}
-    >
-      {children}
-    </Animated.View>
-  )
+  return {
+    opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }),
+    transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+  }
 }
 
 /** A loading placeholder with a slow shimmer. */
@@ -337,6 +347,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
   },
+  pending: { opacity: 0.55 },
   grow: { flex: 1, minWidth: 0 },
   end: { alignItems: 'flex-end', gap: 1, flexShrink: 0 },
   section: {

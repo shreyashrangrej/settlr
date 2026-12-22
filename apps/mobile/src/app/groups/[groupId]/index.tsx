@@ -1,5 +1,6 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
+import { isPending } from '@settlr/backend/optimistic'
 import { plural } from '@settlr/shared/format'
 import { tripDay } from '@settlr/shared/trip'
 import { useMutation, useQuery } from 'convex/react'
@@ -14,13 +15,15 @@ import { Chip, ChipRow } from '@/components/controls'
 import { Icons } from '@/components/icons'
 import { ripple } from '@/components/ripple'
 import { effectOf, openExpense } from '@/components/ledger'
+import { ListScreen } from '@/components/list-screen'
 import { confirm, Sheet, SheetTitle, toast } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
-import { Bar, Card, DayHeading, Empty, Rise, Row, RowEnd, Rows, Skeleton, SkeletonRows } from '@/components/surfaces'
+import { Bar, Card, Empty, Rise, Row, RowEnd, Rows, Skeleton, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text, Title } from '@/components/text'
 import { AvatarStack, CategoryTile, GroupTile, Tile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
 import { dayHeading, firstName, groupBy, localIsoDate, money, shortDate } from '@/lib/format'
+import { useKept } from '@/lib/list'
 import { isTrip, tripHeadline } from '@/lib/trip'
 import { tick } from '@/lib/haptics'
 import { useColors } from '@/theme'
@@ -35,7 +38,7 @@ export default function GroupScreen() {
   const [limit, setLimit] = useState(PAGE)
   const [menu, setMenu] = useState(false)
   const group = useQuery(api.groups.get, { groupId })
-  const list = useQuery(api.groups.expenses, {
+  const loaded = useQuery(api.groups.expenses, {
     groupId,
     q: '',
     category: 'all',
@@ -44,6 +47,7 @@ export default function GroupScreen() {
     order: 'desc',
     limit,
   })
+  const list = useKept(loaded, groupId)
   const today = localIsoDate()
   const fab = usePressScale()
 
@@ -70,186 +74,166 @@ export default function GroupScreen() {
         ? `You pay ${joinNames(iPay)} in the plan`
         : 'Nobody owes you anything here'
 
-  const days = groupBy(list?.items ?? [], (e) => e.date)
-
-  return (
-    <View style={styles.flex}>
-      <Screen contentStyle={{ paddingBottom: insets.bottom + 110 }}>
-        <TopBar
-          backLabel="Back to groups"
-          actions={<IconButton icon={Icons.more} label="Group options" onPress={() => setMenu(true)} />}
-        />
-        {group === undefined ? (
-          <View style={styles.headLoading}>
-            <Skeleton width={64} height={64} radius={22} />
-            <View style={{ gap: 10, flex: 1 }}>
-              <Skeleton width="60%" height={24} />
-              <Skeleton width="40%" />
-            </View>
+  const header = (
+    <>
+      <TopBar
+        backLabel="Back to groups"
+        actions={<IconButton icon={Icons.more} label="Group options" onPress={() => setMenu(true)} />}
+      />
+      {group === undefined ? (
+        <View style={styles.headLoading}>
+          <Skeleton width={64} height={64} radius={22} />
+          <View style={{ gap: 10, flex: 1 }}>
+            <Skeleton width="60%" height={24} />
+            <Skeleton width="40%" />
           </View>
-        ) : (
-          <>
-            <Rise index={1} style={styles.head}>
-              <GroupTile id={group.id} name={group.name} size={64} radius={22} />
+        </View>
+      ) : (
+        <>
+          <Rise index={1} style={styles.head}>
+            <GroupTile id={group.id} name={group.name} size={64} radius={22} />
+            <View style={styles.grow}>
+              <Title numberOfLines={2}>{group.name}</Title>
+              <View style={styles.meta}>
+                <AvatarStack
+                  ring={colors.bg}
+                  people={group.members.map((m) => ({ id: m.id, name: m.name, me: m.id === group.meMemberId }))}
+                />
+                <Sub>
+                  {plural(group.members.length, 'person', 'people')} · {group.currency}
+                </Sub>
+              </View>
+            </View>
+          </Rise>
+
+          <Rise index={2}>
+            <Card style={styles.balance}>
               <View style={styles.grow}>
-                <Title numberOfLines={2}>{group.name}</Title>
-                <View style={styles.meta}>
-                  <AvatarStack
-                    ring={colors.bg}
-                    people={group.members.map((m) => ({ id: m.id, name: m.name, me: m.id === group.meMemberId }))}
-                  />
-                  <Sub>
-                    {plural(group.members.length, 'person', 'people')} · {group.currency}
-                  </Sub>
+                <Label>Your balance</Label>
+                <View style={styles.balanceLine}>
+                  <Text
+                    display
+                    weight={800}
+                    size={30}
+                    lineHeight={36}
+                    tabular
+                    color={myNet > 0 ? colors.owed : myNet < 0 ? colors.owe : colors.text}
+                  >
+                    {money(myNet, group.currency)}
+                  </Text>
+                  <Text weight={700} size={14} color={myNet > 0 ? colors.owed : myNet < 0 ? colors.owe : colors.muted}>
+                    {myNet > 0 ? 'you’re owed' : myNet < 0 ? 'you owe' : 'all square'}
+                  </Text>
+                </View>
+                <Sub style={{ marginTop: 2 }}>{planLine}</Sub>
+              </View>
+              {plan.length > 0 ? (
+                <Button size="md" variant="contrast" onPress={() => router.push(`/groups/${group.id}/balances`)}>
+                  Settle up
+                </Button>
+              ) : null}
+            </Card>
+          </Rise>
+
+          {group.budgetCents ? (
+            <Rise index={2}>
+              <View style={[styles.budget, { backgroundColor: colors.surface2 }]}>
+                <View style={styles.budgetHead}>
+                  <View style={styles.row}>
+                    <Icons.piggy color={colors.text} size={15} />
+                    <Text weight={700} size={13.5}>
+                      Trip budget
+                    </Text>
+                  </View>
+                  <Text weight={700} size={13.5} tabular>
+                    <Text weight={800} size={13.5} color={group.totalCents > group.budgetCents ? colors.owe : colors.owed}>
+                      {group.totalCents > group.budgetCents
+                        ? `${money(group.totalCents - group.budgetCents, group.currency)} over`
+                        : `${money(group.budgetCents - group.totalCents, group.currency)} left`}
+                    </Text>
+                    <Text weight={600} size={13.5} color="muted">
+                      {' '}
+                      of {money(group.budgetCents, group.currency)}
+                    </Text>
+                  </Text>
+                </View>
+                <View style={{ marginTop: 8 }}>
+                  <Bar value={group.totalCents / group.budgetCents} color={colors.accent} height={6} track={colors.surface3} />
                 </View>
               </View>
             </Rise>
+          ) : null}
 
+          {isTrip(group) ? (
             <Rise index={2}>
-              <Card style={styles.balance}>
-                <View style={styles.grow}>
-                  <Label>Your balance</Label>
-                  <View style={styles.balanceLine}>
-                    <Text
-                      display
-                      weight={800}
-                      size={30}
-                      lineHeight={36}
-                      tabular
-                      color={myNet > 0 ? colors.owed : myNet < 0 ? colors.owe : colors.text}
-                    >
-                      {money(myNet, group.currency)}
-                    </Text>
-                    <Text weight={700} size={14} color={myNet > 0 ? colors.owed : myNet < 0 ? colors.owe : colors.muted}>
-                      {myNet > 0 ? 'you’re owed' : myNet < 0 ? 'you owe' : 'all square'}
-                    </Text>
-                  </View>
-                  <Sub style={{ marginTop: 2 }}>{planLine}</Sub>
-                </View>
-                {plan.length > 0 ? (
-                  <Button size="md" variant="contrast" onPress={() => router.push(`/groups/${group.id}/balances`)}>
-                    Settle up
-                  </Button>
-                ) : null}
-              </Card>
+              <TripCard group={group} trip={group} today={today} />
             </Rise>
+          ) : null}
 
-            {group.budgetCents ? (
-              <Rise index={2}>
-                <View style={[styles.budget, { backgroundColor: colors.surface2 }]}>
-                  <View style={styles.budgetHead}>
-                    <View style={styles.row}>
-                      <Icons.piggy color={colors.text} size={15} />
-                      <Text weight={700} size={13.5}>
-                        Trip budget
-                      </Text>
-                    </View>
-                    <Text weight={700} size={13.5} tabular>
-                      <Text weight={800} size={13.5} color={group.totalCents > group.budgetCents ? colors.owe : colors.owed}>
-                        {group.totalCents > group.budgetCents
-                          ? `${money(group.totalCents - group.budgetCents, group.currency)} over`
-                          : `${money(group.budgetCents - group.totalCents, group.currency)} left`}
-                      </Text>
-                      <Text weight={600} size={13.5} color="muted">
-                        {' '}
-                        of {money(group.budgetCents, group.currency)}
-                      </Text>
-                    </Text>
-                  </View>
-                  <View style={{ marginTop: 8 }}>
-                    <Bar value={group.totalCents / group.budgetCents} color={colors.accent} height={6} track={colors.surface3} />
-                  </View>
-                </View>
-              </Rise>
-            ) : null}
+          <Rise index={3} style={{ marginTop: 14 }}>
+            <ChipRow>
+              <Chip tone="line" icon={Icons.swap} onPress={() => router.push(`/groups/${group.id}/balances`)}>
+                Balances
+              </Chip>
+              <Chip tone="line" icon={Icons.receipt} onPress={() => router.push({ pathname: '/bill/new', params: { groupId: group.id } })}>
+                Split a bill
+              </Chip>
+              <Chip tone="line" icon={Icons.spark} onPress={() => router.push(`/groups/${group.id}/wrapped`)}>
+                {isTrip(group) ? 'Trip Wrapped' : 'Wrapped'}
+              </Chip>
+              <Chip tone="line" icon={Icons.users} onPress={() => setMenu(true)}>
+                {plural(group.members.length, 'member')}
+              </Chip>
+            </ChipRow>
+          </Rise>
 
-            {isTrip(group) ? (
-              <Rise index={2}>
-                <TripCard group={group} trip={group} today={today} />
-              </Rise>
-            ) : null}
+          <OpenBills groupId={group.id} currency={group.currency} />
+        </>
+      )}
 
-            <Rise index={3} style={{ marginTop: 14 }}>
-              <ChipRow>
-                <Chip tone="line" icon={Icons.swap} onPress={() => router.push(`/groups/${group.id}/balances`)}>
-                  Balances
-                </Chip>
-                <Chip tone="line" icon={Icons.receipt} onPress={() => router.push({ pathname: '/bill/new', params: { groupId: group.id } })}>
-                  Split a bill
-                </Chip>
-                <Chip tone="line" icon={Icons.spark} onPress={() => router.push(`/groups/${group.id}/wrapped`)}>
-                  {isTrip(group) ? 'Trip Wrapped' : 'Wrapped'}
-                </Chip>
-                <Chip tone="line" icon={Icons.users} onPress={() => setMenu(true)}>
-                  {plural(group.members.length, 'member')}
-                </Chip>
-              </ChipRow>
-            </Rise>
-
-            <OpenBills groupId={group.id} currency={group.currency} />
-          </>
-        )}
-
-        <Rise index={4} style={{ marginTop: 18 }}>
-          {list === undefined || group === undefined ? (
-            <View style={styles.gutter}>
-              <SkeletonRows count={4} />
-            </View>
-          ) : list.items.length === 0 ? (
-            <Card style={styles.gutter}>
-              <Empty
-                title="No expenses yet"
-                hint="Add the first one and we'll split it."
-                action="Add expense"
-                onAction={() => router.push({ pathname: '/add', params: { kind: 'group', id: group.id } })}
-              />
-            </Card>
-          ) : (
-            <>
-              {days.map((day) => (
-                <View key={day.key}>
-                  <DayHeading>{dayHeading(day.key, today)}</DayHeading>
-                  <Card style={styles.gutter}>
-                    <Rows>
-                      {day.items.map((e) => {
-                        const share = e.owed[group.meMemberId] ?? 0
-                        const youPaid = e.paidBy === group.meMemberId
-                        const effect = effectOf(youPaid, e.amountCents, share)
-                        const people = Object.keys(e.owed).length
-                        return (
-                          <Row
-                            key={e.id}
-                            leading={<CategoryTile category={e.category} customCategory={e.customCategory} />}
-                            title={e.description}
-                            subtitle={`${youPaid ? 'You' : firstName(name(e.paidBy))} paid ${money(e.amountCents, group.currency)}${people > 1 ? ` · ${people} people` : ''}`}
-                            end={
-                              effect ? (
-                                <RowEnd
-                                  label={effect.label}
-                                  amount={money(effect.cents, group.currency)}
-                                  color={effect.tone === 'owed' ? colors.owed : effect.tone === 'owe' ? colors.owe : colors.muted}
-                                />
-                              ) : null
-                            }
-                            onPress={() => openExpense(router, { source: 'group', id: e.id, parentId: group.id, date: e.date })}
-                          />
-                        )
-                      })}
-                    </Rows>
-                  </Card>
-                </View>
-              ))}
-              {list.hasMore ? (
-                <View style={[styles.gutter, { marginTop: 14 }]}>
-                  <Button variant="neutral" size="md" onPress={() => setLimit((l) => l + PAGE)}>
-                    Show more
-                  </Button>
-                </View>
-              ) : null}
-            </>
-          )}
+      {list === undefined || group === undefined ? (
+        <Rise index={4} style={[styles.gutter, styles.list]}>
+          <SkeletonRows count={4} />
         </Rise>
-      </Screen>
+      ) : list.items.length === 0 ? (
+        <Rise index={4} style={[styles.gutter, styles.list]}>
+          <Card>
+            <Empty
+              title="No expenses yet"
+              hint="Add the first one and we'll split it."
+              action="Add expense"
+              onAction={() => router.push({ pathname: '/add', params: { kind: 'group', id: group.id } })}
+            />
+          </Card>
+        </Rise>
+      ) : (
+        <View style={styles.list} />
+      )}
+    </>
+  )
+
+  return (
+    <View style={styles.flex}>
+      <ListScreen
+        contentStyle={{ paddingBottom: insets.bottom + 110 }}
+        header={header}
+        sections={
+          group && list
+            ? groupBy(list.items, (e) => e.date).map((day) => ({ key: day.key, title: dayHeading(day.key, today), items: day.items }))
+            : []
+        }
+        keyOf={(e) => e.id}
+        renderRow={(e) => (group ? <ExpenseRow expense={e} group={group} name={name} /> : null)}
+        footer={
+          list?.hasMore ? (
+            <View style={[styles.gutter, { marginTop: 14 }]}>
+              <Button variant="neutral" size="md" loading={loaded === undefined} onPress={() => setLimit((l) => l + PAGE)}>
+                Show more
+              </Button>
+            </View>
+          ) : undefined
+        }
+      />
 
       {group ? (
         <Animated.View style={[styles.fab, { bottom: insets.bottom + 22 }, fab.style]}>
@@ -275,6 +259,35 @@ export default function GroupScreen() {
 
       {group ? <GroupMenu open={menu} onClose={() => setMenu(false)} group={group} /> : null}
     </View>
+  )
+}
+
+type Expense = FunctionReturnType<typeof api.groups.expenses>['items'][number]
+
+/** An expense in the group's list: who paid, and what it did to your balance. */
+function ExpenseRow({ expense: e, group, name }: { expense: Expense; group: Group; name: (memberId: string) => string }) {
+  const colors = useColors()
+  const router = useRouter()
+  const youPaid = e.paidBy === group.meMemberId
+  const effect = effectOf(youPaid, e.amountCents, e.owed[group.meMemberId] ?? 0)
+  const people = Object.keys(e.owed).length
+  return (
+    <Row
+      leading={<CategoryTile category={e.category} customCategory={e.customCategory} />}
+      title={e.description}
+      subtitle={`${youPaid ? 'You' : firstName(name(e.paidBy))} paid ${money(e.amountCents, group.currency)}${people > 1 ? ` · ${people} people` : ''}`}
+      end={
+        effect ? (
+          <RowEnd
+            label={effect.label}
+            amount={money(effect.cents, group.currency)}
+            color={effect.tone === 'owed' ? colors.owed : effect.tone === 'owe' ? colors.owe : colors.muted}
+          />
+        ) : null
+      }
+      pending={isPending(e.id)}
+      onPress={() => openExpense(router, { source: 'group', id: e.id, parentId: group.id, date: e.date })}
+    />
   )
 }
 
@@ -488,6 +501,7 @@ function GroupMenu({ open, onClose, group }: { open: boolean; onClose: () => voi
 }
 
 const styles = StyleSheet.create({
+  list: { marginTop: 18 },
   flex: { flex: 1 },
   grow: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
