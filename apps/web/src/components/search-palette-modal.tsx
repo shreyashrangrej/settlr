@@ -83,7 +83,7 @@ export function SearchPaletteModal({
         <ExpenseDialog
           target={adding.target}
           open={adding.open}
-          onOpenChange={(next) => setAdding(next ? adding : { ...adding, open: false })}
+          onOpenChange={(next) => setAdding((last) => last && { ...last, open: next })}
         />
       )}
     </>

@@ -1,5 +1,6 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
+import { isPending } from '@settlr/backend/optimistic'
 import { FIRST_BILL } from '@settlr/shared/cards'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -139,6 +140,7 @@ export default function CardScreen() {
                     title={e.description}
                     subtitle={`${e.where?.name ?? (e.forMember ? `For ${e.forMember.name}` : 'Personal')} · ${shortDate(e.date, today)}`}
                     end={<RowEnd amount={money(e.amountCents, e.currency)} />}
+                    pending={isPending(e.id)}
                     onPress={() => openExpense(router, { source: e.source, id: e.id, parentId: e.where?.id, date: e.date })}
                   />
                 ))}

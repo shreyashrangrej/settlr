@@ -11,7 +11,8 @@
     "./trip": "./src/trip.ts",
     "./share": "./src/share.ts",
     "./email": "./src/email.ts",
-    "./cards": "./src/cards.ts"
+    "./cards": "./src/cards.ts",
+    "./token": "./src/token.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

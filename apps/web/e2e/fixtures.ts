@@ -23,6 +23,11 @@ export function uniqueEmail(name: string) {
  */
 export async function signIn(page: Page, email: string, name = 'Alice Test') {
   await page.goto('/')
+  await enterCode(page, email, name)
+}
+
+/** `signIn` from the page that's open, which has the login form. */
+export async function enterCode(page: Page, email: string, name: string) {
   await page.getByLabel('Email').fill(email)
   await page.getByRole('button', { name: 'Email me a code' }).click()
   await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible()

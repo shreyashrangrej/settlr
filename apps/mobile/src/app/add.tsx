@@ -73,6 +73,9 @@ type Params = {
   refused?: string
 }
 
+/** A new expense that isn't saved by then gets a word about it. */
+const SLOW_SAVE_MS = 5000
+
 /** Add (or edit) an expense: amount first on a big keypad, everything else a chip. */
 export default function AddExpenseScreen() {
   return (
@@ -108,12 +111,16 @@ function AddExpenseScreenForm() {
           : prefs.lastTarget)
   const [target, setTarget] = useState<Target>(initialTarget)
 
-  // A remembered group or friend that's gone falls back to Personal.
+  // A remembered group or friend that's gone falls back to Personal. Not
+  // for an expense that was refused because of it: pressing Add again would
+  // put it somewhere you didn't choose.
+  const gone =
+    !editing &&
+    ((target.kind === 'group' && groups !== undefined && !groups.some((g) => g.id === target.id && !g.archived)) ||
+      (target.kind === 'friend' && friends !== undefined && !friends.some((f) => f.id === target.id)))
   useEffect(() => {
-    if (editing || !groups || !friends) return
-    if (target.kind === 'group' && !groups.some((g) => g.id === target.id && !g.archived)) setTarget({ kind: 'personal' })
-    if (target.kind === 'friend' && !friends.some((f) => f.id === target.id)) setTarget({ kind: 'personal' })
-  }, [editing, friends, groups, target])
+    if (gone && !typedBefore) setTarget({ kind: 'personal' })
+  }, [gone, typedBefore])
 
   const group = useQuery(api.groups.get, target.kind === 'group' ? { groupId: target.id } : 'skip')
   const friend = useQuery(api.friends.get, target.kind === 'friend' ? { friendId: target.id } : 'skip')
@@ -350,11 +357,16 @@ function AddExpenseScreenForm() {
   }
   const [showIosDate, setShowIosDate] = useState(false)
 
+  // Sent once, however often Add is pressed: the sheet takes a moment to go.
+  const sent = useRef(false)
+
   async function submit() {
+    if (sent.current) return
     setError(null)
     const desc = description.trim()
     if (cents <= 0) return setError('Type an amount first.')
     if (!desc) return setError('Say what it was for.')
+    if (gone) return setError(`You can’t add to this ${target.kind} any more. Pick another place for it.`)
     if (problem) return setError(problem)
     // Without these, nothing would be sent and it would still say "added".
     if (target.kind === 'group' && !groupSplit) return setError('Still loading the group. Try again in a moment.')
@@ -411,12 +423,16 @@ function AddExpenseScreenForm() {
       toast(editing ? 'Expense updated' : `Expense added to ${where}`, editing ? {} : { action: { label: 'View', onPress: () => router.push(href) } })
     }
 
+    sent.current = true
     // A new expense is on the page before the server has it, so there's
     // nothing to wait for. Without a connection there is: it would only be
     // sent once that's back, and lost if the app is closed before then.
     if (!editing && convex.connectionState().isWebSocketConnected) {
       done()
-      save().catch(async (err) => {
+      // The signal can go right as you press Add. Its row is dimmed until
+      // it's saved; this says why not to close the app before.
+      const slow = setTimeout(() => toast(`Still saving “${desc}”. Keep Settlr open.`), SLOW_SAVE_MS)
+      save().finally(() => clearTimeout(slow)).catch(async (err) => {
         // Opened over a sheet that's still closing, its Back would close it.
         await left.promise
         giveBack(
@@ -433,6 +449,7 @@ function AddExpenseScreenForm() {
       await save()
       done()
     } catch (err) {
+      sent.current = false
       setError(errorText(err))
     } finally {
       setPending(false)

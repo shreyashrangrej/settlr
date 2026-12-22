@@ -23,7 +23,8 @@ function parse(text: string | null, user: string, version: string): Record<strin
   try {
     const saved = JSON.parse(text) as Partial<Saved> | null
     if (saved?.user !== user || saved.version !== version) return {}
-    return saved.answers ?? {}
+    const { answers } = saved
+    return typeof answers === 'object' && answers !== null && !Array.isArray(answers) ? answers : {}
   } catch {
     return {}
   }

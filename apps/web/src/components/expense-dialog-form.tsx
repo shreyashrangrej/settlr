@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { convexQuery, useConvexAction, useConvexMutation } from '@convex-dev/react-query'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -580,8 +580,13 @@ export function ExpenseForm({
     }
   }
 
+  // Being saved, or saved. Ctrl/⌘ Enter gets past the disabled button, and
+  // the form is still there while the dialog closes.
+  const sent = useRef(false)
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault()
+    if (sent.current) return
     // Check here first, so the message is the form's own (the same limits
     // the Convex mutations check).
     if (cents <= 0) {
@@ -644,12 +649,15 @@ export function ExpenseForm({
         return
       }
     }
+    sent.current = true
+    if (instant) onSaving()
+    const saved = (await run()) !== null
+    if (!saved || toOtherMonth) sent.current = false
     if (instant) {
-      onSaving()
-      onAnswer((await run()) !== null)
+      onAnswer(saved)
       return
     }
-    if (!(await run())) return
+    if (!saved) return
     if (toOtherMonth) {
       setDescription('')
       setAmount('')

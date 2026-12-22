@@ -70,6 +70,9 @@ check on load:
 
 - a session that has ended shows up when the token can't be renewed (a
   401), and the page goes to the sign-in form;
+- no connection at that moment (a laptop that just woke up) isn't that:
+  `askForToken` (`@settlr/shared/token`) keeps asking until there's an
+  answer, and what's on the page stays;
 - signing out tells the other tabs (`lib/auth-events.ts`, a
   `BroadcastChannel`), which go there too;
 - if the server had to make a new token for the page (`minted`), the browser
@@ -101,8 +104,13 @@ the `expo()` server plugin in `convex/auth.ts`, and `expoClient` in
   cookie has to be set there: the app talks to `EXPO_PUBLIC_SITE_URL` (the
   web app, whose `/api/auth/*` route forwards to Convex), not to the
   `.convex.site` URL.
-- `ConvexBetterAuthProvider` from `@convex-dev/better-auth/react` swaps the
-  session for a Convex JWT.
+- `ConvexAuthProvider` (`components/convex-auth.tsx`) swaps the session for a
+  Convex JWT. Like the web app it keeps asking when there's no connection
+  (`askForToken`); Better Auth's own provider would count you as signed out,
+  and the app went blank when it was opened offline and then got a signal.
+  Convex, for its part, forgets to wait for the token once a connection has
+  failed, so the app makes its connections itself (`lib/socket.ts`): a new
+  one waits while a token is being fetched.
 
 ## Allowed origins
 

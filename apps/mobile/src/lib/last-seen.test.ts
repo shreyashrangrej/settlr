@@ -68,8 +68,14 @@ test('nothing is written after signing out', () => {
 })
 
 test('a damaged file counts as none', () => {
-  for (const bad of ['', '{', 'null', '[]', '{"user":"alice","version":"1.5.0"}']) {
+  const answers = ['', ',"answers":null', ',"answers":123', ',"answers":"x"', ',"answers":[]']
+  for (const bad of ['', '{', 'null', '[]', ...answers.map((a) => `{"user":"alice","version":"1.5.0"${a}}`)]) {
     text = bad
-    expect(openLastSeen(file, 'alice', '1.5.0').get('friends:list', '{}')).toBeUndefined()
+    const seen = openLastSeen(file, 'alice', '1.5.0')
+    expect(seen.get('friends:list', '{}')).toBeUndefined()
+    // And it's put right by the next answers.
+    seen.set('friends:list', '{}', friends)
+    vi.runAllTimers()
+    expect(openLastSeen(file, 'alice', '1.5.0').get('friends:list', '{}')).toEqual(friends)
   }
 })

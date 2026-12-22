@@ -22,6 +22,9 @@ export function isPending(id: string) {
 
 type Listed = { date: string; amountCents: number }
 
+/** A list that shows everything, the latest at the top. */
+const NEWEST_FIRST = { sort: 'date', order: 'desc', limit: Infinity } as const
+
 /**
  * `row` in a list sorted and cut like the server does it, or null when it
  * belongs further down than the list goes. `beforeEquals` is where the
@@ -59,8 +62,15 @@ function categoryOf(store: OptimisticLocalStore, args: Saved) {
 type MonthItem = FunctionReturnType<typeof api.expenses.month>['items'][number]
 type Pending<T> = Omit<T, 'id'> & { id: string }
 
-/** Puts it in "every expense this month" (All expenses, Home, Spending). */
-function addToMonth(store: OptimisticLocalStore, item: MonthItem) {
+/**
+ * Puts it in "every expense this month" (All expenses, Home, Spending), and
+ * on the bill of the credit card it was paid with.
+ */
+function addToMonthAndBill(
+  store: OptimisticLocalStore,
+  creditCardId: string | null | undefined,
+  item: MonthItem,
+) {
   for (const { args, value } of store.getAllQueries(api.expenses.month)) {
     if (!value || args.month !== item.date.slice(0, 7) || args.q || args.tag) continue
     if (args.source !== 'all' && args.source !== item.source) continue
@@ -68,6 +78,12 @@ function addToMonth(store: OptimisticLocalStore, item: MonthItem) {
     // Sorted by hand there: `expenses.month` has its own order for equals.
     const placed = place(value, item, args, args.sort === 'amount' || args.order === 'asc')
     if (placed) store.setQuery(api.expenses.month, args, { ...value, ...placed })
+  }
+  for (const { args, value } of store.getAllQueries(api.creditCards.statement)) {
+    if (!value || args.cardId !== creditCardId) continue
+    if (item.date < value.start || item.date > value.end) continue
+    const placed = place({ items: value.items, hasMore: value.truncated }, item, NEWEST_FIRST)
+    if (placed) store.setQuery(api.creditCards.statement, args, { ...value, items: placed.items })
   }
 }
 
@@ -93,19 +109,18 @@ export function addPersonalExpense(
     creditCardId: args.creditCardId ?? null,
   }
   const month = args.date.slice(0, 7)
-  const newestFirst = { sort: 'date', order: 'desc', limit: Infinity } as const
 
   for (const { args: on, value } of store.getAllQueries(api.personal.month)) {
     if (!value || on.month !== month) continue
-    const placed = place({ items: value.items, hasMore: value.truncated }, row as Row, newestFirst)
+    const placed = place({ items: value.items, hasMore: value.truncated }, row as Row, NEWEST_FIRST)
     if (placed) store.setQuery(api.personal.month, on, { ...value, items: placed.items })
   }
   for (const { args: on, value } of store.getAllQueries(api.family.member)) {
     if (!value || on.month !== month || on.memberId !== args.familyMemberId) continue
-    const placed = place({ items: value.items, hasMore: value.truncated }, row as Row, newestFirst)
+    const placed = place({ items: value.items, hasMore: value.truncated }, row as Row, NEWEST_FIRST)
     if (placed) store.setQuery(api.family.member, on, { ...value, items: placed.items })
   }
-  addToMonth(store, {
+  addToMonthAndBill(store, args.creditCardId, {
     key: `personal:${row.id}`,
     source: 'personal',
     id: row.id,
@@ -168,7 +183,7 @@ export function addFriendExpense(
     store.getQuery(api.friends.get, { friendId: args.friendId }) ??
     store.getQuery(api.friends.list, {})?.find((f) => f.id === args.friendId)
   if (!friend) return
-  addToMonth(store, {
+  addToMonthAndBill(store, args.creditCardId, {
     key: `friend:${id}`,
     source: 'friend',
     id,
@@ -233,7 +248,7 @@ export function addGroupExpense(
     if (placed) store.setQuery(api.groups.expenses, on, placed)
   }
 
-  addToMonth(store, {
+  addToMonthAndBill(store, args.creditCardId, {
     key: `group:${row.id}`,
     source: 'group',
     id: row.id,

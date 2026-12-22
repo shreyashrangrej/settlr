@@ -1,5 +1,7 @@
 import { ConvexReactClient } from 'convex/react'
 
+import { PatientSocket } from '@/lib/socket'
+
 const url = process.env.EXPO_PUBLIC_CONVEX_URL
 if (!url) {
   throw new Error(
@@ -11,4 +13,5 @@ if (!url) {
 export const convex = new ConvexReactClient(url, {
   // There's no page to leave on a phone, so no "unsaved changes" prompt.
   unsavedChangesWarning: false,
+  webSocketConstructor: PatientSocket as unknown as typeof WebSocket,
 })

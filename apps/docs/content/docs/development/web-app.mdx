@@ -202,7 +202,8 @@ puts a new expense in the lists on screen as the server would: pass
 `withOptimisticUpdate`. The dialog closes at once. The row is dimmed and has
 no menu until it's saved (`isPending(id)`); balances and totals follow with
 the answer. If the server refuses, the row goes and the dialog is back with
-everything typed in it and the reason. Editing, repeating expenses and ones
+everything typed in it and the reason. It's sent once, however often you press
+Ctrl/⌘ Enter. An expense on a credit card is on its bill too. Editing, repeating expenses and ones
 in a month that isn't on screen still wait for the server.
 `convex/optimistic.test.ts` checks the guessed rows against what the
 mutations really save, so a change to one that isn't made to the other fails

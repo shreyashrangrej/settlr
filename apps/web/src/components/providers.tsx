@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConvexQueryClient } from '@convex-dev/react-query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ConvexProviderWithAuth } from 'convex/react'
+import { askForToken } from '@settlr/shared/token'
 
 import {
   HasProvidersContext,
@@ -34,20 +35,29 @@ function makeClients(token: string | null) {
     },
   })
   convexQueryClient.connect(queryClient)
-  return { convexQueryClient, queryClient }
+  return { convexQueryClient, queryClient, signedIn: Boolean(token) }
 }
 
-let tabClients: ReturnType<typeof makeClients> | undefined
+type Clients = ReturnType<typeof makeClients>
+let tabClients: Clients | undefined
+let outdated: Clients | undefined
 
 /**
  * One set of clients per request on the server, and one per browser tab,
  * kept out here rather than in React state: if anything below waits for data
  * while the first page is mounting, React throws that state away and starts
- * over, and each round would open another connection. (Signing out loads the
- * page afresh, so a tab never needs a second set.)
+ * over, and each round would open another connection.
+ *
+ * Signing out loads the page afresh, but signing in doesn't: a tab that
+ * showed a public page first (a share link, Settings) has clients that don't
+ * wait for a token, and gets new ones.
  */
 function getClients(token: string | null) {
   if (typeof window === 'undefined') return makeClients(token)
+  if (tabClients && tabClients.signedIn !== Boolean(token)) {
+    outdated = tabClients
+    tabClients = undefined
+  }
   return (tabClients ??= makeClients(token))
 }
 
@@ -76,6 +86,12 @@ export function Providers({
   const [{ convexQueryClient, queryClient }] = useState(() => getClients(session.token))
 
   useEffect(noteRunning, [])
+
+  // By now the page that used them is gone.
+  useEffect(() => {
+    void outdated?.convexQueryClient.convexClient.close()
+    outdated = undefined
+  }, [])
 
   // Notes when this tab writes something, so pages loaded before that don't
   // show their old numbers (lib/freshness.ts).
@@ -113,13 +129,18 @@ function useServerSession() {
   const fetchAccessToken = useCallback(
     async ({ forceRefreshToken }: { forceRefreshToken: boolean }) => {
       if (token.current && !forceRefreshToken) return token.current
-      const { data, error } = await authClient.convex
-        .token({ fetchOptions: { throw: false } })
-        .catch(() => ({ data: null, error: null }))
-      // The session itself has ended: start over at the sign-in page.
-      if (error?.status === 401) window.location.assign('/')
-      token.current = data?.token ?? null
-      return token.current
+      const fresh = await askForToken(
+        () => authClient.convex.token({ fetchOptions: { throw: false } }),
+        pause,
+      )
+      if (fresh) return (token.current = fresh)
+      // The session itself has ended. Clear what's left of it (the page's
+      // token outlives it in a cookie) and start over at the sign-in page.
+      // Nothing to answer here: without a token, what's on this one would
+      // fail first.
+      await authClient.signOut().catch(() => {})
+      window.location.assign('/')
+      return new Promise<null>(() => {})
     },
     [],
   )
@@ -128,6 +149,19 @@ function useServerSession() {
     () => ({ isLoading: false, isAuthenticated, fetchAccessToken }),
     [isAuthenticated, fetchAccessToken],
   )
+}
+
+/** Waits `ms`, or less if the browser says it's back online. */
+function pause(ms: number) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    window.addEventListener('online', done)
+  })
 }
 
 /** The bits of keeping a session that happen beside the page. */

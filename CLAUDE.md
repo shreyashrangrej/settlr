@@ -163,7 +163,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   the limits `convex/lib/input.ts` also checks), `format.ts`
   (`@settlr/shared/format`: money and date formatting), `split.ts`
   (`@settlr/shared/split`: split math), `search.ts` (`@settlr/shared/search`:
-  search's word matching and highlighting) and `csv.ts` (`@settlr/shared/csv`). The web app
+  search's word matching and highlighting), `token.ts` (`@settlr/shared/token`:
+  `askForToken`, how both apps renew the Convex token: no connection isn't
+  signed out) and `csv.ts` (`@settlr/shared/csv`). The web app
   compiles it through `transpilePackages`; add new files to its `exports`.
 - `apps/docs/`: the documentation site (Fumadocs on Next.js). Pages are
   MDX in `content/docs` (`guide/` for people using the app,
@@ -194,7 +196,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   down on Back), `ListScreen` (a `Screen` that ends in a long list, drawing
   only the rows around those on screen; use it for lists that can grow),
   `last-seen` (`useLastSeenQuery`: Home, Groups and Friends start from the
-  last answers kept on the phone, `lib/last-seen.ts`), `StatusBarScrim` (`Screen` paints it so content never
+  last answers kept on the phone, `lib/last-seen.ts`), `ConvexAuthProvider`
+  (signs Convex in, in place of Better Auth's own provider; `lib/socket.ts`
+  makes Convex's connections, which wait while a token is being fetched), `StatusBarScrim` (`Screen` paints it so content never
   scrolls under the see-through status bar), `ripple()`/`useRipple()`
   (Android's press ripple, on every pressable; `pressedStyle()` is the web
   fallback), `toast()`, `confirm()`, `TabBar`, `Keypad`, `SlideToConfirm`, `icons`

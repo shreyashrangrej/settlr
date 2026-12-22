@@ -1,6 +1,7 @@
 import type { Page, Request, WebSocketRoute } from '@playwright/test'
 
-import { addExpense, createGroup, expect, saved, test } from './fixtures'
+import { givePro } from './admin'
+import { addExpense, createGroup, enterCode, expect, saved, test, uniqueEmail } from './fixtures'
 
 // The things that keep the app quick, each checked by what it does rather
 // than by a stopwatch: how often the page asks for something, and what's on
@@ -58,7 +59,7 @@ test('a page loaded ahead never shows what was true before your change', async (
     }).observe(document.body, { childList: true, subtree: true, characterData: true })
   })
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Personal' }).click()
-  await expect(page.getByRole('main').getByRole('cell', { name: /Train ticket/ })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('cell', { name: /^Train ticket/ })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { seen: Array<string> }).seen)).toEqual([])
 })
 
@@ -85,6 +86,37 @@ test('the page signs in to the live connection once', async ({ user: { page } })
   expect(sent.filter((type) => type === 'Authenticate')).toHaveLength(1)
   expect(failed).toEqual([])
   expect(asked).toEqual([])
+})
+
+test('signing in from a public page starts a connection that waits for it', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Settlr, home' }).first().click()
+
+  const sent: Array<string> = []
+  const failed: Array<string> = []
+  const open = new Set<unknown>()
+  page.on('websocket', (ws) => {
+    if (!ws.url().includes('/sync')) return
+    open.add(ws)
+    ws.on('close', () => open.delete(ws))
+    ws.on('framesent', ({ payload }) => {
+      sent.push((JSON.parse(String(payload)) as { type: string }).type)
+    })
+    ws.on('framereceived', ({ payload }) => {
+      if (String(payload).includes('"QueryFailed"')) failed.push(String(payload))
+    })
+  })
+  // Without loading a page afresh, which would start one anyway.
+  await enterCode(page, uniqueEmail('cara'), 'Cara Test')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Personal' }).click()
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Personal expenses' })).toBeVisible()
+  await addExpense(page, '3', 'Bus')
+  await expect(page.getByRole('main').getByRole('row', { name: /Bus/ })).toBeVisible()
+  expect(sent.indexOf('Authenticate')).toBeGreaterThanOrEqual(0)
+  expect(sent.indexOf('Authenticate')).toBeLessThan(sent.indexOf('ModifyQuerySet'))
+  expect(failed).toEqual([])
+  expect(open.size).toBe(1)
 })
 
 test('a page opened right after a change works, on one connection', async ({ user: { page } }) => {
@@ -243,6 +275,53 @@ test.describe('adding an expense', () => {
     await expect(main.getByRole('row', { name: /Bread/ })).toHaveCount(1)
   })
 
+  test('pressing Ctrl+Enter twice adds it once', async ({ user: { page, email } }) => {
+    givePro(email)
+    const writes = await holdWrites(page)
+    await page.goto('/personal')
+    const main = page.getByRole('main')
+    const dialog = page.getByRole('dialog')
+    /** Faster than the page can react to the first. */
+    const twice = () =>
+      dialog.getByLabel('Description').evaluate((input) => {
+        const press = () =>
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }))
+        press()
+        press()
+        // And once more while the dialog is closing.
+        setTimeout(press, 50)
+      })
+
+    await main.getByRole('button', { name: 'Add expense' }).click()
+    await dialog.getByLabel('Amount').fill('4.20')
+    await dialog.getByLabel('Description').fill('Bread')
+    writes.hold()
+    await twice()
+    await expect(dialog).toBeHidden()
+    await page.waitForTimeout(500)
+    expect(writes.count()).toBe(1)
+    writes.release()
+    await saved(page)
+    await expect(main.getByRole('row', { name: /Bread/ })).toHaveCount(1)
+
+    // The same where the form waits for the answer: a repeating one.
+    await main.getByRole('button', { name: 'Add expense' }).click()
+    await dialog.getByLabel('Amount').fill('10')
+    await dialog.getByLabel('Description').fill('Rent')
+    await dialog.getByRole('button', { name: /^Repeat/ }).click()
+    await page.getByRole('menuitemradio', { name: 'Every month' }).click()
+    writes.hold()
+    await twice()
+    await page.waitForTimeout(500)
+    expect(writes.count()).toBe(1)
+    // Refused, it can be sent again.
+    writes.refuse('Not today.')
+    await expect(dialog.getByText('Not today.')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Add expense' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('Repeating expense set up')).toBeVisible()
+  })
+
   test('the form is there at the first click', async ({ user: { page } }) => {
     // It's loaded ahead, along with the other pages: wait for the last of it.
     let lastRequest = Date.now()
@@ -256,5 +335,59 @@ test.describe('adding an expense', () => {
     await page.route('**/*.js', (route) => route.abort())
     await page.getByRole('main').getByRole('button', { name: 'Add expense' }).click()
     await expect(page.getByRole('dialog').getByLabel('Amount')).toBeVisible()
+  })
+})
+
+// Convex asks for a new token before the page's runs out, which can be the
+// moment a laptop wakes up, before it's back online.
+test.describe('renewing the sign-in', () => {
+  /** On `/groups`, with one group, ready to be told that its token ran out. */
+  async function ready(page: Page) {
+    await createGroup(page, 'Goa Trip', ['Priya'])
+    let socket: WebSocketRoute | undefined
+    await page.routeWebSocket(/\/api\/.*sync/, (ws) => {
+      const server = ws.connectToServer()
+      ws.onMessage((message) => {
+        server.send(message)
+        if (String(message).includes('"type":"ModifyQuerySet"')) socket = ws
+      })
+    })
+    await page.goto('/groups')
+    await expect.poll(() => socket).toBeTruthy()
+    // As soon as the page's own token is confirmed.
+    await page.waitForTimeout(1500)
+    return () =>
+      socket!.send(JSON.stringify({ type: 'AuthError', error: 'Token expired', baseVersion: 1, authUpdateAttempted: false }))
+  }
+
+  test('without a connection, it waits for one and carries on', async ({ user: { page } }) => {
+    const expire = await ready(page)
+    let offline = true
+    let asked = 0
+    await page.route('**/api/auth/convex/token', (route) => {
+      if (!offline) return route.continue()
+      asked++
+      return route.abort('internetdisconnected')
+    })
+    expire()
+    await expect.poll(() => asked).toBeGreaterThan(0)
+    await page.waitForTimeout(1500)
+    await expect(page.getByRole('main').getByText('Goa Trip')).toBeVisible()
+
+    offline = false
+    await page.getByRole('main').getByRole('link', { name: /Goa Trip/ }).first().click()
+    await addExpense(page, '900', 'Dinner')
+    await expect(page.getByRole('main').getByText('Dinner')).toBeVisible()
+  })
+
+  test('once the session has ended, it goes to the sign-in page', async ({ user: { page } }) => {
+    const expire = await ready(page)
+    await page.route('**/api/auth/convex/token', (route) => route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } }))
+    expire()
+    await expect(page.getByLabel('Email')).toBeVisible()
+    await expect(page).toHaveURL(/\/$/)
+    // Nothing of it is left to get back in with.
+    await page.goto('/groups')
+    await expect(page.getByLabel('Email')).toBeVisible()
   })
 })

@@ -9,7 +9,6 @@ import {
   Manrope_700Bold,
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope'
-import { ConvexBetterAuthProvider } from '@convex-dev/better-auth/react'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
@@ -18,10 +17,10 @@ import * as SystemUI from 'expo-system-ui'
 import { useEffect, useState } from 'react'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 
+import { ConvexAuthProvider } from '@/components/convex-auth'
 import { LastSeenProvider } from '@/components/last-seen'
 import { DialogHost, ToastHost } from '@/components/overlay'
 import { authClient } from '@/lib/auth-client'
-import { convex } from '@/lib/convex'
 import { loadPrefs } from '@/lib/prefs'
 import { useColors, useIsDark } from '@/theme'
 
@@ -69,7 +68,7 @@ export default function RootLayout() {
     // KeyboardProvider tracks the keyboard frame by frame, so inputs ride up
     // with it instead of jumping once it's open.
     <KeyboardProvider>
-      <ConvexBetterAuthProvider client={convex} authClient={authClient}>
+      <ConvexAuthProvider>
         <LastSeenProvider user={session?.user.id ?? null}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
           {/* Signing in or out flips the guards, and the router moves to the
@@ -120,7 +119,7 @@ export default function RootLayout() {
           <ToastHost />
           <DialogHost />
         </LastSeenProvider>
-      </ConvexBetterAuthProvider>
+      </ConvexAuthProvider>
     </KeyboardProvider>
   )
 }

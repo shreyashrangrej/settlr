@@ -58,8 +58,10 @@ using the app.
   [the web app](/docs/development/web-app#adding-an-expense). Until it's
   saved its row is dimmed and can't be opened (`<Row pending>`). If the server
   refuses, the sheet opens again with what was typed and the reason
-  (`lib/refused.ts`). Without a connection it waits, as it would be lost if
-  the app were closed before it's sent.
+  (`lib/refused.ts`), still for the same group or friend even if that's gone.
+  Without a connection it waits, as it would be lost if
+  the app were closed before it's sent; if the signal goes right after, a
+  message says to keep the app open.
 - **Long lists draw the rows around the ones on screen.** A group's
   expenses, a friend's ledger and Spending's month are a `ListScreen`
   (`components/list-screen.tsx`, on `FlatList`), not a `Screen` with all its
