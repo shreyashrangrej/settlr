@@ -92,10 +92,9 @@ pnpm --filter docs build
 ## Android app
 
 Vercel doesn't build the Android app. `pnpm release:android patch` bumps its
-version and pushes a tag like `v1.0.2`, which runs
-`.github/workflows/android.yml` on GitHub Actions: it builds an APK and
-attaches it to a GitHub release of the tag; the app's URLs come from the
-repository's `EXPO_PUBLIC_*` Actions variables. See
+version, pushes a tag like `v1.0.2`, builds and signs the APK on Expo, and
+puts it on a GitHub release of the tag. The app's URLs come from
+`apps/mobile/eas.json`. See
 [Release an APK](/docs/development/mobile-app#release-an-apk).
 
 ## Versions

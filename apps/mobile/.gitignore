@@ -42,3 +42,7 @@ yarn-error.*
 
 # Browser tests (e2e/): the web build they serve
 dist-e2e/
+
+# A copy of the signing key taken off Expo
+credentials.json
+*.keystore

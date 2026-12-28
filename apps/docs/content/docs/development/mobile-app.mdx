@@ -142,10 +142,8 @@ the mobile app.
 
 ## Release an APK
 
-`.github/workflows/android.yml` builds an installable APK on GitHub Actions,
-without EAS: `expo prebuild` generates the native project and Gradle builds
-it, for ARM phones only (64-bit, and 32-bit for old ones): the Intel builds
-only emulators need would double the download. Release one from an up-to-date `main` with:
+Releases are built on Expo (EAS Build), which also keeps the app's private
+signing key. Release one from an up-to-date `main` with:
 
 ```bash
 pnpm release:android patch   # or minor, or major
@@ -153,16 +151,24 @@ pnpm release:android patch   # or minor, or major
 
 `apps/mobile/scripts/release.mjs` bumps `version` in `apps/mobile/app.json`
 (1.0.1 to 1.0.2), commits it as "Android app 1.0.2", tags the commit
-`v1.0.2` and pushes both. It stops first if you're not on `main`, have
-uncommitted changes or are behind `origin/main`. It needs Node 22.18 or
-later.
+`v1.0.2` and pushes both. Then it builds the `release` profile of
+`apps/mobile/eas.json` on Expo, waits for it, and puts the APK
+(`settlr-v1.0.2.apk`) on a GitHub release of the tag. It's for ARM phones
+only (64-bit, and 32-bit for old ones): the Intel builds only emulators need
+would double the download. The release notes list the commits since the
+previous release that touched `apps/mobile` or `packages/`, so write commit
+messages you'd be happy to read there.
 
-The tag starts the workflow, which checks the tag matches `app.json`, builds
-the APK (`settlr-v1.0.2.apk`) and attaches it to a GitHub release of the
-tag. The release notes list the commits since the previous release that
-touched `apps/mobile` or `packages/`, so write commit messages you'd be
-happy to read there. **Run workflow** on the Actions tab builds an APK from
-any branch as a downloadable artifact instead.
+It stops first if you're not on `main`, have uncommitted changes, are behind
+`origin/main`, or aren't signed in to GitHub (`gh auth login`) and Expo
+(`pnpm dlx eas-cli login`, or an access token in `EXPO_TOKEN`). It needs
+Node 22.18 or later. If the build fails after the tag is pushed, run it again
+with `pnpm release:android build`.
+
+To try the app from another branch, **Run workflow** on the Actions tab
+(`.github/workflows/android.yml`) builds an APK as a downloadable artifact.
+It's signed with the public debug key, so don't hand it out, and it won't
+install over a released app.
 
 `version` is the only number to change. Android's `versionCode`, which has
 to grow with every release or the APK won't install over the old one, is
@@ -174,14 +180,20 @@ push redeploys Convex. Keep changes to the public functions the app calls
 backwards compatible: add optional arguments and new functions, and remove
 old ones only once no release in use calls them.
 
-The app's URLs come from the repository's Actions variables
-`EXPO_PUBLIC_CONVEX_URL`, `EXPO_PUBLIC_CONVEX_SITE_URL` and
-`EXPO_PUBLIC_SITE_URL`, which point at the production deployment and
-https://settlr.entapex.com (`.env.local` points at dev instead). The
-workflow signs the APK with the release key in the `ANDROID_KEYSTORE_*`
-Actions secrets; without them it keeps the Expo template's public debug
-key, which is unsafe to hand out. A signed build opens Google sign-in through the
-`settlr://` scheme, which the backend always trusts.
+The app's URLs are the `EXPO_PUBLIC_*` values in `eas.json`, which point at
+the production deployment and https://settlr.entapex.com (`.env.local` points
+at dev instead); the test workflow has them as Actions variables. A release
+build opens Google sign-in through the `settlr://` scheme, which the backend
+always trusts.
+
+<Callout type="warn" title="Don't lose the signing key">
+  Android only installs an update signed with the same key. Expo made the key
+  and keeps it: on [expo.dev](https://expo.dev), open the settlr project's
+  **Credentials** to download a backup, or run `pnpm dlx eas-cli credentials`
+  in `apps/mobile`. Keep the backup private and out of the repository.
+  Releases up to 1.5.0 were signed with the public debug key, so they have to
+  be uninstalled once to move to 1.6.0 or later.
+</Callout>
 
 ## Open the website's links in the app
 
@@ -193,10 +205,9 @@ the release key's SHA-256 fingerprint from `ANDROID_CERT_SHA256`
 links open in the browser, and the join page has an **Open in the Settlr
 app** button (`settlr://join/<token>`).
 
-<Callout type="warn" title="Make a release key first">
+<Callout type="warn" title="Only the release key's fingerprint">
   Never put the public debug key's fingerprint there: anyone can sign an app
-  with it, and Android would hand that app the site's links. Phones with a
-  debug-signed APK have to uninstall it once to move to the release key.
+  with it, and Android would hand that app the site's links.
 </Callout>
 
 ## Layout

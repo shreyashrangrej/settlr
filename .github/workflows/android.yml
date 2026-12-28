@@ -1,25 +1,21 @@
-name: Android APK
+name: Android test APK
 
-# Builds the Android app (apps/mobile) into an installable APK, without EAS:
-# `expo prebuild` generates the native project, Gradle builds it. A tag like
-# `v1.0.2` (pushed by `pnpm release:android patch`) attaches the APK to a
-# GitHub release of that tag, with the commits since the last release as its
-# notes; "Run workflow" builds one as a downloadable artifact.
+# Builds the Android app (apps/mobile) from any branch into an APK to try,
+# as a downloadable artifact: `expo prebuild` generates the native project,
+# Gradle builds it. Releases don't come from here: `pnpm release:android`
+# builds them on Expo, which signs them with the app's private key.
+#
+# These are signed with the Expo template's public debug key, which anyone can
+# sign with, so don't hand them out. They won't install over a released app.
 #
 # The app's EXPO_PUBLIC_* values (the Convex and site URLs it talks to) come
-# from the repository's Actions variables. The APK is signed with the release
-# key in the ANDROID_KEYSTORE_* secrets when they're set (see "Sign the APK"
-# below); without them it keeps the Expo template's public debug key, which
-# anyone can use to sign an "update" Android would accept, so set them before
-# handing APKs to anyone.
+# from the repository's Actions variables.
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -35,18 +31,6 @@ jobs:
       EXPO_PUBLIC_SITE_URL: ${{ vars.EXPO_PUBLIC_SITE_URL }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The whole history and tags, for the release notes.
-          fetch-depth: 0
-
-      - name: Check the tag matches the app's version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          version=$(jq -r .expo.version apps/mobile/app.json)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME but apps/mobile/app.json says $version. Release with pnpm release:android."
-            exit 1
-          fi
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -76,36 +60,10 @@ jobs:
         # which only emulators need, doubled the download.
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
-      # Re-signs the APK with the release key, replacing the debug signature.
-      # Secrets: ANDROID_KEYSTORE_BASE64 (the .jks, base64), and
-      # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
-      # Installs signed with the debug key must be uninstalled once to take
-      # an APK signed this way.
-      - name: Sign the APK
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is signed with the public debug key."
-            exit 0
-          fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/zipalign" -f -p 4 "$apk" "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
-            --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
-            --key-pass env:KEY_PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" verify --print-certs "$apk" | head -3
-          rm -f "$RUNNER_TEMP/release.jks"
-
       - name: Name the APK
         id: apk
         run: |
-          name="settlr-${GITHUB_REF_NAME//\//-}.apk"
+          name="settlr-test-${GITHUB_REF_NAME//\//-}.apk"
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$name"
           echo "path=$name" >> "$GITHUB_OUTPUT"
 
@@ -114,22 +72,3 @@ jobs:
           name: settlr-android
           path: ${{ steps.apk.outputs.path }}
           retention-days: 30
-
-      - name: Attach it to the release
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            # The notes: every commit since the last release that touched the
-            # app or the backend it talks to, minus the version bumps.
-            prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
-            git log --no-merges --format='- %s' --invert-grep --grep='^Android app [0-9]' \
-              "${prev:+$prev..}$GITHUB_REF_NAME" -- apps/mobile packages > notes.md
-            if [ -n "$prev" ]; then
-              printf '\n**Full changelog**: %s/%s/compare/%s...%s\n' \
-                "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$prev" "$GITHUB_REF_NAME" >> notes.md
-            fi
-            gh release create "$GITHUB_REF_NAME" --title "Settlr for Android $GITHUB_REF_NAME" --notes-file notes.md
-          fi
-          gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" --clobber

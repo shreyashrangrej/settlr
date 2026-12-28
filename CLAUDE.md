@@ -230,12 +230,15 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   backend; use the `seen`/`button` helpers, since screens behind the front
   one stay in the page) and `pnpm --filter mobile export:android`
   (`--no-bytecode` on ARM); `pnpm build` doesn't build it, and release APKs
-  are built on GitHub Actions (no EAS): `pnpm release:android
+  are built and signed on Expo (EAS Build, the `release` profile in
+  `eas.json`, which also has the app's URLs): `pnpm release:android
   patch|minor|major` (`scripts/release.mjs`) bumps `version` in `app.json`,
-  commits, tags `vX.Y.Z` and pushes, and the tag builds the APK. The
-  workflow builds for ARM only (`-PreactNativeArchitectures`; Intel is just
-  emulators) and signs it with the release key in the `ANDROID_KEYSTORE_*` Actions
-  secrets; without them it keeps the public debug key (unsafe to hand out).
+  commits, tags `vX.Y.Z`, pushes, waits for Expo's build and puts the APK on
+  a GitHub release (`pnpm release:android build` retries only the build). It
+  needs `gh` and Expo signed in (or `EXPO_TOKEN`). Expo keeps the private
+  signing key; never replace it, or installed apps can't update. ARM only
+  (`-PreactNativeArchitectures`; Intel is just emulators). The Actions
+  workflow `android.yml` only makes debug-signed test APKs, by hand.
   `app.config.ts` works Android's `versionCode` out from `version`
   (`src/lib/version.ts`), so never set it by hand. Docs:
   `development/mobile-app.mdx`.
@@ -578,7 +581,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 - `apps/web/.env.local` needs `NEXT_PUBLIC_CONVEX_URL` and
   `NEXT_PUBLIC_CONVEX_SITE_URL` (the `.convex.site` URL);
   `packages/backend/.env.local` has `CONVEX_DEPLOYMENT` for the CLI.
-  `ANDROID_CERT_SHA256` (Vercel, production; unset so far) is the release
+  `ANDROID_CERT_SHA256` (Vercel, production) is the release
   key's fingerprint that `/.well-known/assetlinks.json` lists so Android opens
   join and bill links in the app; never the public debug key's.
   `convex dev` there doesn't write the web app's file, so copy the URLs. `NEXT_PUBLIC_*`

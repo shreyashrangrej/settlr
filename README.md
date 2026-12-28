@@ -53,7 +53,7 @@ Then add the deployment's URLs to `apps/web/.env.local` and set `SITE_URL` and
 | Path | What's there |
 | --- | --- |
 | [`apps/web`](apps/web) | The app: Next.js 16 App Router, shadcn/ui on Base UI, Tailwind 4 |
-| [`apps/mobile`](apps/mobile) | The Android app: Expo and Expo Router, released as an APK from GitHub Actions |
+| [`apps/mobile`](apps/mobile) | The Android app: Expo and Expo Router, built on Expo and released as an APK on GitHub |
 | [`apps/docs`](apps/docs) | The docs site, built with Fumadocs |
 | [`packages/backend`](packages/backend) | The Convex backend: data, functions and Better Auth |
 | [`packages/shared`](packages/shared) | Zod schemas and formatting used by the app and the backend |

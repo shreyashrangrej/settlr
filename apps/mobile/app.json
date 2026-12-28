@@ -22,10 +22,21 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            { "scheme": "https", "host": "settlr.entapex.com", "pathPrefix": "/join/" },
-            { "scheme": "https", "host": "settlr.entapex.com", "pathPrefix": "/bill/" }
+            {
+              "scheme": "https",
+              "host": "settlr.entapex.com",
+              "pathPrefix": "/join/"
+            },
+            {
+              "scheme": "https",
+              "host": "settlr.entapex.com",
+              "pathPrefix": "/bill/"
+            }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -57,6 +68,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "9ea2c903-5b40-4fa2-8591-b56a23766519"
+      }
+    },
+    "owner": "shreyashrangrej"
   }
 }
