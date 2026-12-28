@@ -1,11 +1,21 @@
-import { parseCsv } from '@settlr/shared/csv'
-import { CURRENCIES, type Category, type Currency } from '@settlr/shared/schemas'
+import { parseCsv } from './csv'
+import { CURRENCIES, type Category, type Currency } from './schemas'
 
 // Reads a Splitwise group export (Group → Export as spreadsheet): columns
 // Date, Description, Category, Cost, Currency, then one per person holding
 // what that row did to their balance (positive: they're owed). Each row
 // becomes an expense with exact shares, or a payment when its category is
 // "Payment".
+
+/** Splitwise names exports like "Flat_4B_2026-11-26_export.csv": that's Flat 4B. */
+export function groupNameOf(fileName: string) {
+  return fileName
+    .replace(/\.csv$/i, '')
+    .replace(/[_\s-]*(\d{4}-\d{2}-\d{2}[_\s-]*)?export$/i, '')
+    .replace(/_+/g, ' ')
+    .trim()
+    .slice(0, 60)
+}
 
 export type SplitwiseImport = {
   members: Array<string>

@@ -61,3 +61,15 @@ export function givePro(email: string, on = true) {
   if (!existsSync(pkg)) writeFileSync(pkg, '{ "private": true, "dependencies": { "convex": "*" } }\n')
   convex(['run', 'billing:grant', JSON.stringify({ email, on })])
 }
+
+/** An email forwarded to the inbox address of the account with this email. */
+export function receiveEmail(email: string, mail: { from: string; subject: string; text: string }) {
+  for (const line of convex(['data', 'profiles', '--format', 'jsonl', '--limit', '200']).split('\n')) {
+    if (!line.trim()) continue
+    const row = JSON.parse(line) as { email?: string; inboxToken?: string }
+    if (row.email !== email || !row.inboxToken) continue
+    convex(['run', 'inbox:receive', JSON.stringify({ token: row.inboxToken, ...mail })])
+    return
+  }
+  throw new Error(`${email} has no inbox address`)
+}

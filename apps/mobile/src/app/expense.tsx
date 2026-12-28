@@ -4,9 +4,8 @@ import type { Currency, CustomCategory } from '@settlr/shared/schemas'
 import { equalSplit } from '@settlr/shared/split'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
-import { Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, IconButton } from '@/components/button'
@@ -17,11 +16,11 @@ import { Screen, TopBar } from '@/components/screen'
 import { cardLabel } from '@/lib/cards'
 import { methodName, type PaymentMethod } from '@/lib/payment-method'
 import { Card, Empty, Rise, Row, RowEnd, Rows, Section, Skeleton } from '@/components/surfaces'
-import { Label, Sub, Text } from '@/components/text'
+import { Label, Sub, Text, TextInput } from '@/components/text'
 import { Avatar, Badge, CategoryTile } from '@/components/tiles'
 import { errorText, useRun } from '@/lib/actions'
 import { categoryLook } from '@/lib/category'
-import { friendOwed } from '@/lib/expense-form'
+import { friendOwed, type PaidIn } from '@/lib/expense-form'
 import { dateChip, firstName, localIsoDate, money, timeAgo } from '@/lib/format'
 import { fonts, useColors } from '@/theme'
 
@@ -42,6 +41,10 @@ type Detail = {
   people: Array<Person>
   splitLabel: string
   hasReceipt: boolean
+  /** Added by a recurring expense. */
+  recurring: boolean
+  /** Paid in another currency than the group's. */
+  original: PaidIn | null
   /** Personal: the family member it was for. */
   forMember?: { id: string; name: string } | null
   /** How it was paid, if noted. */
@@ -159,6 +162,11 @@ export default function ExpenseScreen() {
             <Text display weight={800} size={50} lineHeight={58} tracking={-0.045} tabular style={{ marginTop: 2 }}>
               {money(detail.amountCents, detail.currency)}
             </Text>
+            {detail.original ? (
+              <Sub weight={700} tabular>
+                {`Paid as ${money(detail.original.amountCents, detail.original.currency)} · 1 ${detail.original.currency} = ${detail.original.rate} ${detail.currency}`}
+              </Sub>
+            ) : null}
             <View style={styles.badges}>
               {detail.where ? (
                 <Badge size="md" tone="accent">
@@ -199,6 +207,11 @@ export default function ExpenseScreen() {
                     {methodName(detail.paymentMethod)}
                   </Badge>
                 )
+              ) : null}
+              {detail.recurring ? (
+                <Badge size="md" icon={Icons.repeat}>
+                  Repeats
+                </Badge>
               ) : null}
               {detail.tags.map((t) => (
                 <Badge key={t} size="md" icon={Icons.hash}>
@@ -273,7 +286,7 @@ export default function ExpenseScreen() {
             <Rise index={4}>
               <Card
                 style={[styles.gutter, styles.receipt]}
-                onPress={receipt ? () => WebBrowser.openBrowserAsync(receipt.url) : undefined}
+                onPress={() => router.push({ pathname: '/receipt', params: { kind: params.kind, id: params.id, parent: params.parent ?? '', date: detail.date } })}
                 accessibilityLabel="Open the receipt"
               >
                 <View style={[styles.paper, { backgroundColor: '#FBFAF6' }]}>
@@ -306,6 +319,7 @@ function Comments({ expenseId }: { expenseId: string }) {
   const colors = useColors()
   const comments = useQuery(api.groups.comments, { expenseId })
   const add = useMutation(api.groups.addComment)
+  const remove = useMutation(api.groups.removeComment)
   const { pending, run } = useRun()
   const [body, setBody] = useState('')
 
@@ -314,6 +328,12 @@ function Comments({ expenseId }: { expenseId: string }) {
     if (!text) return
     const done = await run(() => add({ expenseId: expenseId as Id<'groupExpenses'>, body: text }))
     if (done !== undefined) setBody('')
+  }
+
+  async function del(commentId: Id<'comments'>) {
+    if (await confirm({ title: 'Delete your comment?', confirm: 'Delete', destructive: true })) {
+      await run(() => remove({ commentId }), 'Comment deleted')
+    }
   }
 
   return (
@@ -340,6 +360,7 @@ function Comments({ expenseId }: { expenseId: string }) {
                 </Text>
               </View>
             </View>
+            {c.mine ? <IconButton icon={Icons.trash} label={`Delete your comment: ${c.body}`} size={36} iconSize={16} color={colors.faint} onPress={() => del(c.id)} /> : null}
           </View>
         ))}
         {comments && comments.length === 0 ? <Sub style={{ paddingBottom: 4 }}>No comments yet.</Sub> : null}
@@ -408,6 +429,8 @@ function useDetail(params: Params): Detail | null | undefined {
           ? `Split equally · ${people.length} ${people.length === 1 ? 'person' : 'people'}`
           : `Split by ${mode === 'percent' ? '%' : mode === 'shares' ? 'shares' : mode === 'items' ? 'items' : 'amounts'} · ${people.length} people`,
       hasReceipt: groupExpense.receiptId !== null,
+      recurring: groupExpense.recurring,
+      original: groupExpense.original,
       paymentMethod: groupExpense.paymentMethod,
       creditCardId: groupExpense.creditCardId,
     }
@@ -435,6 +458,8 @@ function useDetail(params: Params): Detail | null | undefined {
       people: [me, them].filter((p) => p.share > 0),
       splitLabel: e.split === 'equal' ? 'Split equally · 2 people' : e.split === 'full' ? 'Owed in full' : 'Split by amount',
       hasReceipt: Boolean(e.receiptId),
+      recurring: Boolean(e.recurringId),
+      original: null,
       paymentMethod: e.paymentMethod ?? null,
       creditCardId: e.creditCardId ?? null,
     }
@@ -455,6 +480,8 @@ function useDetail(params: Params): Detail | null | undefined {
     people: [],
     splitLabel: '',
     hasReceipt: e.receiptId !== null,
+    recurring: e.recurring,
+    original: null,
     forMember: e.familyMember ?? null,
     paymentMethod: e.paymentMethod,
     creditCardId: e.creditCardId,

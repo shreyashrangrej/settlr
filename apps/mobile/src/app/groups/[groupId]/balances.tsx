@@ -9,10 +9,11 @@ import { Animated, Easing, StyleSheet, View } from 'react-native'
 import { Button, IconButton } from '@/components/button'
 import { Icons } from '@/components/icons'
 import { usePayRequest } from '@/components/pay-request'
+import { confirm } from '@/components/overlay'
 import { ShareSheet } from '@/components/share-sheet'
 import { Screen, TopBar } from '@/components/screen'
 import { Card, Empty, Rise, Row, Rows, Section, SkeletonRows } from '@/components/surfaces'
-import { Sub, Text, Title } from '@/components/text'
+import { Label, Sub, Text, Title } from '@/components/text'
 import { Avatar, Badge, GroupTile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
 import { firstName, money, shortDate, localIsoDate } from '@/lib/format'
@@ -27,6 +28,7 @@ export default function GroupBalancesScreen() {
   const payments = useQuery(api.groups.payments, { groupId })
   const remindMember = useMutation(api.groups.remindMember)
   const answer = useMutation(api.groups.answerPayment)
+  const removePayment = useMutation(api.groups.removePayment)
   const { run } = useRun()
   const today = localIsoDate()
   const request = usePayRequest()
@@ -50,6 +52,17 @@ export default function GroupBalancesScreen() {
   const plan = [...(group?.settlements ?? [])].sort(
     (a, b) => Number(b.to === meId || b.from === meId) - Number(a.to === meId || a.from === meId),
   )
+
+  async function del(p: { id: Id<'groupPayments'>; from: string; to: string; amountCents: number }) {
+    const amount = group ? money(p.amountCents, group.currency) : ''
+    const ok = await confirm({
+      title: `Delete this ${amount} payment?`,
+      body: `${name(p.from)} paid ${short(p.to)}. Deleting it puts ${amount} back on the balances, for everyone.`,
+      confirm: 'Delete',
+      destructive: true,
+    })
+    if (ok) await run(() => removePayment({ paymentId: p.id }), 'Payment deleted')
+  }
 
   function record(from: string, to: string, amountCents: number) {
     router.push({
@@ -183,13 +196,17 @@ export default function GroupBalancesScreen() {
 
           {payments && payments.length > 0 ? (
             <>
-              <Section title="Recent payments" style={{ marginTop: 26 }} />
+              <Section title="Payments" right={payments.some((p) => p.canDelete) ? <Label>tap one to delete it</Label> : undefined} style={{ marginTop: 26 }} />
               <Rise index={4}>
                 <Card style={[styles.gutter, { paddingVertical: 4 }]}>
                   <Rows inset={82}>
                     {payments.map((p) => (
                       <Row
                         key={p.id}
+                        // Its own buttons come first while you're asked about it.
+                        onPress={p.canDelete && !p.canConfirm ? () => del(p) : undefined}
+                        accessibilityLabel={p.canDelete ? `Delete payment: ${name(p.from)} paid ${short(p.to)} ${money(p.amountCents, group.currency)}` : undefined}
+                        end={p.canDelete && !p.canConfirm ? <Icons.chevR color={colors.faint} size={18} /> : undefined}
                         leading={<Pair from={p.from} to={p.to} meId={meId} name={name} ring={colors.surface} />}
                         title={`${p.from === meId ? 'You' : firstName(name(p.from))} paid ${short(p.to)} ${money(p.amountCents, group.currency)}`}
                         titleSize={15}

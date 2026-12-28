@@ -165,7 +165,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   (`@settlr/shared/split`: split math), `search.ts` (`@settlr/shared/search`:
   search's word matching and highlighting), `token.ts` (`@settlr/shared/token`:
   `askForToken`, how both apps renew the Convex token: no connection isn't
-  signed out) and `csv.ts` (`@settlr/shared/csv`). The web app
+  signed out), `csv.ts` (`@settlr/shared/csv`), `export.ts` (CSV exports'
+  rows and file names), `splitwise.ts` (reads a Splitwise export), `upi.ts`
+  (`upi://pay` links) and `pro.ts` (what Free and Pro include, prices, and
+  `isProMessage`). The web app
   compiles it through `transpilePackages`; add new files to its `exports`.
 - `apps/docs/`: the documentation site (Fumadocs on Next.js). Pages are
   MDX in `content/docs` (`guide/` for people using the app,
@@ -178,9 +181,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   and dark). `src/app/` routes: `(tabs)/` holds Home, Groups, Friends and
   Spending (the bar's middle + opens `add`, the amount-first Add expense
   sheet that also edits); pushed screens are `groups/new`,
-  `groups/[groupId]` (+ `/balances`, `/trip` for trip and stay dates, `/wrapped`), `bill/new` and `bill/[token]` (a bill the table claims item by item), `friends/new`, `friends/[friendId]`,
-  `expense` (any kind, by `kind`/`id`/`parent`), `settle` and `settled`,
-  `notifications`, `profile`, `budget`, `family/index`, `family/[memberId]`
+  `groups/[groupId]` (+ `/balances`, `/edit`, `/insights`, `/activity`, `/trip` for trip and stay dates, `/wrapped`), `join/[token]` (an invite link; opened signed out it waits in `lib/links.ts`), `bill/new` and `bill/[token]` (a bill the table claims item by item), `friends/new`, `friends/[friendId]`,
+  `expense` (any kind, by `kind`/`id`/`parent`), `receipt`, `settle` and `settled`,
+  `notifications`, `profile`, `appearance`, `apps` (connected apps), `import`
+  (Splitwise), `pro`, `budget`, `recurring`, `recap`, `inbox`, `trash`, `family/index`, `family/[memberId]`
   and the `family/new` sheet (Settlr Pro, from Spending's Family card; Add
   expense's For chip, `?for=<id>`), `cards/index`, `cards/[cardId]` and the
   `cards/new` sheet (credit cards and their bills, from Spending's Credit
@@ -203,7 +207,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   makes Convex's connections, which wait while a token is being fetched), `StatusBarScrim` (`Screen` paints it so content never
   scrolls under the see-through status bar), `ripple()`/`useRipple()`
   (Android's press ripple, on every pressable; `pressedStyle()` is the web
-  fallback), `toast()`, `confirm()`, `TabBar`, `Keypad`, `SlideToConfirm`, `icons`
+  fallback), `toast()`, `confirm()`, `FindSheet`/`FindChips` (find and sort, on every expense list),
+  `usePlan()`/`ProBadge`/`pitchPro()` (`pro.tsx`: what a Pro feature shows on
+  Free), `TabBar`, `Keypad`, `SlideToConfirm`, `icons`
   (Lucide via `lucide-react-native`)), `src/lib/` (unit-tested logic:
   `balances`, `expense-form`, `keypad`, `format`, `version`, `trip`, `bill`, `list`; `refused.ts` hands an expense the server
   refused back to the Add sheet; `prefs.ts` settings kept
@@ -237,9 +243,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   and component notes; `screens/*.html` are static mockups (web dashboard,
   add-expense, assistant, and three mobile screens). Their data is sample
   data. UPI, reminders, upcoming bills, group budgets, exact/percent splits,
-  saved chats and undo are built on the web, and all but saved chats in the
+  saved chats and undo are built on the web and in the
   Android app. `android-redesign/` holds the Android app's Tally boards
-  (`*.dc.html`, `settlr.css`).
+  (`*.dc.html`, `settlr.css`) and the mockups of the screens added later
+  (`missing-features.html`).
 - `src/app/`: the App Router. `layout.tsx` is the root document (reads the
   auth session, wraps with `<SessionProvider>`, and renders `<SignedInShell>`
   with `<Providers>` + `<AppShell>` when signed in, or `<SiteHeader>` +
@@ -571,6 +578,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 - `apps/web/.env.local` needs `NEXT_PUBLIC_CONVEX_URL` and
   `NEXT_PUBLIC_CONVEX_SITE_URL` (the `.convex.site` URL);
   `packages/backend/.env.local` has `CONVEX_DEPLOYMENT` for the CLI.
+  `ANDROID_CERT_SHA256` (Vercel, production; unset so far) is the release
+  key's fingerprint that `/.well-known/assetlinks.json` lists so Android opens
+  join and bill links in the app; never the public debug key's.
   `convex dev` there doesn't write the web app's file, so copy the URLs. `NEXT_PUBLIC_*`
   values are inlined at build time, so rebuild after changing them.
 - The few pages with a `loading.tsx` stream: the status is sent before the
@@ -611,7 +621,8 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   would add are defined there by hand.
 - Browser tests (`apps/web/e2e/server.mjs`) run the open-source Convex
   backend binary (pinned `BACKEND_VERSION`, downloaded once into
-  `apps/web/e2e/.state`) on ports 3310/3311 and the app on 3100, built into
+  `apps/web/e2e/.state`) on ports 3310/3311 and the app on 3100
+  (`E2E_WEB_PORT` moves it when another project has that port), built into
   `.next-e2e` (`distDir` comes from `NEXT_DIST_DIR`; Next adds that folder to
   `tsconfig.json`'s `include`, which is expected). A running test server is
   reused (`pnpm --filter web e2e:server`); restart it after changing

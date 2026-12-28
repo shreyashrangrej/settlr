@@ -55,6 +55,19 @@ describe('recurring expenses', () => {
     }))
     expect(added).toEqual({ personal: 3, group: 3, next: advance(today(), 'weekly', 1) })
     expect((await alice.query(api.groups.get, { groupId }))!.members[1].netCents).toBe(-6000)
+    // An expense's own page says it repeats; one added by hand doesn't.
+    const repeated = await t.run(async (ctx) => (await ctx.db.query('groupExpenses').first())!._id)
+    expect(await alice.query(api.groups.expense, { groupId, expenseId: repeated })).toMatchObject({ recurring: true })
+    const once = await alice.mutation(api.groups.addExpense, {
+      groupId,
+      description: 'Bulbs',
+      amountCents: 1000,
+      paidBy: 'm1',
+      splitAmong: ['m1'],
+      category: 'other',
+      date: today(),
+    })
+    expect(await alice.query(api.groups.expense, { groupId, expenseId: once })).toMatchObject({ recurring: false })
 
     // Running it again adds nothing more.
     await t.mutation(internal.recurring.processDue, {})

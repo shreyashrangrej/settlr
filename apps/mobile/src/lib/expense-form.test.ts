@@ -12,6 +12,9 @@ import {
   groupSplitProblem,
   seedInputs,
   splitFromSaved,
+  converted,
+  itemsProblem,
+  itemsTotal,
   type GroupSplit,
 } from './expense-form'
 
@@ -116,4 +119,43 @@ describe('friend splits on Add expense', () => {
       owedCents: 25_00,
     })
   })
+})
+
+describe('a bill split by item', () => {
+  const items = [
+    { name: 'Thali', amountCents: 600_00, memberIds: ['me'] },
+    { name: ' ', amountCents: 300_00, memberIds: ['priya', 'rohan'] },
+  ]
+  const split: GroupSplit = { payer: 'me', mode: 'items', included: order, inputs: {}, items, extraCents: 90_00 }
+
+  it('totals its lines and tax, and shares the tax by what each person had', () => {
+    expect(itemsTotal(items, 90_00)).toBe(990_00)
+    expect(Object.fromEntries(groupOwed(split, 990_00, order))).toEqual({ me: 660_00, priya: 165_00, rohan: 165_00 })
+    expect(groupSplitLabel(split, 990_00, order)).toBe('By item · 3')
+    expect(groupSplitProblem(split, 990_00, order)).toBeNull()
+  })
+
+  it('is sent with a name for every line', () => {
+    expect(groupArgs({ ...common, amountCents: 990_00 }, split, order)).toMatchObject({
+      splitAmong: order,
+      split: { mode: 'items', items: [items[0], { ...items[1], name: 'Item' }], extraCents: 90_00 },
+    })
+  })
+
+  it('says what a bill still needs', () => {
+    expect(itemsProblem([], 0)).toBe('Add the bill’s lines with their prices.')
+    expect(itemsProblem([{ ...items[0]!, amountCents: 0 }], 0)).toBe('Every line needs a price.')
+    expect(itemsProblem([{ ...items[0]!, memberIds: [] }], 0)).toBe('Every line needs at least one person.')
+    expect(itemsProblem(items, -900_00)).toBe('The discount is more than the bill.')
+    expect(itemsProblem(items, -100_00)).toBeNull()
+  })
+
+  it('opens again as it was saved', () => {
+    const saved = { mode: 'items' as const, items, extraCents: 90_00, owed: { me: 660_00, priya: 165_00, rohan: 165_00 } }
+    expect(splitFromSaved({ paidBy: 'me', splitAmong: order, split: saved }, order)).toMatchObject({ mode: 'items', items, extraCents: 90_00 })
+  })
+})
+
+it('turns what was paid abroad into the group’s currency, to the cent', () => {
+  expect(converted({ currency: 'USD', amountCents: 12_35, rate: 83.217 })).toBe(1027_73)
 })

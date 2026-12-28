@@ -18,7 +18,7 @@ import { Icons, type IconComponent } from '@/components/icons'
 import { ripple } from '@/components/ripple'
 import { Sub, Text } from '@/components/text'
 import { Tile } from '@/components/tiles'
-import { useColors, useIsDark, useReduceMotion } from '@/theme'
+import { useColors, useInkColors, useIsDark, useReduceMotion } from '@/theme'
 
 /**
  * Sheets rise on a spring (no overshoot, so the bottom edge never lifts off
@@ -281,6 +281,7 @@ function dismissToast() {
 export function ToastHost() {
   const colors = useColors()
   const isDark = useIsDark()
+  const onInk = useInkColors()
   const insets = useSafeAreaInsets()
   const current = useSyncExternalStore(
     (l) => {
@@ -327,7 +328,7 @@ export function ToastHost() {
             android_ripple={ripple(colors.onInk, { borderless: true, radius: 28, strength: 0.2 })}
             style={styles.toastAction}
           >
-            <Text weight={800} size={14} color={isDark ? '#4A2BE0' : '#CDB7FF'}>
+            <Text weight={800} size={14} color={onInk.accentInk}>
               {current.action.label}
             </Text>
           </Pressable>

@@ -9,6 +9,8 @@ import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
+import { CategoryBars } from '@/components/category-bars'
+import { FindChips, FindSheet } from '@/components/find-sheet'
 import { Icons } from '@/components/icons'
 import { openExpense } from '@/components/ledger'
 import { confirm, Sheet, SheetTitle, toast } from '@/components/overlay'
@@ -18,6 +20,7 @@ import { Label, Sub, Text } from '@/components/text'
 import { Avatar, Badge, CategoryTile, Tile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
 import { totalsText } from '@/lib/family'
+import { matching, NO_FIND, type Find } from '@/lib/find'
 import { firstName, localIsoDate, money, monthName, shortDate } from '@/lib/format'
 import { useColors } from '@/theme'
 
@@ -29,7 +32,8 @@ export default function FamilyMemberScreen() {
   const today = localIsoDate()
   const thisMonth = today.slice(0, 7)
   const [month, setMonth] = useState(params.month && /^\d{4}-\d{2}$/.test(params.month) ? params.month : thisMonth)
-  const [menu, setMenu] = useState(false)
+  const [sheet, setSheet] = useState<'menu' | 'find' | null>(null)
+  const [find, setFind] = useState<Find>(NO_FIND)
   const data = useQuery(api.family.member, { memberId, month })
 
   if (data === null) {
@@ -42,6 +46,9 @@ export default function FamilyMemberScreen() {
   }
 
   const member = data?.member
+  const items = data ? matching(data.items, find) : []
+  const main = data?.totals[0]
+  const slices = data?.byCategory.filter((c) => c.currency === main?.currency) ?? []
   const first = member ? firstName(member.name) : ''
   const add = () => router.push({ pathname: '/add', params: { kind: 'personal', for: memberId } })
 
@@ -50,7 +57,12 @@ export default function FamilyMemberScreen() {
       <Screen>
         <TopBar
           backLabel="Back to family"
-          actions={<IconButton icon={Icons.more} label="Family member options" onPress={() => setMenu(true)} />}
+          actions={
+            <>
+              <IconButton icon={Icons.search} label="Find and sort" onPress={() => setSheet('find')} />
+              <IconButton icon={Icons.more} label="Family member options" onPress={() => setSheet('menu')} />
+            </>
+          }
         />
         {member === undefined ? (
           <View style={styles.center}>
@@ -108,6 +120,18 @@ export default function FamilyMemberScreen() {
           </Card>
         </Rise>
 
+        {main && slices.length > 1 ? (
+          <Rise index={3}>
+            <Card style={styles.breakdown}>
+              <Text weight={800} size={15} style={{ marginBottom: 12 }}>
+                By category
+              </Text>
+              <CategoryBars slices={slices} currency={main.currency} />
+            </Card>
+          </Rise>
+        ) : null}
+        <FindChips value={find} onChange={setFind} />
+
         <Section title={month === thisMonth ? 'This month' : monthName(month, today)} />
         <Rise index={3} style={styles.gutter}>
           {data === undefined ? (
@@ -122,10 +146,14 @@ export default function FamilyMemberScreen() {
                 onAction={add}
               />
             </Card>
+          ) : items.length === 0 ? (
+            <Card>
+              <Empty icon={Icons.search} title="Nothing matches" hint="Try other words, or take a filter off." />
+            </Card>
           ) : (
             <Card>
               <Rows>
-                {data.items.map((e) => (
+                {items.map((e) => (
                   <Row
                     key={e.id}
                     leading={<CategoryTile category={e.category} customCategory={e.customCategory} />}
@@ -142,7 +170,12 @@ export default function FamilyMemberScreen() {
           {data?.truncated ? <Sub style={{ marginTop: 10 }}>Showing the first {data.items.length} of the month.</Sub> : null}
         </Rise>
       </Screen>
-      {member ? <MemberMenu open={menu} onClose={() => setMenu(false)} member={member} /> : null}
+      {member ? (
+        <>
+          <MemberMenu open={sheet === 'menu'} onClose={() => setSheet(null)} member={member} />
+          <FindSheet open={sheet === 'find'} onClose={() => setSheet(null)} where={`${first}’s expenses`} value={find} onChange={setFind} count={data ? items.length : undefined} />
+        </>
+      ) : null}
     </View>
   )
 }
@@ -212,5 +245,6 @@ const styles = StyleSheet.create({
   gutter: { marginHorizontal: 16 },
   center: { alignItems: 'center', paddingHorizontal: 20 },
   total: { marginTop: 20, marginHorizontal: 16, padding: 18 },
+  breakdown: { marginTop: 12, marginHorizontal: 16, paddingVertical: 16, paddingHorizontal: 18 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 })

@@ -2,13 +2,15 @@ import { api } from '@settlr/backend/convex/_generated/api'
 import { CATEGORIES, CURRENCIES, type Category, type Currency } from '@settlr/shared/schemas'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
+import { AmountSheet } from '@/components/amount-sheet'
 import { Button, IconButton } from '@/components/button'
-import { Chip, ChipRow, Field } from '@/components/controls'
+import { Chip, ChipRow } from '@/components/controls'
 import { Icons } from '@/components/icons'
-import { confirm, Sheet, SheetTitle } from '@/components/overlay'
+import { MonthNav } from '@/components/month-nav'
+import { confirm } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
 import { Bar, Card, Rise } from '@/components/surfaces'
 import { Label, Sub, Text, Title } from '@/components/text'
@@ -16,7 +18,6 @@ import { Badge, CategoryTile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
 import { categoryLook } from '@/lib/category'
 import { currencySymbol, localIsoDate, money, monthName } from '@/lib/format'
-import { amountCents, centsToAmount, cleanAmount } from '@/lib/keypad'
 import { usePrefs } from '@/lib/prefs'
 import { useColors } from '@/theme'
 
@@ -27,9 +28,12 @@ type Editing = { kind: 'budget' } | { kind: 'category'; key: string; name: strin
 export default function BudgetScreen() {
   const colors = useColors()
   const prefs = usePrefs()
-  const params = useLocalSearchParams<{ currency?: string }>()
+  const params = useLocalSearchParams<{ currency?: string; month?: string }>()
   const today = localIsoDate()
-  const month = today.slice(0, 7)
+  const thisMonth = today.slice(0, 7)
+  const [month, setMonth] = useState(params.month && /^\d{4}-\d{2}$/.test(params.month) && params.month < thisMonth ? params.month : thisMonth)
+  // Measured against today's budget, which is changed from this month only.
+  const past = month < thisMonth
   const budgets = useQuery(api.budgets.list)
   const spending = useQuery(api.budgets.monthSpending, { month })
   // Yours, made on the web (Budget → Edit categories).
@@ -59,6 +63,9 @@ export default function BudgetScreen() {
       <TopBar backLabel="Back to spending" />
       <View style={styles.head}>
         <Title>Budget</Title>
+        <View style={{ marginTop: 12 }}>
+          <MonthNav month={month} today={today} onChange={setMonth} />
+        </View>
       </View>
       <ChipRow style={{ marginTop: 12 }}>
         {shown.map((c) => (
@@ -80,12 +87,14 @@ export default function BudgetScreen() {
             <Text display weight={800} size={46} lineHeight={54} tracking={-0.045} tabular color={budget ? colors.text : colors.dim}>
               {budget ? money(budget.amountCents, currency) : money(0, currency)}
             </Text>
-            <IconButton icon={Icons.pen} tone="neutral" size={36} iconSize={17} label="Change budget" onPress={() => setEditing({ kind: 'budget' })} />
+            {past ? null : <IconButton icon={Icons.pen} tone="neutral" size={36} iconSize={17} label="Change budget" onPress={() => setEditing({ kind: 'budget' })} />}
           </View>
           <Sub size={13.5} lineHeight={19} style={{ marginTop: 6 }}>
-            Counts your personal spending and your share of every group and friend expense. Settle-up payments don't count.
+            {past
+              ? 'Past months are measured against today’s budget. Change it from the current month.'
+              : "Counts your personal spending and your share of every group and friend expense. Settle-up payments don't count."}
           </Sub>
-          {!budget ? (
+          {!budget && !past ? (
             <Button size="md" icon={Icons.plus} style={{ marginTop: 14, alignSelf: 'flex-start' }} onPress={() => setEditing({ kind: 'budget' })}>
               Set a budget
             </Button>
@@ -99,9 +108,11 @@ export default function BudgetScreen() {
             <Card style={styles.card}>
               <View style={styles.between}>
                 <Text weight={800} size={15}>
-                  {monthName(month, today)} so far
+                  {past ? monthName(month, today) : `${monthName(month, today)} so far`}
                 </Text>
-                {underPace >= 0 ? (
+                {past ? (
+                  <Badge tone={left < 0 ? 'owe' : 'owed'}>{`${Math.round((spent / budget.amountCents) * 100)}% used`}</Badge>
+                ) : underPace >= 0 ? (
                   <Badge tone="owed" icon={Icons.check}>{`${money(underPace, currency)} under pace`}</Badge>
                 ) : (
                   <Badge tone="owe" icon={Icons.alert}>{`${money(-underPace, currency)} over pace`}</Badge>
@@ -109,13 +120,17 @@ export default function BudgetScreen() {
               </View>
               <View style={{ marginTop: 16 }}>
                 <Bar value={spent / budget.amountCents} color={left < 0 ? colors.owe : colors.accent} height={14} />
-                <View style={[styles.today, { left: `${pace * 100}%`, backgroundColor: colors.text }]} />
-                <Label style={[styles.todayLabel, { left: `${pace * 100}%` }]}>today</Label>
+                {past ? null : (
+                  <>
+                    <View style={[styles.today, { left: `${pace * 100}%`, backgroundColor: colors.text }]} />
+                    <Label style={[styles.todayLabel, { left: `${pace * 100}%` }]}>today</Label>
+                  </>
+                )}
               </View>
-              <View style={styles.stats}>
+              <View style={[styles.stats, past && { marginTop: 16 }]}>
                 <Stat label="Spent" value={money(spent, currency)} />
                 <Stat label={left < 0 ? 'Over' : 'Left'} value={money(left, currency)} color={left < 0 ? colors.owe : colors.owed} />
-                <Stat label={`A day, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`} value={money(Math.max(0, Math.floor(left / daysLeft)), currency)} />
+                {past ? null : <Stat label={`A day, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`} value={money(Math.max(0, Math.floor(left / daysLeft)), currency)} />}
               </View>
             </Card>
           </Rise>
@@ -168,20 +183,22 @@ export default function BudgetScreen() {
                           <Sub size={12}>No limit</Sub>
                         )}
                       </View>
-                      <IconButton
-                        icon={limit !== undefined ? Icons.pen : Icons.plus}
-                        size={34}
-                        iconSize={16}
-                        label={`${limit !== undefined ? 'Change' : 'Set'} ${look.name} limit`}
-                        onPress={() => setEditing({ kind: 'category', key, name: look.name })}
-                      />
+                      {past ? null : (
+                        <IconButton
+                          icon={limit !== undefined ? Icons.pen : Icons.plus}
+                          size={34}
+                          iconSize={16}
+                          label={`${limit !== undefined ? 'Change' : 'Set'} ${look.name} limit`}
+                          onPress={() => setEditing({ kind: 'category', key, name: look.name })}
+                        />
+                      )}
                     </View>
                   )
                 })}
               </View>
             </Card>
           </Rise>
-          <View style={{ paddingHorizontal: 16, marginTop: 16 }}>
+          {past ? null : <View style={{ paddingHorizontal: 16, marginTop: 16 }}>
             <Button
               variant="dangerTonal"
               icon={Icons.trash}
@@ -193,7 +210,7 @@ export default function BudgetScreen() {
             >
               {`Remove the ${currency} budget`}
             </Button>
-          </View>
+          </View>}
         </>
       ) : null}
 
@@ -203,7 +220,7 @@ export default function BudgetScreen() {
         title={editing?.kind === 'category' ? `${editing.name} limit` : `Monthly ${currency} budget`}
         currency={currency}
         initial={editing?.kind === 'category' ? budget?.byCategory[editing.key] : budget?.amountCents}
-        canRemove={editing?.kind === 'category' && budget?.byCategory[editing.key] !== undefined}
+        removeLabel={editing?.kind === 'category' && budget?.byCategory[editing.key] !== undefined ? 'Remove limit' : undefined}
         onSave={async (cents) => {
           if (!editing) return
           const done =
@@ -230,70 +247,6 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
         {value}
       </Text>
     </View>
-  )
-}
-
-function AmountSheet({
-  open,
-  onClose,
-  title,
-  currency,
-  initial,
-  canRemove,
-  onSave,
-  onRemove,
-}: {
-  open: boolean
-  onClose: () => void
-  title: string
-  currency: Currency
-  initial: number | undefined
-  canRemove: boolean
-  onSave: (cents: number) => void
-  onRemove: () => void
-}) {
-  const [text, setText] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (open) {
-      setText(initial ? centsToAmount(initial) : '')
-      setError(null)
-    }
-  }, [initial, open])
-  return (
-    <Sheet open={open} onClose={onClose} label={title}>
-      <SheetTitle>{title}</SheetTitle>
-      <View style={{ paddingHorizontal: 20, paddingTop: 16, gap: 14 }}>
-        <Field
-          label={`Amount in ${currency}`}
-          value={text}
-          onChangeText={(t) => {
-            setText(cleanAmount(t))
-            setError(null)
-          }}
-          keyboardType="decimal-pad"
-          autoFocus
-          placeholder="0"
-          error={error}
-          right={<Text weight={700} size={16} color="faint">{currencySymbol(currency)}</Text>}
-        />
-        <Button
-          wide
-          onPress={() => {
-            const cents = amountCents(text)
-            if (cents <= 0) return setError('Enter an amount more than zero.')
-            onSave(cents)
-          }}
-        >
-          Save
-        </Button>
-        {canRemove ? (
-          <Button wide variant="neutral" onPress={onRemove}>
-            Remove limit
-          </Button>
-        ) : null}
-      </View>
-    </Sheet>
   )
 }
 

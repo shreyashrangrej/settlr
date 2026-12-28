@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { useSyncExternalStore } from 'react'
 
 import { parseRecentSearches } from '@/lib/search'
+import { ACCENTS, FONTS, TONES, type Accent, type Font, type Tone } from '@/theme/palette'
 
 // Settings that only this phone needs (the web keeps the same ones in
 // localStorage): appearance, default currency, haptics, motion, and where
@@ -19,6 +20,10 @@ export type Target =
 
 export type Prefs = {
   theme: ThemeChoice
+  /** Settlr Pro: the accent, the base tone and the font. */
+  accent: Accent
+  tone: Tone
+  font: Font
   currency: Currency
   haptics: boolean
   reduceMotion: boolean
@@ -29,6 +34,9 @@ export type Prefs = {
 
 export const DEFAULT_PREFS: Prefs = {
   theme: 'system',
+  accent: 'violet',
+  tone: 'cool',
+  font: 'manrope',
   currency: 'INR',
   haptics: true,
   reduceMotion: false,
@@ -37,6 +45,8 @@ export const DEFAULT_PREFS: Prefs = {
 }
 
 const KEY = 'settlr_prefs'
+
+const oneOf = <T extends string>(all: ReadonlyArray<T>, value: unknown, otherwise: T) => (all.includes(value as T) ? (value as T) : otherwise)
 
 let prefs: Prefs = DEFAULT_PREFS
 const listeners = new Set<() => void>()
@@ -49,6 +59,9 @@ export function parsePrefs(raw: string | null): Prefs {
     const target = value.lastTarget
     return {
       theme: value.theme === 'light' || value.theme === 'dark' ? value.theme : 'system',
+      accent: oneOf(ACCENTS, value.accent, 'violet'),
+      tone: oneOf(TONES, value.tone, 'cool'),
+      font: oneOf(FONTS, value.font, 'manrope'),
       currency: CURRENCIES.includes(value.currency as Currency)
         ? (value.currency as Currency)
         : DEFAULT_PREFS.currency,

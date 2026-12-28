@@ -249,6 +249,7 @@ describe('invite links', () => {
 
     const invite = await bob.query(api.groups.invite, { token: token! })
     expect(invite!.open.map((m) => m.name)).toEqual(['Bob', 'Cara'])
+    expect(invite).toMatchObject({ invitedBy: 'Alice', memberCount: 3 })
     await bob.mutation(api.groups.join, { token: token!, memberId: 'm2' })
 
     const group = await bob.query(api.groups.get, { groupId })

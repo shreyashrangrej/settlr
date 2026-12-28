@@ -55,7 +55,7 @@ export function effectOf(paidByYou: boolean, amountCents: number, shareCents: nu
 }
 
 /** A row in Home's Recent list or Spending's month list. */
-export function MonthItemRow({ item, today, mode = 'effect' }: { item: MonthItem; today: string; mode?: 'effect' | 'share' }) {
+export function MonthItemRow({ item, today, mode = 'effect' }: { item: MonthItem; today: string; mode?: 'effect' | 'share' | 'whole' }) {
   const colors = useColors()
   const router = useRouter()
   const paidByYou = item.paidBy === 'You'
@@ -63,9 +63,13 @@ export function MonthItemRow({ item, today, mode = 'effect' }: { item: MonthItem
   const sub =
     item.source === 'personal'
       ? `${item.forMember ? `For ${item.forMember.name}` : 'Personal'} · ${shortDate(item.date, today)}`
-      : `${where} · ${paidByYou ? 'you' : item.paidBy} paid ${money(item.amountCents, item.currency)}`
+      : mode === 'whole'
+        ? `${where} · ${shortDate(item.date, today)}`
+        : `${where} · ${paidByYou ? 'you' : item.paidBy} paid ${money(item.amountCents, item.currency)}`
   let end
-  if (mode === 'share' || item.source === 'personal') {
+  if (mode === 'whole') {
+    end = <RowEnd amount={money(item.amountCents, item.currency)} />
+  } else if (mode === 'share' || item.source === 'personal') {
     end = (
       <RowEnd
         amount={money(item.shareCents, item.currency)}

@@ -2,32 +2,36 @@ import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import type { Currency } from '@settlr/shared/schemas'
+import { upiLink } from '@settlr/shared/upi'
 import { useMutation, useQuery } from 'convex/react'
 import * as Linking from 'expo-linking'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
 import { Chip } from '@/components/controls'
+import { CurrencySheet } from '@/components/currency-sheet'
 import { Icons } from '@/components/icons'
 import { ripple } from '@/components/ripple'
 import { Sheet } from '@/components/overlay'
 import { SlideToConfirm } from '@/components/slider'
 import { Row } from '@/components/surfaces'
-import { Label, Sub, Text } from '@/components/text'
+import { Label, Sub, Text, TextInput } from '@/components/text'
 import { Avatar, Badge } from '@/components/tiles'
+import { UpiQrSheet } from '@/components/upi'
 import { errorText } from '@/lib/actions'
 import { currencySymbol, dateChip, firstName, localIsoDate, money } from '@/lib/format'
 import { PAYMENT_METHODS, methodName, type PaymentMethod } from '@/lib/payment-method'
 import { thud } from '@/lib/haptics'
+import { usePrefs } from '@/lib/prefs'
 import { amountCents, centsToAmount, cleanAmount } from '@/lib/keypad'
 import { fonts, useColors, useReduceMotion } from '@/theme'
 
 type Params = {
   kind: 'friend' | 'group'
   id: string
-  /** Friend: the currency to settle. */
+  /** Friend: the currency to settle; when square, the one the sheet starts from. */
   currency?: string
   /** Group: the plan's payment (member ids and cents; 0 to pick it here). */
   from?: string
@@ -74,7 +78,10 @@ function FriendSettle({ params, close }: { params: Params; close: (then?: () => 
   const router = useRouter()
   const friend = useQuery(api.friends.get, { friendId: params.id })
   const addPayment = useMutation(api.friends.addPayment)
-  const currency = (params.currency || Object.keys(friend?.balances ?? {})[0] || 'INR') as Currency
+  const prefs = usePrefs()
+  const [picked, setPicked] = useState<Currency | null>(null)
+  const open = Object.entries(friend?.balances ?? {}).find(([, c]) => c !== 0)?.[0]
+  const currency = picked ?? ((params.currency || open || prefs.currency) as Currency)
   const balance = friend?.balances[currency] ?? 0
   const [swap, setSwap] = useState(false)
   // You owe them (negative): you pay. They owe you: they pay.
@@ -87,9 +94,11 @@ function FriendSettle({ params, close }: { params: Params; close: (then?: () => 
       from={youPay ? me : them}
       to={youPay ? them : me}
       currency={currency}
-      owedCents={Math.abs(balance)}
+      // Swapped, it's a payment towards someone who's owed nothing: typed in.
+      owedCents={swap ? 0 : Math.abs(balance)}
       upiId={youPay && currency === 'INR' ? friend.upiId : null}
       onSwap={() => setSwap((s) => !s)}
+      onPickCurrency={setPicked}
       withNote
       afterLine={(paid) => {
         const after = balance + (youPay ? paid : -paid)
@@ -191,6 +200,7 @@ function SettleBody({
   owedCents,
   upiId,
   onSwap,
+  onPickCurrency,
   withNote = false,
   members,
   onPickFrom,
@@ -205,6 +215,8 @@ function SettleBody({
   owedCents: number
   upiId: string | null | undefined
   onSwap: () => void
+  /** With a friend, any currency; a group has its own. */
+  onPickCurrency?: (currency: Currency) => void
   withNote?: boolean
   members?: Array<Party>
   onPickFrom?: (id: string) => void
@@ -215,7 +227,10 @@ function SettleBody({
 }) {
   const colors = useColors()
   const today = localIsoDate()
-  const [part, setPart] = useState(owedCents === 0)
+  const [partPicked, setPart] = useState(false)
+  // Nothing owed (square, or a currency with no balance): it's typed.
+  const part = partPicked || owedCents === 0
+  const [sheet, setSheet] = useState<'currency' | 'qr' | null>(null)
   const [typed, setTyped] = useState(owedCents ? centsToAmount(owedCents) : '')
   const [date, setDate] = useState(today)
   const [note, setNote] = useState('')
@@ -364,6 +379,13 @@ function SettleBody({
           </Chip>
         </View>
       ) : null}
+      {onPickCurrency ? (
+        <View style={styles.modes}>
+          <Chip iconRight={Icons.chevD} onPress={() => setSheet('currency')} accessibilityLabel={`Currency: ${currency}`}>
+            {`${currencySymbol(currency)} ${currency}`}
+          </Chip>
+        </View>
+      ) : null}
 
       <View style={[styles.details, { backgroundColor: colors.surface2 }]}>
         <Row
@@ -429,28 +451,41 @@ function SettleBody({
 
       {upiId && youPay && cents > 0 ? (
         <View style={[styles.upi, { borderColor: colors.surface3 }]}>
-          <View style={styles.flex}>
+          <View>
             <Text weight={800} size={14.5}>
               Pay first, then record it
             </Text>
             <Sub size={12.5} lineHeight={17}>
-              Opens GPay, PhonePe or any UPI app with {money(cents, currency)} filled in
+              {upiId}
             </Sub>
           </View>
+          <View style={styles.upiButtons}>
           <Button
             size="md"
             variant="tonal"
             icon={Icons.phone}
+            style={styles.flex}
             onPress={() => {
               // Paying through a UPI app: note it as UPI unless picked already.
               setPaymentMethod((current) => current ?? 'upi')
-              Linking.openURL(
-                `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(to.name)}&am=${(cents / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Settlr')}`,
-              ).catch(() => setError('No UPI app on this phone.'))
+              Linking.openURL(upiLink({ upiId, name: to.name, amountCents: cents })).catch(() => setError('No UPI app on this phone.'))
             }}
           >
             Pay with UPI
           </Button>
+          <Button
+            size="md"
+            variant="tonal"
+            icon={Icons.qr}
+            style={styles.flex}
+            onPress={() => {
+              setPaymentMethod((current) => current ?? 'upi')
+              setSheet('qr')
+            }}
+          >
+            Show QR
+          </Button>
+          </View>
         </View>
       ) : null}
 
@@ -467,6 +502,20 @@ function SettleBody({
           ? 'The balance moves now.'
           : `The balance moves now. ${firstName(to.name)} is asked to confirm they got it.`}
       </Sub>
+      {onPickCurrency ? <CurrencySheet open={sheet === 'currency'} onClose={() => setSheet(null)} value={currency} onPick={onPickCurrency} /> : null}
+      {upiId ? (
+        <UpiQrSheet
+          open={sheet === 'qr'}
+          onClose={() => setSheet(null)}
+          upiId={upiId}
+          name={to.name}
+          amountCents={cents}
+          onRecord={() => {
+            setSheet(null)
+            void record()
+          }}
+        />
+      ) : null}
     </ScrollView>
   )
 }
@@ -559,7 +608,8 @@ const styles = StyleSheet.create({
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 56, borderTopWidth: 1 },
   noteInput: { flex: 1, fontFamily: fonts.sans[600], fontSize: 15 },
   after: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, marginHorizontal: 20 },
-  upi: { marginTop: 18, marginHorizontal: 16, padding: 12, paddingLeft: 16, borderRadius: 22, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  upi: { marginTop: 18, marginHorizontal: 16, padding: 14, borderRadius: 22, borderWidth: 1.5, gap: 12 },
+  upiButtons: { flexDirection: 'row', gap: 8 },
   slide: { marginTop: 16, paddingHorizontal: 16 },
   foot: { paddingHorizontal: 24, paddingTop: 10 },
 })

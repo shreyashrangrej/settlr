@@ -46,6 +46,7 @@ import { errorMessage } from '#/lib/errors'
 import { downloadCsv } from '#/lib/export'
 import type { Group } from '#/lib/types'
 import { cn } from '#/lib/utils'
+import { exportFileName } from '@settlr/shared/export'
 import { parseAmountToCents, todayIsoDate } from '@settlr/shared/format'
 import { api } from '@settlr/backend/convex/_generated/api'
 
@@ -67,7 +68,7 @@ export function GroupMenu({ group }: { group: Group }) {
         to: todayIsoDate(),
         groupId: group.id,
       })
-      downloadCsv(rows, `${group.name.replace(/[^\w-]+/g, '-').toLowerCase()}.csv`)
+      downloadCsv(rows, exportFileName(group.name))
       if (truncated) toast.warning('Only the first 5,000 rows were exported.')
     } catch (err) {
       toast.error(errorMessage(err))

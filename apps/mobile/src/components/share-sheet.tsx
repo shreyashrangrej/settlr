@@ -1,12 +1,12 @@
 import { whatsappLink } from '@settlr/shared/share'
 import * as Clipboard from 'expo-clipboard'
 import * as Linking from 'expo-linking'
-import { Share, StyleSheet, TextInput, View } from 'react-native'
+import { Share, StyleSheet, View } from 'react-native'
 
 import { Button } from '@/components/button'
 import { Icons } from '@/components/icons'
 import { Sheet, SheetTitle, toast } from '@/components/overlay'
-import { Sub, Text } from '@/components/text'
+import { Sub, Text, TextInput } from '@/components/text'
 import { fonts, useColors } from '@/theme'
 
 /**

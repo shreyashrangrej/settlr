@@ -3,7 +3,6 @@ import { shiftMonth } from '@settlr/shared/format'
 import { FAMILY_RELATION_LABELS } from '@settlr/shared/schemas'
 import { useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
-import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -13,7 +12,6 @@ import { Screen, TopBar } from '@/components/screen'
 import { Card, Empty, Rise, Row, RowEnd, Rows, Section, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { Avatar, Badge } from '@/components/tiles'
-import { SITE_URL } from '@/lib/auth-client'
 import { topMember, totalsText } from '@/lib/family'
 import { localIsoDate, monthName } from '@/lib/format'
 import { cardShadow, useColors, useIsDark } from '@/theme'
@@ -87,7 +85,7 @@ export default function FamilyScreen() {
                 title="Family members come with Settlr Pro"
                 hint="Add the people you pay for, like your parents or your children, and see what each of them costs you."
                 action="Get Settlr Pro"
-                onAction={() => WebBrowser.openBrowserAsync(`${SITE_URL}/pro`)}
+                onAction={() => router.push('/pro')}
               />
             ) : (
               <Empty

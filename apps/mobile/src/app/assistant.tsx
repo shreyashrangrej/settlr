@@ -1,23 +1,25 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
-import { useAction, useMutation, useQuery } from 'convex/react'
+import { useAction, useConvex, useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useRef, useState, type ComponentRef } from 'react'
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, IconButton } from '@/components/button'
+import { ChatsSheet } from '@/components/chats-sheet'
 import { Chip } from '@/components/controls'
 import { Icons } from '@/components/icons'
 import { ripple } from '@/components/ripple'
 import { openExpense } from '@/components/ledger'
 import { toast } from '@/components/overlay'
 import { Empty } from '@/components/surfaces'
-import { Sub, Text } from '@/components/text'
+import { Sub, Text, TextInput } from '@/components/text'
 import { CategoryTile, Tile } from '@/components/tiles'
-import { errorText } from '@/lib/actions'
+import { errorText, useRun } from '@/lib/actions'
+import { changes } from '@/lib/assistant'
 import { localIsoDate, money, shortDate } from '@/lib/format'
 import { usePrefs } from '@/lib/prefs'
 import { cardShadow, fonts, useColors, useIsDark } from '@/theme'
@@ -28,6 +30,11 @@ type ExpenseView = Extract<ChatEvent, { type: 'added' }>['expense']
 type Message =
   | { id: number; role: 'user'; content: string }
   | { id: number; role: 'assistant'; content: string; events: Array<ChatEvent>; memo: string }
+  // What went wrong; not part of the conversation the model sees.
+  | { id: number; role: 'error'; content: string }
+
+// The server's limit for one message (convex/assistant.ts).
+const MAX_MESSAGE = 500
 
 const SUGGESTIONS = ['Chai 40, personal', 'How much did I spend on food this month?', 'Who owes me the most?']
 
@@ -40,10 +47,16 @@ export default function AssistantScreen() {
   const prefs = usePrefs()
   const status = useQuery(api.assistant.status)
   const send = useAction(api.assistant.send)
+  const saveTurn = useMutation(api.chats.append)
+  const convex = useConvex()
+  const { run } = useRun()
   const [messages, setMessages] = useState<Array<Message>>([])
+  // The saved chat this is, once its first reply is in.
+  const [chatId, setChatId] = useState<Id<'assistantChats'> | null>(null)
+  const [chatsOpen, setChatsOpen] = useState(false)
   // Search's "Ask the assistant" arrives with what was typed.
   const { prompt } = useLocalSearchParams<{ prompt?: string }>()
-  const [draft, setDraft] = useState(typeof prompt === 'string' ? prompt.slice(0, 500) : '')
+  const [draft, setDraft] = useState(typeof prompt === 'string' ? prompt.slice(0, MAX_MESSAGE) : '')
   const [thinking, setThinking] = useState(false)
   const nextId = useRef(1)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -58,18 +71,45 @@ export default function AssistantScreen() {
     setThinking(true)
     try {
       const reply = await send({
-        messages: history.map((m) =>
-          m.role === 'user' ? { role: 'user' as const, content: m.content } : { role: 'assistant' as const, content: m.content, memo: m.memo || undefined },
-        ),
+        messages: history
+          .filter((m) => m.role !== 'error')
+          .map((m) =>
+            m.role === 'user' ? { role: 'user' as const, content: m.content } : { role: 'assistant' as const, content: m.content, memo: m.memo || undefined },
+          ),
         today: localIsoDate(),
         currency: prefs.currency,
       })
       setMessages((all) => [...all, { id: nextId.current++, role: 'assistant', content: reply.reply, events: reply.events, memo: reply.memo }])
+      // Kept, so it can be opened again here or on the website. Not worth an
+      // error when it can't be (a full or deleted chat): the next turn
+      // starts a new one.
+      await saveTurn({ chatId, user: content, reply: reply.reply, memo: reply.memo, events: JSON.stringify(reply.events) }).then(setChatId, () => setChatId(null))
     } catch (err) {
-      setMessages((all) => [...all, { id: nextId.current++, role: 'assistant', content: errorText(err), events: [], memo: '' }])
+      setMessages((all) => [...all, { id: nextId.current++, role: 'error', content: errorText(err) }])
     } finally {
       setThinking(false)
     }
+  }
+
+  function newChat() {
+    setMessages([])
+    setChatId(null)
+    setChatsOpen(false)
+  }
+
+  async function openChat(id: Id<'assistantChats'>) {
+    setChatsOpen(false)
+    const chat = await run(() => convex.query(api.chats.get, { chatId: id }))
+    if (chat === null) toast('That chat was deleted.', { tone: 'bad' })
+    if (!chat) return
+    setChatId(chat.id)
+    setMessages(
+      chat.messages.map((m) =>
+        m.role === 'user'
+          ? { id: nextId.current++, role: 'user', content: m.content }
+          : { id: nextId.current++, role: 'assistant', content: m.content, memo: m.memo, events: JSON.parse(m.events) as Array<ChatEvent> },
+      ),
+    )
   }
 
   return (
@@ -81,11 +121,12 @@ export default function AssistantScreen() {
           <Text accessibilityRole="header" weight={800} size={17} lineHeight={22}>
             Assistant
           </Text>
-          <Sub size={12.5} lineHeight={16}>
+          <Sub size={12.5} lineHeight={16} numberOfLines={1}>
             Adds, finds and edits your expenses
           </Sub>
         </View>
-        {messages.length > 0 ? <IconButton icon={Icons.pen} label="New chat" onPress={() => setMessages([])} /> : null}
+        <IconButton icon={Icons.history} label="Your chats" disabled={thinking} onPress={() => setChatsOpen(true)} />
+        {messages.length > 0 ? <IconButton icon={Icons.pen} label="New chat" disabled={thinking} onPress={newChat} /> : null}
       </View>
 
       <ScrollView
@@ -95,7 +136,7 @@ export default function AssistantScreen() {
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
       >
-        {status && !status.configured ? (
+        {status && !status.configured && messages.length === 0 ? (
           <Empty icon={Icons.spark} title="The assistant isn’t set up" hint="This Settlr server has no AI model configured yet." />
         ) : messages.length === 0 ? (
           <View style={styles.intro}>
@@ -116,6 +157,10 @@ export default function AssistantScreen() {
                   {m.content}
                 </Text>
               </View>
+            ) : m.role === 'error' ? (
+              <Text key={m.id} weight={600} size={15} lineHeight={22} color="owe" accessibilityRole="alert">
+                {m.content}
+              </Text>
             ) : (
               <View key={m.id} style={styles.theirs}>
                 {m.content ? (
@@ -159,7 +204,7 @@ export default function AssistantScreen() {
             selectionColor={colors.accent}
             editable={status?.configured !== false}
             multiline
-            maxLength={1000}
+            maxLength={MAX_MESSAGE}
             style={[styles.input, { color: colors.text }]}
           />
         </View>
@@ -174,6 +219,16 @@ export default function AssistantScreen() {
           disabled={!draft.trim() || thinking || status?.configured === false}
         />
       </View>
+      <ChatsSheet
+        open={chatsOpen}
+        onClose={() => setChatsOpen(false)}
+        current={chatId}
+        onOpen={openChat}
+        onNew={newChat}
+        onDeleted={(id) => {
+          if (id === chatId) newChat()
+        }}
+      />
     </KeyboardAvoidingView>
   )
 }
@@ -239,20 +294,20 @@ function EventCard({ event }: { event: ChatEvent }) {
       return (
         <View style={card}>
           <ExpenseLine expense={event.expense} />
-          {event.before.amountCents !== event.expense.amountCents ? (
-            <View style={styles.change}>
-              <Text weight={600} size={12} color="faint" style={{ width: 62 }}>
-                Amount
+          {changes(event.before, event.expense, localIsoDate()).map((c) => (
+            <View key={c.label} style={[styles.change, { backgroundColor: colors.surface2 }]} accessible accessibilityLabel={`${c.label}: ${c.before}, now ${c.after}`}>
+              <Text weight={700} size={13} color="muted" style={{ width: 66 }}>
+                {c.label}
               </Text>
-              <Text weight={600} size={14} color="faint" style={{ textDecorationLine: 'line-through' }}>
-                {money(event.before.amountCents, event.before.currency)}
+              <Text weight={600} size={13.5} color="faint" style={[styles.changed, { textDecorationLine: 'line-through' }]}>
+                {c.before}
               </Text>
               <Icons.arrowR color={colors.faint} size={14} />
-              <Text weight={800} size={14}>
-                {money(event.expense.amountCents, event.expense.currency)}
+              <Text weight={700} size={13.5} style={styles.changed}>
+                {c.after}
               </Text>
             </View>
-          ) : null}
+          ))}
           {footer(`Applied · your share ${money(event.expense.myShareCents, event.expense.currency)}`, () => open(event.expense))}
         </View>
       )
@@ -353,7 +408,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: 20, overflow: 'hidden' },
   expense: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14 },
-  change: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: 10 },
+  change: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14 },
+  changed: { flexShrink: 1 },
   choices: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 12 },
   suggestions: { gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 },

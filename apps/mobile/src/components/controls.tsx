@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type ViewStyle,
-} from 'react-native'
+import { Animated, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native'
 
 import { usePressScale } from '@/components/button'
 import { Icons, type IconComponent } from '@/components/icons'
 import { RIPPLES, useRipple } from '@/components/ripple'
-import { Text } from '@/components/text'
+import { Text, TextInput } from '@/components/text'
 import { tick } from '@/lib/haptics'
 import { fonts, useColors, useIsDark, useReduceMotion } from '@/theme'
 

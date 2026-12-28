@@ -20,8 +20,8 @@ export async function signIn(page: Page, email: string) {
   await signInFromWelcome(page, email)
 }
 
-/** `signIn` without opening the app afresh, as after signing out. */
-export async function signInFromWelcome(page: Page, email: string) {
+/** `signIn` without opening the app afresh, as after signing out. `home: false` when a link waits to open instead. */
+export async function signInFromWelcome(page: Page, email: string, home = true) {
   await button(page, 'Continue with email').click()
   await page.getByLabel('Email').fill(email)
   await button(page, 'Send code').click()
@@ -30,7 +30,7 @@ export async function signInFromWelcome(page: Page, email: string) {
   await expect.poll(() => (code = signInCode(email)), { message: `a sign-in code for ${email}` }).not.toBeNull()
   // Six digits submit by themselves.
   await page.getByRole('textbox', { name: 'One-time code' }).fill(code!)
-  await expect(button(page, 'Profile and settings')).toBeVisible()
+  if (home) await expect(button(page, 'Profile and settings')).toBeVisible()
 }
 
 type Fixtures = {
@@ -156,9 +156,13 @@ export async function actingAs(request: APIRequestContext, email: string) {
     data: { email, otp: code },
   })
   expect(signedIn.ok()).toBe(true)
-  const { token } = (await (
-    await request.get(`${origin}/api/auth/convex/token`, { headers: { origin } })
-  ).json()) as { token: string }
+  // Busy machines sometimes refuse the first token.
+  let token = ''
+  await expect(async () => {
+    const answer = await request.get(`${origin}/api/auth/convex/token`, { headers: { origin } })
+    expect(answer.status()).toBe(200)
+    token = ((await answer.json()) as { token: string }).token
+  }).toPass({ timeout: 15_000 })
   return async (path: string, args: Record<string, unknown>, kind: 'mutation' | 'query' = 'mutation') => {
     const result = await request.post(`${E2E.convexUrl}/api/${kind}`, {
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -166,6 +170,7 @@ export async function actingAs(request: APIRequestContext, email: string) {
     })
     const body = (await result.json()) as { status: string; value?: unknown; errorMessage?: string }
     expect(body.errorMessage ?? null).toBeNull()
+    expect(body.status, JSON.stringify(body)).toBe('success')
     return body.value
   }
 }

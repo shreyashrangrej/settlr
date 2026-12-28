@@ -1,5 +1,4 @@
 import { api } from '@settlr/backend/convex/_generated/api'
-import { shiftMonth } from '@settlr/shared/format'
 import type { Currency } from '@settlr/shared/schemas'
 import { useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
@@ -8,9 +7,11 @@ import { StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
 import { Chip, ChipRow, Segmented } from '@/components/controls'
-import { Icons } from '@/components/icons'
+import { FindChips, FindSheet } from '@/components/find-sheet'
+import { Icons, type IconComponent } from '@/components/icons'
 import { MonthItemRow } from '@/components/ledger'
 import { ListScreen } from '@/components/list-screen'
+import { MonthNav } from '@/components/month-nav'
 import { Ring } from '@/components/ring'
 import { TabHeader } from '@/components/screen'
 import { Bar, Card, Empty, Rise, Row, Section, SkeletonRows } from '@/components/surfaces'
@@ -18,22 +19,25 @@ import { Label, Sub, Text } from '@/components/text'
 import { CategoryTile, Tile } from '@/components/tiles'
 import { categoryLook } from '@/lib/category'
 import { totalsText } from '@/lib/family'
-import { localIsoDate, money, monthName } from '@/lib/format'
+import { findArgs, findKey, isFiltered, NO_FIND, type Find, type Source } from '@/lib/find'
+import { localIsoDate, money, monthName, shortDate } from '@/lib/format'
 import { useKept } from '@/lib/list'
 import { usePrefs } from '@/lib/prefs'
-import { cardShadow, useColors, useIsDark } from '@/theme'
+import { dueSoon } from '@/lib/repeat'
+import { useColors, type Hue } from '@/theme'
 
 const PAGE = 30
 
 export default function SpendingScreen() {
   const colors = useColors()
-  const isDark = useIsDark()
   const router = useRouter()
   const prefs = usePrefs()
   const today = localIsoDate()
   const thisMonth = today.slice(0, 7)
   const [month, setMonth] = useState(thisMonth)
-  const [source, setSource] = useState<'all' | 'personal'>('all')
+  const [source, setSource] = useState<Source>('all')
+  const [find, setFind] = useState<Find>(NO_FIND)
+  const [finding, setFinding] = useState(false)
   const [tag, setTag] = useState<string | null>(null)
   const [limit, setLimit] = useState(PAGE)
   const [picked, setPicked] = useState<Currency | null>(null)
@@ -41,13 +45,13 @@ export default function SpendingScreen() {
   const budgets = useQuery(api.budgets.list)
   const family = useQuery(api.family.overview, { month })
   const bills = useQuery(api.creditCards.nextBills, { today })
+  const repeating = useQuery(api.recurring.list)
+  const inbox = useQuery(api.inbox.list)
+  const { paidBy: _, ...args } = findArgs(find)
   const loaded = useQuery(api.expenses.month, {
     month,
-    q: '',
-    category: 'all',
+    ...args,
     source,
-    sort: 'date',
-    order: 'desc',
     limit,
     ...(tag ? { tag } : {}),
   })
@@ -60,7 +64,7 @@ export default function SpendingScreen() {
   const currency: Currency = picked && currencies.includes(picked) ? picked : (budgetCurrency ?? currencies[0] ?? prefs.currency)
   const row = spending?.find((s) => s.currency === currency)
   const budget = budgets?.find((b) => b.currency === currency)
-  const total = source === 'personal' ? (row?.personal ?? 0) : (row?.total ?? 0)
+  const total = row ? { all: row.total, personal: row.personal, group: row.groups, friend: row.friends }[source] : 0
   const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()
   const daysLeft = month === thisMonth ? daysInMonth - Number(today.slice(8, 10)) + 1 : 0
   const left = budget ? budget.amountCents - (row?.total ?? 0) : 0
@@ -82,11 +86,20 @@ export default function SpendingScreen() {
     .sort((a, b) => b.cents - a.cents)
   const biggest = categories[0]?.cents ?? 1
 
-  function go(delta: number) {
-    setMonth((m) => shiftMonth(m, delta))
+  function go(next: string) {
+    setMonth(next)
     setLimit(PAGE)
     setTag(null)
   }
+  function changeFind(next: Find) {
+    setFind(next)
+    if (findKey(next) !== findKey(find)) setLimit(PAGE)
+  }
+  function changeSource(next: Source) {
+    setSource(next)
+    setLimit(PAGE)
+  }
+  const soon = dueSoon(repeating ?? [], today)
 
   const header = (
     <>
@@ -95,27 +108,11 @@ export default function SpendingScreen() {
         actions={<IconButton icon={Icons.search} tone="filled" label="Search" onPress={() => router.push('/search')} />}
       />
       <Rise index={1} style={styles.controls}>
-        <View style={[styles.monthNav, { backgroundColor: colors.surface }, cardShadow(isDark)]}>
-          <IconButton icon={Icons.chevL} label="Previous month" size={38} iconSize={18} onPress={() => go(-1)} />
-          <Text weight={800} size={15} numberOfLines={1} style={{ paddingHorizontal: 2 }}>
-            {monthName(month, today)}
-          </Text>
-          <IconButton
-            icon={Icons.chevR}
-            label="Next month"
-            size={38}
-            iconSize={18}
-            onPress={() => go(1)}
-            disabled={month >= thisMonth}
-          />
-        </View>
+        <MonthNav month={month} today={today} onChange={go} />
         <Segmented
           style={styles.grow}
           value={source}
-          onChange={(v) => {
-            setSource(v)
-            setLimit(PAGE)
-          }}
+          onChange={changeSource}
           options={[
             { value: 'all', label: 'Everything' },
             { value: 'personal', label: 'Personal' },
@@ -135,7 +132,7 @@ export default function SpendingScreen() {
       ) : null}
 
       <Rise index={2}>
-        <Card onPress={() => router.push({ pathname: '/budget', params: { currency } })} accessibilityLabel="Budget" style={styles.budget}>
+        <Card onPress={() => router.push({ pathname: '/budget', params: { currency, month } })} accessibilityLabel="Budget" style={styles.budget}>
           {budget ? (
             <Ring
               value={(row?.total ?? 0) / budget.amountCents}
@@ -153,7 +150,7 @@ export default function SpendingScreen() {
             </Ring>
           )}
           <View style={styles.grow}>
-            <Label>{source === 'personal' ? 'Personal this month' : 'Your share this month'}</Label>
+            <Label>{`${{ all: 'Your share', personal: 'Personal', group: 'Your share in groups', friend: 'Your share with friends' }[source]} ${month === thisMonth ? 'this month' : 'that month'}`}</Label>
             <Text display weight={800} size={32} lineHeight={38} tracking={-0.035} tabular adjustsFontSizeToFit numberOfLines={1}>
               {money(total, currency)}
             </Text>
@@ -178,6 +175,23 @@ export default function SpendingScreen() {
             )}
           </View>
         </Card>
+      </Rise>
+
+      <Rise index={3} style={styles.tiles}>
+        <View style={styles.tileRow}>
+          <GoTile
+            icon={Icons.repeat}
+            hue="violet"
+            title="Recurring"
+            sub={soon.first ? `${soon.count} soon · next ${shortDate(soon.first.nextDate, today)}` : repeating?.length ? 'Nothing due soon' : 'Bills that add themselves'}
+            onPress={() => router.push('/recurring')}
+          />
+          <GoTile icon={Icons.chart} hue="teal" title="Recap" sub={`${monthName(month, today)} in review`} onPress={() => router.push({ pathname: '/recap', params: { month } })} />
+        </View>
+        <View style={styles.tileRow}>
+          <GoTile icon={Icons.mail} hue="blue" title="Receipt inbox" sub={inbox?.length ? `${inbox.length} to check` : 'Forward a receipt'} onPress={() => router.push('/inbox')} />
+          <GoTile icon={Icons.trash} hue="gray" title="Trash" sub="Kept for 30 days" onPress={() => router.push('/trash')} />
+        </View>
       </Rise>
 
       {family ? (
@@ -297,10 +311,19 @@ export default function SpendingScreen() {
 
       <Section
         title={month === thisMonth ? 'This month' : monthName(month, today)}
-        right={list ? <Label>{list.matchCount === 1 ? '1 expense' : `${list.matchCount} expenses`}</Label> : undefined}
+        right={
+          <View style={styles.listHead}>
+            {list ? <Label>{list.matchCount === 1 ? '1 expense' : `${list.matchCount} expenses`}</Label> : null}
+            <Chip height={34} icon={Icons.sliders} onPress={() => setFinding(true)}>
+              Filter
+            </Chip>
+          </View>
+        }
       />
+      {/* Everything and Personal have their own switch above. */}
+      <FindChips value={find} onChange={changeFind} source={source === 'personal' ? 'all' : source} onSource={changeSource} />
       {list && list.tags.length > 0 ? (
-        <ChipRow style={{ marginBottom: 10 }}>
+        <ChipRow style={{ marginTop: 10, marginBottom: 10 }}>
           <Chip tone={tag === null ? 'on' : 'neutral'} selected={tag === null} onPress={() => setTag(null)}>
             Any tag
           </Chip>
@@ -318,12 +341,14 @@ export default function SpendingScreen() {
       ) : list.items.length === 0 ? (
         <Rise index={5} style={styles.gutter}>
           <Card>
-            <Empty
+            {isFiltered(find) || tag || source === 'group' || source === 'friend' ? (
+              <Empty icon={Icons.search} title="Nothing matches" hint="Try other words, or take a filter off." />
+            ) : <Empty
               title={source === 'personal' ? 'No personal spending' : 'Nothing spent'}
               hint={month === thisMonth ? 'Add what you spend and it shows up here.' : 'Nothing was added in this month.'}
               action={month === thisMonth ? 'Add expense' : undefined}
               onAction={() => router.push({ pathname: '/add', params: source === 'personal' ? { kind: 'personal' } : {} })}
-            />
+            />}
           </Card>
         </Rise>
       ) : null}
@@ -331,6 +356,7 @@ export default function SpendingScreen() {
   )
 
   return (
+    <View style={{ flex: 1 }}>
     <ListScreen
       tab
       header={header}
@@ -352,6 +378,32 @@ export default function SpendingScreen() {
         ) : undefined
       }
     />
+      <FindSheet
+        open={finding}
+        onClose={() => setFinding(false)}
+        where={monthName(month, today)}
+        value={find}
+        onChange={changeFind}
+        source={source}
+        onSource={changeSource}
+        count={loaded?.matchCount}
+      />
+    </View>
+  )
+}
+
+/** A way on from Spending: Recurring, Recap, Receipt inbox, Trash. */
+function GoTile({ icon, hue, title, sub, onPress }: { icon: IconComponent; hue: Hue; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Card onPress={onPress} accessibilityLabel={title} style={styles.tile}>
+      <Tile hue={hue} size={38} radius={13} icon={icon} iconSize={18} />
+      <View>
+        <Text weight={700} size={15} numberOfLines={1}>
+          {title}
+        </Text>
+        <Sub numberOfLines={1}>{sub}</Sub>
+      </View>
+    </Card>
   )
 }
 
@@ -359,7 +411,10 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   gutter: { marginHorizontal: 16 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 4 },
-  monthNav: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 46, paddingHorizontal: 4, borderRadius: 999 },
+  tiles: { marginTop: 12, marginHorizontal: 16, gap: 10 },
+  tileRow: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, minWidth: 0, padding: 14, gap: 10 },
+  listHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   budget: { marginTop: 14, marginHorizontal: 16, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 18 },
   family: { marginTop: 12, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   where: { marginTop: 12, marginHorizontal: 16, paddingVertical: 16, paddingHorizontal: 18 },

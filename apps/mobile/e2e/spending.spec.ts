@@ -46,9 +46,6 @@ test('naming a new account, Profile settings, and sign out', async ({ user: { pa
 
   await button(page, 'Profile and settings').click()
   await expect(page.getByRole('heading', { name: 'Aarav Mehta' })).toBeVisible()
-  await page.getByRole('tab', { name: 'Dark' }).click()
-  await expect(page.getByRole('tab', { name: 'Dark' })).toHaveAttribute('aria-selected', 'true')
-
   await button(page, 'Edit name').click()
   await page.getByLabel('Full name').fill('Aarav M')
   await button(page, 'Save').click()

@@ -12,7 +12,11 @@
     "./share": "./src/share.ts",
     "./email": "./src/email.ts",
     "./cards": "./src/cards.ts",
-    "./token": "./src/token.ts"
+    "./token": "./src/token.ts",
+    "./pro": "./src/pro.ts",
+    "./export": "./src/export.ts",
+    "./upi": "./src/upi.ts",
+    "./splitwise": "./src/splitwise.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

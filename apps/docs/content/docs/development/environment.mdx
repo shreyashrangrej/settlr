@@ -43,6 +43,7 @@ pnpm exec convex env set SITE_URL=https://settlr.example.com
 | --- | --- |
 | `NEXT_PUBLIC_CONVEX_URL` | The deployment's `.convex.cloud` URL |
 | `NEXT_PUBLIC_CONVEX_SITE_URL` | The deployment's `.convex.site` URL, where Better Auth's routes live |
+| `ANDROID_CERT_SHA256` | Optional, production only (on Vercel): the SHA-256 fingerprint of the Android app's private release key, so the app opens the site's join and bill links ([Mobile app](/docs/development/mobile-app#open-the-websites-links-in-the-app)). Comma-separated for several. Never the debug key's |
 
 `NEXT_PUBLIC_*` values are inlined at build time, so rebuild after changing
 them.

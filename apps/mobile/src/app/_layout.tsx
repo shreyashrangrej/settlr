@@ -10,18 +10,22 @@ import {
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope'
 import { useFonts } from 'expo-font'
-import { Stack } from 'expo-router'
+import { useLinkingURL } from 'expo-linking'
+import { Stack, useRouter } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 
 import { ConvexAuthProvider } from '@/components/convex-auth'
 import { LastSeenProvider } from '@/components/last-seen'
 import { clearOverlays, DialogHost, ToastHost } from '@/components/overlay'
+import { ProHost } from '@/components/pro'
 import { authClient } from '@/lib/auth-client'
-import { loadPrefs } from '@/lib/prefs'
+import { afterSignIn } from '@/lib/links'
+import { loadFont } from '@/lib/fonts'
+import { getPrefs, loadPrefs } from '@/lib/prefs'
 import { useColors, useIsDark } from '@/theme'
 
 SplashScreen.preventAutoHideAsync()
@@ -40,7 +44,10 @@ export default function RootLayout() {
   })
   const [prefsLoaded, setPrefsLoaded] = useState(false)
   useEffect(() => {
-    loadPrefs().finally(() => setPrefsLoaded(true))
+    loadPrefs()
+      .then(() => loadFont(getPrefs().font))
+      .catch(() => {})
+      .finally(() => setPrefsLoaded(true))
   }, [])
   // The Expo plugin restores the last session from secure storage at once,
   // so this only waits on a first launch (or after signing out).
@@ -61,6 +68,26 @@ export default function RootLayout() {
   useEffect(() => {
     if (!signedIn) clearOverlays()
   }, [signedIn])
+
+  // An invite or a bill opened while signed out: the guards below send you to
+  // Welcome, so it's opened once you're in. Each link only counts once, or it
+  // would be waiting for the next person to sign in too.
+  const router = useRouter()
+  const url = useLinkingURL()
+  const seen = useRef<string | null>(null)
+  const waiting = useRef<ReturnType<typeof afterSignIn>>(null)
+  useEffect(() => {
+    if (!ready) return
+    if (url && url !== seen.current) {
+      seen.current = url
+      waiting.current = signedIn ? null : afterSignIn(url)
+    }
+    if (!signedIn || !waiting.current) return
+    const href = waiting.current
+    waiting.current = null
+    // After the guards have let the signed-in screens in.
+    setTimeout(() => router.push(href))
+  }, [ready, router, signedIn, url])
 
   if (!ready) return null
 
@@ -97,6 +124,10 @@ export default function RootLayout() {
               <Stack.Screen name="groups/[groupId]/index" />
               <Stack.Screen name="groups/[groupId]/balances" />
               <Stack.Screen name="groups/[groupId]/trip" />
+              <Stack.Screen name="groups/[groupId]/edit" />
+              <Stack.Screen name="groups/[groupId]/insights" />
+              <Stack.Screen name="groups/[groupId]/activity" />
+              <Stack.Screen name="join/[token]" />
               <Stack.Screen name="groups/[groupId]/wrapped" />
               <Stack.Screen name="bill/new" options={up} />
               <Stack.Screen name="bill/[token]" />
@@ -109,8 +140,17 @@ export default function RootLayout() {
               <Stack.Screen name="cards/new" options={sheet} />
               <Stack.Screen name="cards/[cardId]" />
               <Stack.Screen name="expense" />
+              <Stack.Screen name="receipt" options={{ animation: 'fade' }} />
+              <Stack.Screen name="recurring" />
+              <Stack.Screen name="recap" />
+              <Stack.Screen name="inbox" />
+              <Stack.Screen name="trash" />
+              <Stack.Screen name="pro" />
               <Stack.Screen name="notifications" />
               <Stack.Screen name="profile" />
+              <Stack.Screen name="appearance" />
+              <Stack.Screen name="apps" />
+              <Stack.Screen name="import" />
               <Stack.Screen name="budget" />
               <Stack.Screen name="assistant" />
               <Stack.Screen name="search" options={{ animation: 'fade' }} />
@@ -121,6 +161,7 @@ export default function RootLayout() {
               <Stack.Screen name="verify" />
             </Stack.Protected>
           </Stack>
+          {signedIn ? <ProHost /> : null}
           <ToastHost />
           <DialogHost />
         </LastSeenProvider>

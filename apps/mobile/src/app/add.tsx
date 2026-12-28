@@ -2,37 +2,35 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { addFriendExpense, addGroupExpense, addPersonalExpense } from '@settlr/backend/optimistic'
-import { CATEGORIES, CURRENCIES, type Category, type Currency, type CustomCategory } from '@settlr/shared/schemas'
+import { CATEGORIES, CURRENCIES, MAX_AMOUNT_CENTS, type Category, type Currency, type CustomCategory } from '@settlr/shared/schemas'
 import { hasStayDates, presentOn } from '@settlr/shared/trip'
 import { useConvex, useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { AmountBox, PercentBox } from '@/components/amount-box'
 import { Button } from '@/components/button'
+import { CategoriesSheet } from '@/components/categories-sheet'
 import { Checkbox, Chip, Segmented, StepButton } from '@/components/controls'
+import { ItemsSheet, PaidInSheet, RepeatSheet, TagsSheet } from '@/components/expense-sheets'
 import { Icons } from '@/components/icons'
 import { ripple } from '@/components/ripple'
 import { Keypad } from '@/components/keypad'
 import { Sheet, SheetPage, SheetTitle, toast } from '@/components/overlay'
+import { pitchPro, UpgradeButton, usePlan } from '@/components/pro'
+import { ReceiptSheet, type Scanned } from '@/components/receipt-sheet'
 import { TopBar } from '@/components/screen'
 import { Row } from '@/components/surfaces'
-import { Label, Sub, Text } from '@/components/text'
+import { Label, Sub, Text, TextInput } from '@/components/text'
 import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles'
 import { errorText } from '@/lib/actions'
 import { cardDays, cardLabel, cardToSend, paidWithChip } from '@/lib/cards'
 import { categoryLook, guessCategory } from '@/lib/category'
 import { isCurrent } from '@/lib/convex'
 import {
+  converted,
   effectFor,
   friendArgs,
   friendEffect,
@@ -42,18 +40,22 @@ import {
   groupOwed,
   groupSplitLabel,
   groupSplitProblem,
+  itemsTotal,
   seedInputs,
   splitFromSaved,
   type FriendSplit,
   type GroupMode,
   type GroupSplit,
+  type PaidIn,
 } from '@/lib/expense-form'
-import { currencySymbol, dateChip, firstName, localIsoDate, money, signedMoney } from '@/lib/format'
+import { addDays, currencySymbol, dateChip, firstName, localIsoDate, money, signedMoney } from '@/lib/format'
 import { PAYMENT_METHODS, methodName, methodToSend, type PaymentMethod } from '@/lib/payment-method'
 import { thud } from '@/lib/haptics'
-import { amountCents, centsToAmount, cleanAmount, displayAmount, pressKey, type Key } from '@/lib/keypad'
+import { amountCents, centsToAmount, displayAmount, isSum, pressKey, type Key } from '@/lib/keypad'
 import { setPrefs, usePrefs, type Target } from '@/lib/prefs'
+import type { Receipt } from '@/lib/receipt-file'
 import { giveBack, takeBack } from '@/lib/refused'
+import { REPEAT_LABELS, repeatProblem, type Repeat } from '@/lib/repeat'
 import { habitTarget, nightsShares, startingSplit } from '@/lib/trip'
 import { fonts, useColors } from '@/theme'
 
@@ -69,6 +71,10 @@ type Params = {
   for?: string
   /** Personal: the credit card it was paid with (from the card's page). */
   card?: string
+  /** Opens the receipt sheet first (Replace, from the receipt viewer). */
+  receipt?: string
+  /** Starts as a repeating expense (from Recurring). */
+  repeat?: string
   /** The server refused what was added: open with it again (lib/refused.ts). */
   refused?: string
 }
@@ -140,7 +146,15 @@ function AddExpenseScreenForm() {
   const [friendSplit, setFriendSplit] = useState<FriendSplit>(
     typedBefore?.friendSplit ?? { paidBy: 'me', split: 'equal', owedCents: 0 },
   )
-  const [sheet, setSheet] = useState<'where' | 'split' | 'category' | 'currency' | 'for' | 'method' | null>(null)
+  const [sheet, setSheet] = useState<
+    'where' | 'split' | 'items' | 'category' | 'categories' | 'currency' | 'paidIn' | 'for' | 'method' | 'receipt' | 'repeat' | 'tags' | null
+  >(params.receipt ? 'receipt' : null)
+  const { pro } = usePlan()
+  const [tags, setTags] = useState<Array<string>>(typedBefore?.tags ?? [])
+  const [receipt, setReceipt] = useState<Receipt | null>(typedBefore?.receipt ?? null)
+  const [repeat, setRepeat] = useState<Repeat>(params.repeat ? 'monthly' : 'never')
+  // A group expense paid in another currency; its amount follows from it.
+  const [paidIn, setPaidIn] = useState<PaidIn | null>(typedBefore?.paidIn ?? null)
   // Cash, UPI or card; null when not noted.
   const presetCard = !editing && params.card ? params.card : null
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
@@ -178,7 +192,16 @@ function AddExpenseScreenForm() {
   useEffect(() => left.settle, [left])
   const [error, setError] = useState<string | null>(refused?.reason ?? null)
 
-  const cents = amountCents(amount)
+  const byItem = target.kind === 'group' && groupSplit?.mode === 'items'
+  const foreign = target.kind === 'group' && !byItem ? paidIn : null
+  // A bill's lines, or what was paid in another currency, say the amount;
+  // otherwise it's what's on the keypad.
+  const cents = byItem
+    ? Math.max(0, itemsTotal(groupSplit.items ?? [], groupSplit.extraCents ?? 0))
+    : foreign
+      ? converted(foreign)
+      : amountCents(amount)
+  const fixedAmount = byItem || foreign !== null
   const order = useMemo(() => group?.members.map((m) => m.id) ?? [], [group])
   const meId = group?.meMemberId ?? ''
 
@@ -271,6 +294,9 @@ function AddExpenseScreenForm() {
     if (existing.kind === 'personal') setForMember(existing.familyMember ?? null)
     setPaymentMethod(existing.paymentMethod ?? null)
     setCardId(existing.creditCardId ?? null)
+    setTags(existing.tags)
+    if (existing.kind === 'group') setPaidIn(existing.original)
+    if (existing.receiptId) setReceipt({ id: existing.receiptId, name: null, fresh: false, image: true })
     setLoaded(true)
   }, [existing, group, loaded, order, prefs.currency])
 
@@ -282,6 +308,7 @@ function AddExpenseScreenForm() {
   const updateFriend = useMutation(api.friends.updateExpense)
   const addGroup = useMutation(api.groups.addExpense).withOptimisticUpdate(addGroupExpense)
   const updateGroup = useMutation(api.groups.updateExpense)
+  const createRecurring = useMutation(api.recurring.create)
 
   // Only whoever paid can put an expense on their card.
   const youPaid =
@@ -347,7 +374,6 @@ function AddExpenseScreenForm() {
       DateTimePickerAndroid.open({
         value: new Date(`${date}T12:00:00`),
         mode: 'date',
-        maximumDate: new Date(),
         onChange: (event, value) => {
           if (event.type === 'set' && value) setDate(localIsoDate(value))
         },
@@ -365,14 +391,31 @@ function AddExpenseScreenForm() {
     if (sent.current) return
     setError(null)
     const desc = description.trim()
-    if (cents <= 0) return setError('Type an amount first.')
+    if (cents <= 0) return setError(isSum(amount) && !fixedAmount ? 'That sum doesn’t work out.' : 'Type an amount first.')
+    if (cents > MAX_AMOUNT_CENTS) return setError('Amounts can be at most 1,000,000.00.')
     if (!desc) return setError('Say what it was for.')
     if (gone) return setError(`You can’t add to this ${target.kind} any more. Pick another place for it.`)
     if (problem) return setError(problem)
+    if (repeat !== 'never') {
+      const cant = repeatProblem(
+        target.kind === 'friend'
+          ? { kind: 'friend', split: friendSplit.split }
+          : target.kind === 'group'
+            ? { kind: 'group', mode: groupSplit?.mode ?? 'equal', foreign: foreign !== null }
+            : { kind: 'personal' },
+      )
+      if (cant) return setError(cant)
+    }
     // Without these, nothing would be sent and it would still say "added".
     if (target.kind === 'group' && !groupSplit) return setError('Still loading the group. Try again in a moment.')
     if (editing && !existing) return setError('This expense isn’t there any more. It may have been deleted.')
     const common = { description: desc, amountCents: cents, category, date }
+    // An edit saves these only once the expense has loaded (else they're kept).
+    const extras = { tags: editing && !loaded ? undefined : tags }
+    const receiptId = (receipt?.id ?? null) as Id<'receipts'> | null
+    // Until it has loaded, the receipt here isn't known to be the expense's.
+    const editedReceiptId = loaded ? receiptId : ((existing?.receiptId ?? null) as Id<'receipts'> | null)
+    const original = !foreign ? undefined : { currency: foreign.currency, amountCents: foreign.amountCents, rate: foreign.rate }
     const customCategoryId = (customCategory?.id ?? null) as Id<'categories'> | null
     const familyMemberId = (forMember?.id ?? null) as Id<'familyMembers'> | null
     // An edit sends it only once the expense has loaded (else it's kept).
@@ -386,25 +429,44 @@ function AddExpenseScreenForm() {
       loaded,
     }) as Id<'creditCards'> | null | undefined
     async function save() {
+      if (repeat !== 'never') {
+        await createRecurring({
+          description: desc,
+          amountCents: cents,
+          category,
+          kind: target.kind,
+          currency,
+          customCategoryId,
+          paymentMethod,
+          frequency: repeat,
+          startDate: date,
+          ...(target.kind === 'friend'
+            ? { friendId: target.id as Id<'friends'>, paidBy: friendSplit.paidBy, split: friendSplit.split === 'full' ? ('full' as const) : ('equal' as const) }
+            : target.kind === 'group' && groupSplit
+              ? { groupId: target.id as Id<'groups'>, paidBy: groupSplit.payer, splitAmong: order.filter((id) => groupSplit.included.includes(id)) }
+              : { familyMemberId: familyMemberId ?? undefined }),
+        })
+        return
+      }
       if (target.kind === 'personal') {
         if (editing && existing?.kind === 'personal') {
-          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, receiptId: existing.receiptId as Id<'receipts'> | null })
+          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, ...extras, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, receiptId: editedReceiptId })
         } else {
-          await addPersonal({ ...common, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId })
+          await addPersonal({ ...common, tags, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, receiptId: receiptId ?? undefined })
         }
       } else if (target.kind === 'friend') {
         const args = friendArgs({ ...common, currency }, friendSplit)
         if (editing && existing?.kind === 'friend') {
-          await updateFriend({ entryId: existing.id as Id<'friendEntries'>, ...args, customCategoryId, paymentMethod: method, creditCardId, receiptId: existing.receiptId as Id<'receipts'> | null })
+          await updateFriend({ entryId: existing.id as Id<'friendEntries'>, ...args, ...extras, customCategoryId, paymentMethod: method, creditCardId, receiptId: editedReceiptId })
         } else {
-          await addFriend({ friendId: target.id as Id<'friends'>, ...args, customCategoryId, paymentMethod: method, creditCardId })
+          await addFriend({ friendId: target.id as Id<'friends'>, ...args, tags, customCategoryId, paymentMethod: method, creditCardId, receiptId: receiptId ?? undefined })
         }
       } else if (groupSplit) {
         const args = groupArgs(common, groupSplit, order)
         if (editing && existing?.kind === 'group') {
-          await updateGroup({ expenseId: existing.id as Id<'groupExpenses'>, ...args, customCategoryId, paymentMethod: method, creditCardId, receiptId: existing.receiptId as Id<'receipts'> | null })
+          await updateGroup({ expenseId: existing.id as Id<'groupExpenses'>, ...args, ...extras, original: loaded ? (original ?? null) : undefined, customCategoryId, paymentMethod: method, creditCardId, receiptId: editedReceiptId })
         } else {
-          await addGroup({ groupId: target.id as Id<'groups'>, ...args, customCategoryId, paymentMethod: method, creditCardId })
+          await addGroup({ groupId: target.id as Id<'groups'>, ...args, tags, original, customCategoryId, paymentMethod: method, creditCardId, receiptId: receiptId ?? undefined })
         }
       }
     }
@@ -421,6 +483,10 @@ function AddExpenseScreenForm() {
               ? `/family/${forMember.id}`
               : '/spending'
       router.back()
+      if (repeat !== 'never') {
+        toast(`“${desc}” repeats ${REPEAT_LABELS[repeat].toLowerCase()}`, { action: { label: 'View', onPress: () => router.push('/recurring') } })
+        return
+      }
       toast(editing ? 'Expense updated' : `Expense added to ${where}`, editing ? {} : { action: { label: 'View', onPress: () => router.push(href) } })
     }
 
@@ -428,7 +494,7 @@ function AddExpenseScreenForm() {
     // A new expense is on the page before the server has it, so there's
     // nothing to wait for. Without a connection there is: it would only be
     // sent once that's back, and lost if the app is closed before then.
-    if (!editing && convex.connectionState().isWebSocketConnected) {
+    if (!editing && repeat === 'never' && convex.connectionState().isWebSocketConnected) {
       done()
       // The signal can go right as you press Add. Its row is dimmed until
       // it's saved; this says why not to close the app before.
@@ -440,7 +506,7 @@ function AddExpenseScreenForm() {
         // Opened over a sheet that's still closing, its Back would close it.
         await left.promise
         giveBack(
-          { target, amount, description, category, customCategory, date, currency, groupSplit, friendSplit, paymentMethod, cardId, forMember },
+          { target, amount, description, category, customCategory, date, currency, groupSplit, friendSplit, paymentMethod, cardId, forMember, tags, receipt, paidIn },
           errorText(err),
         )
         toast(`“${desc}” wasn’t added`, { tone: 'bad' })
@@ -462,8 +528,53 @@ function AddExpenseScreenForm() {
 
   const look = categoryLook({ category, customCategory })
   const keyHeight = screen < 720 ? 46 : screen < 800 ? 52 : 58
-  const amountSize = amount.length > 9 ? 52 : amount.length > 6 ? 62 : 76
+  const shownAmount = fixedAmount ? centsToAmount(cents) : amount
+  const amountSize = shownAmount.length > 14 ? 34 : shownAmount.length > 9 ? 52 : shownAmount.length > 6 ? 62 : 76
   const indian = currency === 'INR'
+  const sum = !fixedAmount && isSum(amount)
+  const label = `${description.trim() || 'This expense'} · ${money(cents, currency)}`
+  const leavesOut = [receipt ? 'The receipt' : null, tags.length ? 'the tags' : null, shownCard ? 'the card' : null].filter(Boolean).join(', ')
+
+  /** What a receipt said, into the form. */
+  function fill(scanned: Scanned, items = false) {
+    if (scanned.description && !description.trim()) setDescription(scanned.description)
+    if (scanned.category) {
+      setCategory(scanned.category)
+      setCustomCategory(null)
+      setCategoryPicked(true)
+    }
+    if (scanned.date) setDate(scanned.date)
+    if (items && scanned.items?.length && groupSplit) {
+      setPaidIn(null)
+      setSplitTouched(true)
+      setGroupSplit({
+        ...groupSplit,
+        mode: 'items',
+        inputs: {},
+        items: scanned.items.map((item) => ({ ...item, memberIds: order })),
+        extraCents: scanned.extraCents ?? 0,
+      })
+      setSheet('items')
+      return
+    }
+    if (!scanned.amountCents) return
+    if (groupSplit?.mode === 'items') setGroupSplit({ ...groupSplit, mode: 'equal', items: undefined, extraCents: undefined })
+    setAmount(centsToAmount(scanned.amountCents))
+    if (target.kind !== 'group') {
+      if (scanned.currency) setCurrency(scanned.currency)
+    } else if (scanned.currency && scanned.currency !== currency) {
+      // Paid in another currency than the group's: it needs a rate.
+      setPaidIn(null)
+      setSheet('paidIn')
+    } else setPaidIn(null)
+  }
+
+  function onKey(key: Key) {
+    // The amount comes from the lines or the rate: change it there.
+    if (byItem) setSheet('items')
+    else if (foreign) setSheet('paidIn')
+    else setAmount((a) => pressKey(a, key))
+  }
 
   return (
     <View style={[styles.flex, { backgroundColor: colors.surface, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
@@ -502,14 +613,16 @@ function AddExpenseScreenForm() {
 
       <View style={styles.amountArea}>
         <View style={styles.amountRow} accessibilityLabel={`Amount ${money(cents, currency)}`}>
-          <Text display weight={700} size={34} lineHeight={50} color="faint">
+          <Text display weight={700} size={amountSize > 50 ? 34 : 24} lineHeight={amountSize > 50 ? 50 : 36} color="faint">
             {currencySymbol(currency)}
           </Text>
           <Text display weight={800} size={amountSize} lineHeight={amountSize + 4} tracking={-0.05} tabular numberOfLines={1} adjustsFontSizeToFit>
-            {displayAmount(amount, indian)}
+            {displayAmount(shownAmount, indian)}
           </Text>
           <View style={[styles.caret, { backgroundColor: colors.accent, height: amountSize * 0.7 }]} />
         </View>
+        {sum ? <Badge center tone="accent" size="lg">{`= ${money(cents, currency)}`}</Badge> : null}
+        {foreign ? <Badge center tone="accent" size="lg">{`${money(foreign.amountCents, foreign.currency)} at ${foreign.rate}`}</Badge> : null}
         {shareLine ? (
           <Text weight={700} size={14} tabular color={shareColor} align="center" numberOfLines={1}>
             {shareLine}
@@ -612,7 +725,14 @@ function AddExpenseScreenForm() {
               {`${currencySymbol(currency)} ${currency}`}
             </Chip>
           ) : (
-            <Chip accessibilityLabel={`Currency: ${currency}, the group's`}>{`${currencySymbol(currency)} ${currency}`}</Chip>
+            <Chip
+              iconRight={Icons.chevD}
+              tone={foreign ? 'accent' : 'neutral'}
+              onPress={() => (byItem ? toast(`The lines are in ${currency}, the group’s currency.`) : setSheet('paidIn'))}
+              accessibilityLabel={foreign ? `Paid in ${foreign.currency}` : `Currency: ${currency}, the group's`}
+            >
+              {foreign ? `Paid in ${foreign.currency}` : `${currencySymbol(currency)} ${currency}`}
+            </Chip>
           )}
           <Chip
             icon={paymentMethod ? Icons[paymentMethod === 'upi' ? 'phone' : paymentMethod] : Icons.wallet}
@@ -626,19 +746,55 @@ function AddExpenseScreenForm() {
             {paidWithChip(paymentMethod, shownCard)}
           </Chip>
         </ScrollView>
+        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
+          <Chip
+            icon={receipt ? Icons.receipt : Icons.scan}
+            tone={receipt ? 'accent' : 'neutral'}
+            onPress={() => setSheet('receipt')}
+            accessibilityLabel={receipt ? 'Receipt attached' : 'Scan or attach a receipt'}
+          >
+            {receipt ? 'Receipt' : 'Scan'}
+          </Chip>
+          {editing ? null : (
+            <Chip
+              icon={Icons.repeat}
+              tone={repeat === 'never' ? 'neutral' : 'accent'}
+              onPress={() =>
+                pro === false
+                  ? pitchPro({
+                      icon: Icons.repeat,
+                      title: 'Repeat bills with Pro',
+                      body: 'Rent, Wi-Fi and subscriptions add themselves on the day, with the same split.',
+                    })
+                  : setSheet('repeat')
+              }
+              accessibilityLabel={`Repeat: ${repeat === 'never' ? 'never' : REPEAT_LABELS[repeat].toLowerCase()}`}
+            >
+              {repeat === 'never' ? 'Repeat' : REPEAT_LABELS[repeat]}
+            </Chip>
+          )}
+          <Chip icon={Icons.hash} tone={tags.length ? 'accent' : 'neutral'} onPress={() => setSheet('tags')} accessibilityLabel={tags.length ? `Tags: ${tags.join(', ')}` : 'Add tags'}>
+            {tags.length > 1 ? `${tags[0]} +${tags.length - 1}` : (tags[0] ?? 'Tags')}
+          </Chip>
+        </ScrollView>
         {showIosDate ? (
-          <DateTimePicker value={new Date(`${date}T12:00:00`)} mode="date" maximumDate={new Date()} onChange={(_, v) => v && setDate(localIsoDate(v))} />
+          <DateTimePicker value={new Date(`${date}T12:00:00`)} mode="date" onChange={(_, v) => v && setDate(localIsoDate(v))} />
         ) : null}
       </View>
 
       <View style={styles.keypad}>
-        <Keypad onKey={(key: Key) => setAmount((a) => pressKey(a, key))} height={keyHeight} />
+        <Keypad onKey={onKey} height={keyHeight} />
       </View>
 
       {error ? (
         <Text weight={700} size={13.5} color="owe" align="center" style={{ paddingHorizontal: 16, paddingTop: 10 }} accessibilityRole="alert">
           {error}
         </Text>
+      ) : null}
+      {error ? (
+        <View style={{ alignItems: 'center', paddingTop: 6 }}>
+          <UpgradeButton message={error} />
+        </View>
       ) : null}
       <View style={styles.submit}>
         <Button wide size="xl" icon={Icons.check} onPress={submit} loading={pending} haptic={false}>
@@ -655,6 +811,7 @@ function AddExpenseScreenForm() {
         onPick={(t) => {
           setTarget(t)
           setGroupSplit(null)
+          setPaidIn(null)
           setSplitTouched(false)
           setFriendSplit({ paidBy: 'me', split: 'equal', owedCents: 0 })
           if (t.kind !== 'group') setCurrency(prefs.currency)
@@ -683,7 +840,8 @@ function AddExpenseScreenForm() {
           editing={editing && existing?.kind === 'group' ? existing : null}
           stays={stays}
           nights={nightsShares(group.members, group)}
-          onItemByItem={
+          onItems={() => setSheet('items')}
+          onLetThemClaim={
             editing
               ? undefined
               : () => {
@@ -693,6 +851,67 @@ function AddExpenseScreenForm() {
           }
         />
       ) : null}
+      {target.kind === 'group' && group && groupSplit ? (
+        <>
+          <ItemsSheet
+            open={sheet === 'items'}
+            onClose={() => setSheet(null)}
+            bill={{ items: groupSplit.items ?? [], extraCents: groupSplit.extraCents ?? 0 }}
+            onDone={(bill) => {
+              setSplitTouched(true)
+              setPaidIn(null)
+              setGroupSplit({ ...groupSplit, mode: 'items', inputs: {}, ...bill })
+            }}
+            members={group.members}
+            meId={meId}
+            currency={currency}
+            onScan={() => setSheet('receipt')}
+          />
+          <PaidInSheet
+            open={sheet === 'paidIn'}
+            onClose={() => setSheet(null)}
+            value={foreign}
+            onChange={(next) => {
+              // Back to the group's currency: the keypad has the amount again.
+              if (!next && foreign) setAmount(centsToAmount(cents))
+              setPaidIn(next)
+            }}
+            currency={currency}
+            groupName={group.name}
+            date={date}
+            today={today}
+            amountCents={amountCents(amount)}
+          />
+        </>
+      ) : null}
+      <ReceiptSheet
+        open={sheet === 'receipt'}
+        onClose={() => setSheet(null)}
+        value={receipt}
+        onChange={setReceipt}
+        onFill={(scanned) => fill(scanned)}
+        onFillItems={target.kind === 'group' ? (scanned) => fill(scanned, true) : undefined}
+        today={today}
+      />
+      <RepeatSheet
+        open={sheet === 'repeat'}
+        onClose={() => setSheet(null)}
+        value={repeat}
+        onChange={setRepeat}
+        date={date}
+        today={today}
+        kicker={label}
+        leavesOut={leavesOut ? leavesOut.charAt(0).toUpperCase() + leavesOut.slice(1) : null}
+      />
+      <TagsSheet
+        open={sheet === 'tags'}
+        onClose={() => setSheet(null)}
+        tags={tags}
+        onChange={setTags}
+        months={[today.slice(0, 7), addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7)]}
+        kicker={description.trim() || 'This expense'}
+      />
+      <CategoriesSheet open={sheet === 'categories'} onClose={() => setSheet(null)} />
       {target.kind === 'friend' && friend ? (
         <FriendSplitSheet
           open={sheet === 'split'}
@@ -709,8 +928,7 @@ function AddExpenseScreenForm() {
         <View style={styles.categoryGrid}>
           {[
             ...CATEGORIES.map((c) => ({ key: c as string, category: c, customCategory: null })),
-            // Yours (made on the web, under Budget → Edit categories), and
-            // the expense's own if it's someone else's.
+            // Yours, and the expense's own if it's someone else's.
             ...[
               ...(customCategory && !ownCategories?.some((c) => c.id === customCategory.id) ? [customCategory] : []),
               ...(ownCategories ?? []),
@@ -738,6 +956,11 @@ function AddExpenseScreenForm() {
               </Pressable>
             )
           })}
+        </View>
+        <View style={styles.sheetActions}>
+          <Button wide variant="neutral" size="md" icon={Icons.tag} onPress={() => setSheet('categories')}>
+            Your categories
+          </Button>
         </View>
       </Sheet>
       <Sheet open={sheet === 'for'} onClose={() => setSheet(null)} label="Who it was for">
@@ -830,8 +1053,8 @@ function AddExpenseScreenForm() {
 }
 
 type Existing =
-  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; familyMember?: { id: string; name: string } | null; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
-  | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; split: FriendSplit; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
+  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; familyMember?: { id: string; name: string } | null; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
+  | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; split: FriendSplit; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
   | {
       kind: 'group'
       id: string
@@ -842,6 +1065,8 @@ type Existing =
       date: string
       currency?: undefined
       receiptId: string | null
+      tags: Array<string>
+      original: PaidIn | null
       saved: Parameters<typeof splitFromSaved>[0]
       paymentMethod?: PaymentMethod | null
       creditCardId?: string | null
@@ -879,6 +1104,7 @@ function useEditing(params: Params, editing: boolean): Existing | null {
       date: e.date,
       currency: e.currency,
       receiptId: e.receiptId ?? null,
+      tags: e.tags ?? [],
       split: { paidBy: e.paidBy, split: e.split, owedCents: e.owedCents ?? 0 },
       paymentMethod: e.paymentMethod ?? null,
       creditCardId: e.creditCardId ?? null,
@@ -894,12 +1120,14 @@ function useEditing(params: Params, editing: boolean): Existing | null {
       customCategory: groupExpense.customCategory,
       date: groupExpense.date,
       receiptId: groupExpense.receiptId,
+      tags: groupExpense.tags,
+      original: groupExpense.original,
       paymentMethod: groupExpense.paymentMethod,
       creditCardId: groupExpense.creditCardId,
       saved: {
         paidBy: groupExpense.paidBy,
         splitAmong: groupExpense.splitAmong,
-        split: groupExpense.split ? { mode: groupExpense.split.mode, inputs: groupExpense.split.inputs, owed: groupExpense.split.owed } : null,
+        split: groupExpense.split,
       },
     }
   }
@@ -1007,7 +1235,7 @@ function WhereSheet({
   )
 }
 
-const MODES: Array<{ value: GroupMode; label: string; hint: string }> = [
+const MODES: Array<{ value: Exclude<GroupMode, 'items'>; label: string; hint: string }> = [
   { value: 'equal', label: 'Equally', hint: 'Everyone ticked pays the same.' },
   { value: 'exact', label: 'Amounts', hint: 'Type what each person owes.' },
   { value: 'percent', label: '%', hint: 'Percentages that add up to 100.' },
@@ -1029,7 +1257,8 @@ function GroupSplitSheet({
   editing,
   stays,
   nights,
-  onItemByItem,
+  onItems,
+  onLetThemClaim,
 }: {
   open: boolean
   onClose: () => void
@@ -1046,14 +1275,16 @@ function GroupSplitSheet({
   stays: boolean
   /** Shares by nights stayed, when they can be told. */
   nights: Record<string, number> | null
+  /** Opens the bill's lines, to tick who had what. */
+  onItems: () => void
   /** Opens "Split a bill" instead, for the table to claim item by item. */
-  onItemByItem?: () => void
+  onLetThemClaim?: () => void
 }) {
   const colors = useColors()
   const order = members.map((m) => m.id)
   const owed = groupOwed(split, amountCents, order)
   const problem = groupSplitProblem(split, amountCents, order)
-  const mode = MODES.find((m) => m.value === split.mode)!
+  const mode = MODES.find((m) => m.value === split.mode)
   const me = members.find((m) => m.id === meId)
   // Your balance before this expense (without its old version when editing).
   const before =
@@ -1064,10 +1295,10 @@ function GroupSplitSheet({
   const after = before + effectFor(meId, split.payer, amountCents, owed)
 
   function setMode(next: GroupMode) {
-    onChange({ ...split, mode: next, inputs: next === 'equal' ? {} : seedInputs(next, order, amountCents) })
+    onChange({ ...split, mode: next, items: undefined, extraCents: undefined, inputs: next === 'equal' ? {} : seedInputs(next, order, amountCents) })
   }
-  function bump(id: string, by: number, min: number, max: number) {
-    const value = Math.min(max, Math.max(min, (split.inputs[id] ?? 0) + by))
+  function bump(id: string, by: number) {
+    const value = Math.min(99, Math.max(0, (split.inputs[id] ?? 0) + by))
     onChange({ ...split, inputs: { ...split.inputs, [id]: value } })
   }
   const name = (id: string) => (id === meId ? 'You' : (members.find((m) => m.id === id)?.name ?? ''))
@@ -1102,10 +1333,10 @@ function GroupSplitSheet({
         })}
       </ScrollView>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-        <Segmented value={split.mode} options={MODES} onChange={setMode} height={46} label="How to split" />
+        <Segmented value={split.mode as Exclude<GroupMode, 'items'>} options={MODES} onChange={setMode} height={46} label="How to split" />
         <View style={styles.hintRow}>
           <Sub style={styles.flex}>
-            {split.mode === 'equal' && stays ? 'On a trip, it starts with whoever was there that day.' : mode.hint}
+            {split.mode === 'equal' && stays ? 'On a trip, it starts with whoever was there that day.' : (mode?.hint ?? 'By the bill’s lines: who had what.')}
           </Sub>
           <Badge tone="accent">{`${owed.size} ${owed.size === 1 ? 'person' : 'people'}`}</Badge>
         </View>
@@ -1116,11 +1347,23 @@ function GroupSplitSheet({
             </Chip>
           </View>
         ) : null}
-        {onItemByItem && split.mode === 'equal' ? (
+        {split.mode === 'percent' ? (
           <View style={styles.hintRow}>
-            <Chip icon={Icons.receipt} tone="line" onPress={onItemByItem}>
-              Split item by item instead
+            <Chip icon={Icons.split} tone="accent" onPress={() => onChange({ ...split, inputs: seedInputs('percent', order, amountCents) })}>
+              Even out
             </Chip>
+          </View>
+        ) : null}
+        {split.mode === 'equal' || split.mode === 'items' ? (
+          <View style={styles.hintRow}>
+            <Chip icon={Icons.list} tone={split.mode === 'items' ? 'accent' : 'line'} onPress={onItems}>
+              {split.mode === 'items' ? 'Change the lines' : 'Split by item'}
+            </Chip>
+            {onLetThemClaim ? (
+              <Chip icon={Icons.link} tone="line" onPress={onLetThemClaim}>
+                Let them claim items
+              </Chip>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -1173,8 +1416,6 @@ function GroupSplitSheet({
               />
             )
           }
-          const isPercent = split.mode === 'percent'
-          const value = split.inputs[m.id] ?? 0
           return (
             <Row
               key={m.id}
@@ -1183,18 +1424,28 @@ function GroupSplitSheet({
               title={name(m.id)}
               titleSize={15}
               subtitle={
-                <Text weight={700} size={13} tabular color="muted">
-                  {money(share, currency)}
-                </Text>
+                split.mode === 'items' ? undefined : (
+                  <Text weight={700} size={13} tabular color="muted">
+                    {money(share, currency)}
+                  </Text>
+                )
               }
               end={
-                <View style={styles.rowEnd}>
-                  <StepButton icon={Icons.minus} label={`Less for ${name(m.id)}`} onPress={() => bump(m.id, isPercent ? -500 : -1, 0, isPercent ? 10_000 : 99)} />
-                  <Text weight={800} size={16} tabular align="center" style={{ width: 46 }}>
-                    {isPercent ? `${value / 100}%` : value}
+                split.mode === 'items' ? (
+                  <Text weight={800} size={15.5} tabular style={{ opacity: share > 0 ? 1 : 0.35 }}>
+                    {money(share, currency)}
                   </Text>
-                  <StepButton icon={Icons.plus} label={`More for ${name(m.id)}`} onPress={() => bump(m.id, isPercent ? 500 : 1, 0, isPercent ? 10_000 : 99)} />
-                </View>
+                ) : split.mode === 'percent' ? (
+                  <PercentBox bps={split.inputs[m.id] ?? 0} label={`Percent for ${name(m.id)}`} onChange={(bps) => onChange({ ...split, inputs: { ...split.inputs, [m.id]: bps } })} />
+                ) : (
+                  <View style={styles.rowEnd}>
+                    <StepButton icon={Icons.minus} label={`Less for ${name(m.id)}`} onPress={() => bump(m.id, -1)} />
+                    <Text weight={800} size={16} tabular align="center" style={{ width: 46 }}>
+                      {split.inputs[m.id] ?? 0}
+                    </Text>
+                    <StepButton icon={Icons.plus} label={`More for ${name(m.id)}`} onPress={() => bump(m.id, 1)} />
+                  </View>
+                )
               }
             />
           )
@@ -1316,38 +1567,6 @@ function FriendSplitSheet({
   )
 }
 
-/** A small money field: "₹ 1,240". */
-function AmountBox({ currency, cents, onChange, label }: { currency: Currency; cents: number; onChange: (cents: number) => void; label: string }) {
-  const colors = useColors()
-  const [text, setText] = useState(cents ? centsToAmount(cents) : '')
-  useEffect(() => {
-    if (amountCents(text) !== cents) setText(cents ? centsToAmount(cents) : '')
-    // Only when the value changes from outside.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cents])
-  return (
-    <View style={[styles.amountBox, { backgroundColor: colors.surface2 }]}>
-      <Text weight={700} size={16} color="faint">
-        {currencySymbol(currency)}
-      </Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={text}
-        onChangeText={(t) => {
-          const clean = cleanAmount(t)
-          setText(clean)
-          onChange(amountCents(clean))
-        }}
-        keyboardType="decimal-pad"
-        placeholder="0"
-        placeholderTextColor={colors.faint}
-        selectionColor={colors.accent}
-        style={[styles.amountBoxInput, { color: colors.text }]}
-      />
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   where: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 2 },
@@ -1374,6 +1593,4 @@ const styles = StyleSheet.create({
   preview: { marginHorizontal: 16, marginTop: 6, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 10 },
   sheetActions: { paddingHorizontal: 16, paddingTop: 12 },
   exactRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
-  amountBox: { width: 128, height: 44, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12 },
-  amountBoxInput: { flex: 1, textAlign: 'right', fontFamily: fonts.sans[800], fontSize: 16, padding: 0 },
 })

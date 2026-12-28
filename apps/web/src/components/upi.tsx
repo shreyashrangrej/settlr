@@ -13,32 +13,8 @@ import {
   DialogTrigger,
 } from '#/components/ui/dialog'
 import { formatMoney } from '@settlr/shared/format'
+import { upiLink } from '@settlr/shared/upi'
 import { cn } from '#/lib/utils'
-
-// Paying over UPI (India): a upi://pay link opens GPay, PhonePe, Paytm or
-// any UPI app with the payee and amount filled in. On a computer, the QR
-// code is the same link for a phone to scan. Only for INR.
-
-export function upiLink({
-  upiId,
-  name,
-  amountCents,
-  note,
-}: {
-  upiId: string
-  name: string
-  amountCents: number
-  note: string
-}) {
-  const params = new URLSearchParams({
-    pa: upiId,
-    pn: name,
-    am: (amountCents / 100).toFixed(2),
-    cu: 'INR',
-    tn: note.slice(0, 50),
-  })
-  return `upi://pay?${params.toString()}`
-}
 
 /**
  * "Pay with UPI": a link for phones and a QR code for computers. Record the
@@ -48,7 +24,7 @@ export function UpiPay({
   upiId,
   name,
   amountCents,
-  note = 'Settlr settle-up',
+  note,
   size = 'default',
 }: {
   upiId: string

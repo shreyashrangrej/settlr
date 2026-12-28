@@ -154,6 +154,7 @@ export function Badge({
   size = 'sm',
   bg,
   fg,
+  center = false,
 }: {
   children: ReactNode
   tone?: BadgeTone
@@ -161,6 +162,8 @@ export function Badge({
   size?: 'sm' | 'md' | 'lg'
   bg?: string
   fg?: string
+  /** In the middle of the row or column it's in, not at its start. */
+  center?: boolean
 }) {
   const colors = useColors()
   const tones: Record<BadgeTone, [string, string]> = {
@@ -174,7 +177,7 @@ export function Badge({
   const height = size === 'lg' ? 30 : size === 'md' ? 26 : 22
   const font = size === 'lg' ? 13.5 : size === 'md' ? 12.5 : 11.5
   return (
-    <View style={[styles.badge, { height, paddingHorizontal: size === 'sm' ? 8 : 11, backgroundColor: background }]}>
+    <View style={[styles.badge, center && styles.badgeCenter, { height, paddingHorizontal: size === 'sm' ? 8 : 11, backgroundColor: background }]}>
       {Icon ? <Icon color={color} size={font + 2} strokeWidth={2.4} /> : null}
       <Text weight={800} size={font} lineHeight={font + 3} color={color} numberOfLines={1} style={{ flexShrink: 1 }}>
         {children}
@@ -194,4 +197,5 @@ const styles = StyleSheet.create({
     gap: 4,
     borderRadius: 999,
   },
+  badgeCenter: { alignSelf: 'center' },
 })

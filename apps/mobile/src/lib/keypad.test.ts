@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { amountCents, centsToAmount, cleanAmount, displayAmount, pressKey, type Key } from './keypad'
+import { amountCents, centsToAmount, cleanAmount, displayAmount, isSum, pressKey, type Key } from './keypad'
 
 function type(keys: Array<Key>, start = '') {
   return keys.reduce(pressKey, start)
@@ -60,5 +60,31 @@ describe('the amount keypad', () => {
     expect(centsToAmount(124050)).toBe('1240.5')
     expect(centsToAmount(1205)).toBe('12.05')
     expect(amountCents(centsToAmount(1205))).toBe(1205)
+  })
+
+  it('works out sums, ÷ and × first', () => {
+    expect(amountCents(type(['5', '6', '+', '2', '8']))).toBe(84_00)
+    expect(amountCents(type(['1', '0', '0', '−', '2', '×', '3']))).toBe(94_00)
+    expect(amountCents(type(['1', '0', '÷', '4']))).toBe(2_50)
+    expect(isSum('56+28')).toBe(true)
+    expect(isSum('56')).toBe(false)
+  })
+
+  it('counts a sum that ends on a sign without it, and nothing or less as no amount', () => {
+    expect(amountCents('56+')).toBe(56_00)
+    expect(amountCents('5−8')).toBe(0)
+    expect(amountCents('5÷0')).toBe(0)
+  })
+
+  it('starts sums with a number, and a second sign replaces the first', () => {
+    expect(type(['+'])).toBe('')
+    expect(type(['5', '+', '×'])).toBe('5×')
+    expect(type(['5', '.', '+'])).toBe('5+')
+    expect(type(['5', '+', 'del'])).toBe('5')
+  })
+
+  it('keeps each number of a sum to two decimals, and groups each for display', () => {
+    expect(type(['1', '.', '2', '5', '9', '+', '.', '5', '.'])).toBe('1.25+0.5')
+    expect(displayAmount('5400+1200.5', true)).toBe('5,400+1,200.5')
   })
 })

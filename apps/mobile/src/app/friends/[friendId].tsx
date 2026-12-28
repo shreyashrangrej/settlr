@@ -5,20 +5,26 @@ import type { Currency } from '@settlr/shared/schemas'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
+import { FindChips, FindSheet } from '@/components/find-sheet'
 import { Icons } from '@/components/icons'
 import { openExpense, PaymentTile } from '@/components/ledger'
 import { ListScreen } from '@/components/list-screen'
 import { usePayRequest } from '@/components/pay-request'
+import { PaymentSheet, type FriendPayment } from '@/components/payment-sheet'
+import { pitchPro, usePlan } from '@/components/pro'
+import { Stats } from '@/components/stats'
 import { confirm, Sheet, SheetTitle, toast } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
 import { Card, Empty, Rise, Row, RowEnd, Skeleton, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
-import { Avatar, Badge, CategoryTile, Tile } from '@/components/tiles'
+import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles'
+import { UpiIdSheet } from '@/components/upi'
 import { useRun } from '@/lib/actions'
+import { byDate, findArgs, findKey, isFiltered, NO_FIND, type Find } from '@/lib/find'
 import { usePrefs } from '@/lib/prefs'
 import { firstName, groupBy, localIsoDate, money, monthName, shortDate, signedMoney } from '@/lib/format'
 import { useKept } from '@/lib/list'
@@ -32,18 +38,15 @@ export default function FriendScreen() {
   const router = useRouter()
   const { friendId = '' } = useLocalSearchParams<{ friendId: string }>()
   const [limit, setLimit] = useState(PAGE)
-  const [menu, setMenu] = useState(false)
+  const [sheet, setSheet] = useState<'menu' | 'find' | 'upi' | 'payment' | null>(null)
+  const [find, setFind] = useState<Find>(NO_FIND)
+  const [payment, setPayment] = useState<FriendPayment | null>(null)
+  const { pro } = usePlan()
   const friend = useQuery(api.friends.get, { friendId })
   const overview = useQuery(api.friends.overview, { friendId })
-  const loaded = useQuery(api.friends.entries, {
-    friendId,
-    q: '',
-    category: 'all',
-    paidBy: '',
-    sort: 'date',
-    order: 'desc',
-    limit,
-  })
+  const summary = useQuery(api.friends.summary, { friendId })
+  const { paidBy, ...args } = findArgs(find)
+  const loaded = useQuery(api.friends.entries, { friendId, ...args, paidBy: paidBy as '' | 'me' | 'friend', limit })
   const entries = useKept(loaded, friendId)
   const remind = useMutation(api.friends.remind)
   const settleEverything = useMutation(api.friends.settleEverything)
@@ -68,7 +71,33 @@ export default function FriendScreen() {
   const [main, ...others] = balances
   const [currency, cents] = main ?? [undefined, 0]
   const DirIcon = cents > 0 ? Icons.in : Icons.out
-  const canRemind = friend?.status === 'linked' && cents > 0 && (friend?.canRemindAt ?? 0) <= Date.now()
+  // Someone on Settlr gets a notification; anyone else an email (Pro).
+  const byEmail = friend?.status !== 'linked' && Boolean(friend?.email)
+  const canRemind = (friend?.status === 'linked' || byEmail) && cents > 0 && (friend?.canRemindAt ?? 0) <= Date.now()
+  const people = friend
+    ? [
+        { id: 'me', name: 'You', me: true },
+        { id: 'friend', name: friend.name, me: false },
+      ]
+    : undefined
+  const totals = summary?.totals ?? []
+  const lead = totals[0]
+  const count = totals.reduce((n, t) => n + t.count, 0)
+
+  function changeFind(next: Find) {
+    setFind(next)
+    if (findKey(next) !== findKey(find)) setLimit(PAGE)
+  }
+
+  async function sendReminder() {
+    if (!friend) return
+    if (byEmail && pro === false) {
+      pitchPro({ icon: Icons.mail, title: 'Email reminders come with Pro', body: `${first} isn’t on Settlr, so the reminder goes to ${friend.email}, with what they owe you.` })
+      return
+    }
+    const how = await run(() => remind({ friendId: friend.id }))
+    if (how) toast(how === 'email' ? `Reminder emailed to ${first}` : `Reminded ${first}`)
+  }
   const across = (Object.entries(overview?.totals ?? {}) as Array<[Currency, number]>).find(([c]) =>
     overview?.groups.some((g) => g.currency === c),
   )
@@ -82,15 +111,20 @@ export default function FriendScreen() {
       icon: Icons.layers,
     })
     if (!ok) return
-    const count = await run(() => settleEverything({ friendId: friend.id, currency: c, date: today }))
-    if (count) toast(`All square with ${first} · ${count === 1 ? '1 payment' : `${count} payments`} recorded`)
+    const paid = await run(() => settleEverything({ friendId: friend.id, currency: c, date: today }))
+    if (paid) toast(`All square with ${first} · ${paid === 1 ? '1 payment' : `${paid} payments`} recorded`)
   }
 
   const header = (
     <>
       <TopBar
         backLabel="Back to friends"
-        actions={<IconButton icon={Icons.more} label="Friend options" onPress={() => setMenu(true)} />}
+        actions={
+          <>
+            <IconButton icon={Icons.search} label="Find and sort" onPress={() => setSheet('find')} />
+            <IconButton icon={Icons.more} label="Friend options" onPress={() => setSheet('menu')} />
+          </>
+        }
       />
       {friend === undefined ? (
         <View style={styles.center}>
@@ -149,7 +183,6 @@ export default function FriendScreen() {
                   variant="contrast"
                   icon={Icons.swap}
                   style={styles.grow}
-                  disabled={!currency}
                   onPress={() => router.push({ pathname: '/settle', params: { kind: 'friend', id: friend.id, currency: currency ?? '' } })}
                 >
                   Settle up
@@ -164,52 +197,105 @@ export default function FriendScreen() {
                 </Button>
               </View>
               {cents > 0 && currency ? (
-                <Button
-                  size="md"
-                  variant="outline"
-                  icon={Icons.msg}
-                  wide
-                  style={{ marginTop: 8 }}
-                  accessibilityLabel={`Request ${money(cents, currency)} from ${friend.name}`}
-                  onPress={() => request.start({ kind: 'friend', friendId: friend.id }, friend.name, cents, currency)}
-                >
-                  Request on WhatsApp
-                </Button>
-              ) : null}
-              {canRemind ? (
-                <Button
-                  size="md"
-                  variant="outline"
-                  icon={Icons.bellRing}
-                  wide
-                  style={{ marginTop: 8 }}
-                  onPress={() => run(() => remind({ friendId: friend.id }), `Reminded ${first}`)}
-                >
-                  {`Remind ${first}`}
-                </Button>
+                <View style={[styles.buttons, { marginTop: 8 }]}>
+                  <Button
+                    size="md"
+                    variant="outline"
+                    icon={Icons.msg}
+                    style={styles.grow}
+                    accessibilityLabel={`Request ${money(cents, currency)} from ${friend.name}`}
+                    onPress={() => request.start({ kind: 'friend', friendId: friend.id }, friend.name, cents, currency)}
+                  >
+                    Request
+                  </Button>
+                  {canRemind ? (
+                    <Button
+                      size="md"
+                      variant="outline"
+                      icon={byEmail ? Icons.mail : Icons.bellRing}
+                      style={styles.grow}
+                      loading={pending}
+                      accessibilityLabel={byEmail ? `Remind ${first} by email` : `Remind ${first}`}
+                      onPress={sendReminder}
+                    >
+                      Remind
+                    </Button>
+                  ) : null}
+                </View>
               ) : null}
             </Card>
           </Rise>
 
+          {lead ? (
+            <Rise index={2}>
+              <Stats
+                items={[
+                  { label: 'Shared', value: money(lead.totalCents, lead.currency) },
+                  { label: 'Your share', value: money(lead.shareCents, lead.currency) },
+                  { label: 'Expenses', value: String(count) },
+                  { label: 'Average', value: money(Math.round(lead.totalCents / lead.count), lead.currency) },
+                ]}
+              />
+            </Rise>
+          ) : null}
+
           {across && overview && overview.groups.length > 0 ? (
             <Rise index={3}>
-              <Card onPress={everything} style={styles.across} accessibilityLabel="Settle everything">
-                <Tile hue="violet" size={40} radius={13} icon={Icons.layers} iconSize={18} />
-                <View style={styles.grow}>
-                  <Text weight={700} size={15}>
-                    Across everything
-                  </Text>
-                  <Sub numberOfLines={2}>
-                    With {overview.groups.map((g) => g.name).join(', ')}, {across[1] > 0 ? `${first} owes you ` : `you owe ${first} `}
-                    <Text weight={800} size={13} tabular color={across[1] > 0 ? colors.owed : colors.owe}>
-                      {money(across[1], across[0])}
+              <Card style={styles.across}>
+                <View style={styles.acrossHead}>
+                  <Tile hue="violet" size={40} radius={13} icon={Icons.layers} iconSize={18} />
+                  <View style={styles.grow}>
+                    <Text weight={700} size={15}>
+                      Across everything
                     </Text>
-                  </Sub>
+                    <Sub>
+                      {across[1] > 0 ? `${first} owes you ` : across[1] < 0 ? `You owe ${first} ` : 'It evens out'}
+                      {across[1] !== 0 ? (
+                        <Text weight={800} size={13} tabular color={across[1] > 0 ? colors.owed : colors.owe}>
+                          {money(across[1], across[0])}
+                        </Text>
+                      ) : null}
+                    </Sub>
+                  </View>
+                  <Button size="sm" variant="tonal" loading={pending} accessibilityLabel="Settle everything" onPress={everything}>
+                    Settle all
+                  </Button>
                 </View>
-                {pending ? null : <Icons.chevR color={colors.faint} size={18} />}
+                {balances.map(([c, v]) => (
+                  <AcrossRow
+                    key={c}
+                    leading={<Avatar id={friend.id} name={friend.name} size="xs" />}
+                    title="Just you two"
+                    cents={v}
+                    currency={c}
+                    onPress={() => router.push({ pathname: '/settle', params: { kind: 'friend', id: friend.id, currency: c } })}
+                  />
+                ))}
+                {overview.groups.map((g) => (
+                  <AcrossRow
+                    key={g.groupId}
+                    leading={<GroupTile id={g.groupId} name={g.name} size={30} radius={10} />}
+                    title={g.name}
+                    cents={g.cents}
+                    currency={g.currency}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/settle',
+                        params: {
+                          kind: 'group',
+                          id: g.groupId,
+                          from: g.cents > 0 ? g.them : g.me,
+                          to: g.cents > 0 ? g.me : g.them,
+                          amount: String(Math.abs(g.cents)),
+                        },
+                      })
+                    }
+                  />
+                ))}
               </Card>
             </Rise>
           ) : null}
+          <FindChips value={find} onChange={changeFind} people={people} />
         </>
       )}
 
@@ -220,12 +306,16 @@ export default function FriendScreen() {
       ) : entries.items.length === 0 ? (
         <Rise index={4} style={[styles.gutter, { marginTop: 20 }]}>
           <Card>
-            <Empty
-              title="Nothing here yet"
-              hint={`Add an expense with ${first} and we'll keep the balance.`}
-              action="Add expense"
-              onAction={() => router.push({ pathname: '/add', params: { kind: 'friend', id: friend.id } })}
-            />
+            {isFiltered(find) ? (
+              <Empty icon={Icons.search} title="Nothing matches" hint="Try other words, or take a filter off." />
+            ) : (
+              <Empty
+                title="Nothing here yet"
+                hint={`Add an expense with ${first} and we'll keep the balance.`}
+                action="Add expense"
+                onAction={() => router.push({ pathname: '/add', params: { kind: 'friend', id: friend.id } })}
+              />
+            )}
           </Card>
         </Rise>
       ) : (
@@ -239,12 +329,26 @@ export default function FriendScreen() {
       <ListScreen
         header={header}
         sections={
-          friend && entries
-            ? groupBy(entries.items, (e) => e.date.slice(0, 7)).map((m) => ({ key: m.key, title: monthName(m.key, today), items: m.items }))
-            : []
+          !friend || !entries
+            ? []
+            : !byDate(find)
+              ? [{ key: find.sort, items: entries.items }]
+              : groupBy(entries.items, (e) => e.date.slice(0, 7)).map((m) => ({ key: m.key, title: monthName(m.key, today), items: m.items }))
         }
         keyOf={(e) => e.id}
-        renderRow={(e) => (friend ? <EntryRow entry={e} friend={friend} today={today} /> : null)}
+        renderRow={(e) =>
+          friend ? (
+            <EntryRow
+              entry={e}
+              friend={friend}
+              today={today}
+              onPayment={(p) => {
+                setPayment(p)
+                setSheet('payment')
+              }}
+            />
+          ) : null
+        }
         footer={
           entries?.hasMore ? (
             <View style={[styles.gutter, { marginTop: 14 }]}>
@@ -255,7 +359,23 @@ export default function FriendScreen() {
           ) : undefined
         }
       />
-      {friend ? <FriendMenu open={menu} onClose={() => setMenu(false)} friend={friend} /> : null}
+      {friend ? (
+        <>
+          <FriendMenu open={sheet === 'menu'} onClose={() => setSheet(null)} friend={friend} onUpi={() => setSheet('upi')} />
+          <UpiIdSheet open={sheet === 'upi'} onClose={() => setSheet(null)} friend={friend} />
+          <PaymentSheet open={sheet === 'payment'} onClose={() => setSheet(null)} payment={payment} friend={{ name: friend.name, linked: friend.status === 'linked' }} />
+          <FindSheet
+            open={sheet === 'find'}
+            onClose={() => setSheet(null)}
+            where={friend.name}
+            value={find}
+            onChange={changeFind}
+            people={people}
+            count={loaded?.items.length}
+            hasMore={loaded?.hasMore}
+          />
+        </>
+      ) : null}
       {request.sheet}
     </View>
   )
@@ -263,8 +383,31 @@ export default function FriendScreen() {
 
 type Entry = FunctionReturnType<typeof api.friends.entries>['items'][number]
 
+/** One place you both owe or are owed in, which opens Settle up for it. */
+function AcrossRow({ leading, title, cents, currency, onPress }: { leading: ReactNode; title: string; cents: number; currency: Currency; onPress: () => void }) {
+  const colors = useColors()
+  return (
+    <Row
+      minHeight={48}
+      leading={leading}
+      title={title}
+      titleSize={14.5}
+      accessibilityLabel={`Settle up in ${title}: ${signedMoney(cents, currency)}`}
+      onPress={onPress}
+      end={
+        <View style={styles.row}>
+          <Text weight={800} size={14.5} tabular color={cents > 0 ? colors.owed : colors.owe}>
+            {signedMoney(cents, currency)}
+          </Text>
+          <Icons.chevR color={colors.faint} size={16} />
+        </View>
+      }
+    />
+  )
+}
+
 /** An expense or a payment in the ledger with a friend. */
-function EntryRow({ entry: e, friend, today }: { entry: Entry; friend: { id: string; name: string }; today: string }) {
+function EntryRow({ entry: e, friend, today, onPayment }: { entry: Entry; friend: { id: string; name: string }; today: string; onPayment: (payment: FriendPayment) => void }) {
   const colors = useColors()
   const router = useRouter()
   const answer = useMutation(api.friends.answerPayment)
@@ -297,6 +440,7 @@ function EntryRow({ entry: e, friend, today }: { entry: Entry; friend: { id: str
           )
         }
         end={<RowEnd label="payment" amount={money(e.amountCents, e.currency)} />}
+        onPress={e.canConfirm ? undefined : () => onPayment(e)}
       />
     )
   }
@@ -319,10 +463,12 @@ function FriendMenu({
   open,
   onClose,
   friend,
+  onUpi,
 }: {
   open: boolean
   onClose: () => void
-  friend: { id: Id<'friends'>; name: string; email: string | null; status: string | null; balances: Record<string, number> }
+  onUpi: () => void
+  friend: { id: Id<'friends'>; name: string; email: string | null; status: string | null; upiId: string | null; ownUpiId: string | null }
 }) {
   const colors = useColors()
   const router = useRouter()
@@ -363,6 +509,17 @@ function FriendMenu({
             }}
           />
         ) : null}
+        {/* Their own, set in their profile, wins over one typed here. */}
+        {friend.upiId === friend.ownUpiId ? (
+          <Row
+            minHeight={56}
+            leading={<Tile size={40} radius={13} icon={Icons.phone} iconSize={18} />}
+            title={friend.ownUpiId ? 'Change their UPI ID' : 'Add their UPI ID'}
+            subtitle={friend.ownUpiId ?? 'To pay them from Settle up'}
+            titleSize={15}
+            onPress={onUpi}
+          />
+        ) : null}
         <Row
           minHeight={56}
           leading={<Tile size={40} radius={13} bg={colors.oweSoft} fg={colors.owe} icon={Icons.trash} iconSize={18} />}
@@ -384,5 +541,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', paddingHorizontal: 20 },
   balance: { marginTop: 20, marginHorizontal: 16, padding: 18 },
   buttons: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  across: { marginTop: 12, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  across: { marginTop: 12, marginHorizontal: 16, paddingBottom: 6 },
+  acrossHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
 })

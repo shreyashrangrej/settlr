@@ -12,6 +12,37 @@ const dinner = {
   date: today(),
 }
 
+describe('a linked friend across groups', () => {
+  test('each group says who to record the payment between', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const bob = as(t, 'Bob')
+    const friendId = await alice.mutation(api.friends.create, { name: 'Bob', email: 'bob@example.com' })
+    const { requests } = await bob.query(api.notifications.list, {})
+    await bob.mutation(api.notifications.acceptRequest, { requestId: requests[0].id })
+    const groupId = await alice.mutation(api.groups.create, { name: 'Flat', currency: 'INR', members: ['Cara', 'Bob'] })
+    const token = await alice.mutation(api.groups.setLink, { groupId, link: 'invite', enabled: true })
+    await bob.mutation(api.groups.join, { token: token!, memberId: 'm3' })
+    await alice.mutation(api.groups.addExpense, {
+      groupId,
+      description: 'Rent',
+      amountCents: 3000,
+      paidBy: 'm1',
+      splitAmong: ['m1', 'm3'],
+      category: 'rent',
+      date: today(),
+    })
+
+    const { groups } = (await alice.query(api.friends.overview, { friendId }))!
+    expect(groups).toEqual([{ groupId, name: 'Flat', currency: 'INR', cents: 1500, me: 'm1', them: 'm3' }])
+    // Those ids record the payment that clears it.
+    await alice.mutation(api.groups.addPayment, { groupId, from: groups[0].them, to: groups[0].me, amountCents: 1500, date: today() })
+    expect((await alice.query(api.friends.overview, { friendId }))!.groups).toEqual([])
+    // Nobody else can read it.
+    expect(await as(t, 'Mallory').query(api.friends.overview, { friendId })).toBeNull()
+  })
+})
+
 describe('one-on-one balances', () => {
   test('an equal split: the payer absorbs the odd cent', async () => {
     const t = setup()

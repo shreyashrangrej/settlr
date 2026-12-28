@@ -3,14 +3,16 @@ import {
   computeSplit,
   equalSplit,
   friendEffect as effectOf,
+  itemisedSplit,
   otherOwes,
   splitProblem,
+  type SplitItem,
 } from '@settlr/shared/split'
 
 // The Add expense screen's split state and what it sends to Convex, kept
 // free of React so the rules are tested on their own (expense-form.test.ts).
 
-export type GroupMode = 'equal' | 'exact' | 'percent' | 'shares'
+export type GroupMode = 'equal' | 'exact' | 'percent' | 'shares' | 'items'
 
 export type GroupSplit = {
   payer: string
@@ -19,6 +21,32 @@ export type GroupSplit = {
   included: Array<string>
   /** Amounts: cents; %: basis points (1% = 100); Shares: counts. */
   inputs: Record<string, number>
+  /** By item: the bill's lines and who had each. */
+  items?: Array<SplitItem>
+  /** By item: tax, tip and service, or a discount when it's negative. */
+  extraCents?: number
+}
+
+/** A group expense paid in another currency: what was paid, and the rate to the group's. */
+export type PaidIn = { currency: Currency; amountCents: number; rate: number }
+
+/** What it comes to in the group's currency. */
+export function converted(paid: PaidIn) {
+  return Math.round(paid.amountCents * paid.rate)
+}
+
+/** An itemised bill's total: its lines plus tax and tip. */
+export function itemsTotal(items: Array<SplitItem>, extraCents: number) {
+  return items.reduce((sum, item) => sum + item.amountCents, 0) + extraCents
+}
+
+/** What's still missing from an itemised bill, or null. */
+export function itemsProblem(items: Array<SplitItem>, extraCents: number) {
+  if (items.length === 0) return 'Add the bill’s lines with their prices.'
+  if (items.some((item) => item.amountCents <= 0)) return 'Every line needs a price.'
+  if (items.some((item) => item.memberIds.length === 0)) return 'Every line needs at least one person.'
+  if (itemsTotal(items, extraCents) <= 0) return 'The discount is more than the bill.'
+  return null
 }
 
 export type FriendSplit = {
@@ -50,6 +78,7 @@ export function seedInputs(mode: GroupMode, memberIds: Array<string>, amountCent
 /** Who owes what for the split as it stands (member order kept). */
 export function groupOwed(split: GroupSplit, amountCents: number, order: Array<string>) {
   if (split.mode === 'equal') return equalSplit(amountCents, split.included, order)
+  if (split.mode === 'items') return itemisedSplit(split.items ?? [], split.extraCents ?? 0, order)
   return computeSplit(split.mode, amountCents, split.inputs, order)
 }
 
@@ -57,7 +86,7 @@ export function groupOwed(split: GroupSplit, amountCents: number, order: Array<s
 export function groupSplitProblem(split: GroupSplit, amountCents: number, order: Array<string>) {
   if (amountCents <= 0) return null
   const owed = groupOwed(split, amountCents, order)
-  return splitProblem(split.mode, amountCents, split.mode === 'equal' ? {} : split.inputs, owed)
+  return splitProblem(split.mode, amountCents, split.mode === 'equal' || split.mode === 'items' ? {} : split.inputs, owed)
 }
 
 /** What an expense does to one member's balance: paid minus their share. */
@@ -69,7 +98,7 @@ export function effectFor(memberId: string, payer: string, amountCents: number, 
 export function groupSplitLabel(split: GroupSplit, amountCents: number, order: Array<string>) {
   if (split.mode === 'equal') return `Equally · ${split.included.length}`
   const people = groupOwed(split, amountCents, order).size
-  const name = { exact: 'Amounts', percent: 'By %', shares: 'Shares' }[split.mode]
+  const name = { exact: 'Amounts', percent: 'By %', shares: 'Shares', items: 'By item' }[split.mode]
   return people ? `${name} · ${people}` : name
 }
 
@@ -107,6 +136,14 @@ export function groupArgs(common: Common, split: GroupSplit, order: Array<string
     return { ...base, splitAmong: order.filter((id) => split.included.includes(id)) }
   }
   const owed = groupOwed(split, common.amountCents, order)
+  if (split.mode === 'items') {
+    const items = (split.items ?? []).map((item) => ({ ...item, name: item.name.trim() || 'Item' }))
+    return {
+      ...base,
+      splitAmong: [...owed.keys()],
+      split: { mode: split.mode, items, ...(split.extraCents ? { extraCents: split.extraCents } : {}) },
+    }
+  }
   const inputs = Object.fromEntries(Object.entries(split.inputs).filter(([, v]) => v > 0))
   return {
     ...base,
@@ -134,6 +171,8 @@ export function splitFromSaved(
       mode: 'exact' | 'percent' | 'shares' | 'items'
       inputs?: Record<string, number>
       owed: Record<string, number>
+      items?: Array<SplitItem>
+      extraCents?: number
     } | null
   },
   memberIds: Array<string>,
@@ -141,9 +180,11 @@ export function splitFromSaved(
   if (!saved.split) {
     return { payer: saved.paidBy, mode: 'equal', included: saved.splitAmong, inputs: {} }
   }
-  // Itemised bills are edited line by line on the web; here they come back
-  // as the amounts each person owes.
   if (saved.split.mode === 'items') {
+    if (saved.split.items?.length) {
+      const { items, extraCents } = saved.split
+      return { payer: saved.paidBy, mode: 'items', included: memberIds, inputs: {}, items, extraCents }
+    }
     return { payer: saved.paidBy, mode: 'exact', included: memberIds, inputs: { ...saved.split.owed } }
   }
   return {

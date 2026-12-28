@@ -1,13 +1,17 @@
 import { ConvexError } from 'convex/values'
+import { isProMessage } from '@settlr/shared/pro'
+import { router } from 'expo-router'
 import { useState } from 'react'
 
 import { toast } from '@/components/overlay'
+import { Problem } from '@/lib/receipt-file'
 
 /** What went wrong, in words: the server's message, or a network hint. */
 export function errorText(error: unknown) {
   if (error instanceof ConvexError) {
     return typeof error.data === 'string' ? error.data : 'Something went wrong. Try again.'
   }
+  if (error instanceof Problem) return error.message
   if (error instanceof TypeError) return 'Can’t reach Settlr. Check your connection.'
   if (error instanceof Error) {
     // Convex wraps server errors as "[CONVEX M(...)] ... Uncaught ConvexError: <message>".
@@ -16,6 +20,15 @@ export function errorText(error: unknown) {
     return 'Something went wrong. Try again.'
   }
   return 'Something went wrong. Try again.'
+}
+
+/** Says what went wrong in a snackbar, with a way to Settlr Pro when that's what's missing. */
+export function toastError(error: unknown) {
+  const text = errorText(error)
+  toast(text, {
+    tone: 'bad',
+    action: isProMessage(text) ? { label: 'See Pro', onPress: () => router.push('/pro') } : undefined,
+  })
 }
 
 /**
@@ -31,7 +44,7 @@ export function useRun() {
       if (success) toast(success)
       return result
     } catch (error) {
-      toast(errorText(error), { tone: 'bad' })
+      toastError(error)
       return undefined
     } finally {
       setPending(false)

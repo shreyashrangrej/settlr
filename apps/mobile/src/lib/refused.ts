@@ -1,8 +1,9 @@
 import type { Category, Currency, CustomCategory } from '@settlr/shared/schemas'
 
-import type { FriendSplit, GroupSplit } from './expense-form'
+import type { FriendSplit, GroupSplit, PaidIn } from './expense-form'
 import type { PaymentMethod } from './payment-method'
 import type { Target } from './prefs'
+import type { Receipt } from './receipt-file'
 
 // Adding an expense closes the sheet at once and saves behind it. If the
 // server then refuses, the sheet opens again with everything that was typed
@@ -21,6 +22,9 @@ export type TypedExpense = {
   paymentMethod: PaymentMethod | null
   cardId: string | null
   forMember: { id: string; name: string } | null
+  tags: Array<string>
+  receipt: Receipt | null
+  paidIn: PaidIn | null
 }
 
 type Refused = { typed: TypedExpense; reason: string }

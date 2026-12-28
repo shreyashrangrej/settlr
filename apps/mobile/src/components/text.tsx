@@ -1,6 +1,8 @@
-import { Text as RNText, type TextProps as RNTextProps, type TextStyle } from 'react-native'
+import type { ComponentProps } from 'react'
+import { StyleSheet, Text as RNText, TextInput as RNTextInput, type TextProps as RNTextProps, type TextStyle } from 'react-native'
 
-import { fonts, useColors, type Colors, type FontWeight } from '@/theme'
+import { usePrefs } from '@/lib/prefs'
+import { fonts, fontStyle, useColors, type Colors, type FontWeight } from '@/theme'
 
 type ColorToken = Exclude<keyof Colors, 'hues'>
 
@@ -34,8 +36,9 @@ export function Text({
   ...props
 }: TextProps) {
   const colors = useColors()
+  const { font } = usePrefs()
   const base: TextStyle = {
-    fontFamily: (display ? fonts.display : fonts.sans)[weight],
+    ...fontStyle((display ? fonts.display : fonts.sans)[weight], font),
     fontSize: size,
     lineHeight: lineHeight ?? Math.round(size * (display ? 1.18 : 1.38)),
     color: color in colors ? (colors[color as ColorToken] as string) : color,
@@ -45,6 +48,13 @@ export function Text({
     includeFontPadding: false,
   }
   return <RNText {...props} style={[base, style]} />
+}
+
+/** React Native's input, in the font picked in Appearance. Use it in place of that one. */
+export function TextInput({ style, ...props }: ComponentProps<typeof RNTextInput>) {
+  const { font } = usePrefs()
+  const family = StyleSheet.flatten(style)?.fontFamily
+  return <RNTextInput {...props} style={typeof family === 'string' ? [style, fontStyle(family, font)] : style} />
 }
 
 /** The screen title: Bricolage 700, 32/38. */

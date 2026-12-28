@@ -105,10 +105,13 @@ describe('saved preferences', () => {
       reduceMotion: true,
       lastTarget: { kind: 'group', id: 'g1' },
       recentSearches: ['taxi', 'Rohan'],
+      accent: 'teal',
+      tone: 'warm',
+      font: 'inter',
     }
     expect(parsePrefs(JSON.stringify(saved))).toEqual(saved)
-    // Saved before search existed: no recent searches yet.
-    const { recentSearches: _, ...older } = saved
-    expect(parsePrefs(JSON.stringify(older)).recentSearches).toEqual([])
+    // Saved before search and the Pro looks existed.
+    const { recentSearches: _, accent: _a, tone: _t, font: _f, ...older } = saved
+    expect(parsePrefs(JSON.stringify(older))).toMatchObject({ recentSearches: [], accent: 'violet', tone: 'cool', font: 'manrope' })
   })
 })

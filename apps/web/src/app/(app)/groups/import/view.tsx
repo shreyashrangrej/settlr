@@ -14,7 +14,7 @@ import { Input } from '#/components/ui/input'
 import { Spinner } from '#/components/ui/spinner'
 import { SelectField } from '#/components/form-fields'
 import { formatMoney, plural } from '@settlr/shared/format'
-import { parseSplitwise, type SplitwiseImport } from '#/lib/splitwise'
+import { groupNameOf, parseSplitwise, type SplitwiseImport } from '@settlr/shared/splitwise'
 import { api } from '@settlr/backend/convex/_generated/api'
 
 export function ImportView() {
@@ -32,15 +32,7 @@ export function ImportView() {
     try {
       const result = parseSplitwise(await file.text())
       setParsed(result)
-      // Splitwise names exports like "Flat_4B_2026-11-26_export.csv".
-      setName(
-        file.name
-          .replace(/\.csv$/i, '')
-          .replace(/[_\s-]*(\d{4}-\d{2}-\d{2}[_\s-]*)?export$/i, '')
-          .replace(/_+/g, ' ')
-          .trim()
-          .slice(0, 60),
-      )
+      setName(groupNameOf(file.name))
     } catch (err) {
       setReadError(err instanceof Error ? err.message : 'Couldn’t read that file.')
     }

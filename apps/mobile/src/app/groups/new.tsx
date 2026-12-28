@@ -3,7 +3,7 @@ import { CURRENCIES, createGroupInput, type Currency } from '@settlr/shared/sche
 import { useMutation, useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -14,7 +14,7 @@ import { Icons } from '@/components/icons'
 import { SheetPage } from '@/components/overlay'
 import { StatusBarScrim, TopBar } from '@/components/screen'
 import { Rise, Row } from '@/components/surfaces'
-import { Label, Sub, Text } from '@/components/text'
+import { Label, Sub, Text, TextInput } from '@/components/text'
 import { Avatar, Badge, Tile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
 import { currencySymbol, firstName, toneFor } from '@/lib/format'
@@ -154,7 +154,7 @@ function NewGroupScreenForm() {
             leading={<Avatar name={me.name || me.email} me size="sm" />}
             title="You"
             titleSize={15}
-            end={<Badge>always in</Badge>}
+            end={<Badge center>always in</Badge>}
           />
           {members.map((m, i) => (
             <Row
@@ -235,6 +235,11 @@ function NewGroupScreenForm() {
           </View>
         ) : null}
         <Sub style={styles.note}>Members can be just names: they don't need a Settlr account. Type someone's email to invite them; they join from their notifications.</Sub>
+        <View style={{ alignItems: 'flex-start', paddingHorizontal: 20, paddingTop: 14 }}>
+          <Chip tone="line" icon={Icons.fileUp} onPress={() => router.replace('/import')}>
+            Import from Splitwise
+          </Chip>
+        </View>
         {error ? (
           <Text weight={600} size={14} color="owe" style={styles.note} accessibilityRole="alert">
             {error}

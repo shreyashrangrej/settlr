@@ -1,7 +1,7 @@
 import { api } from '@settlr/backend/convex/_generated/api'
 import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import { isPending } from '@settlr/backend/optimistic'
-import { FIRST_BILL } from '@settlr/shared/cards'
+import { FIRST_BILL, LAST_BILL } from '@settlr/shared/cards'
 import { useMutation, useQuery } from 'convex/react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -83,7 +83,7 @@ export default function CardScreen() {
             <View style={styles.billRow}>
               <IconButton icon={Icons.chevL} label="Previous bill" size={34} iconSize={17} onPress={() => setOffset((o) => o - 1)} disabled={offset <= FIRST_BILL} />
               <Label>{billTitle(at)}</Label>
-              <IconButton icon={Icons.chevR} label="Next bill" size={34} iconSize={17} onPress={() => setOffset((o) => o + 1)} disabled={offset >= 0} />
+              <IconButton icon={Icons.chevR} label="Next bill" size={34} iconSize={17} onPress={() => setOffset((o) => o + 1)} disabled={offset >= LAST_BILL} />
             </View>
             <Text
               display
@@ -125,7 +125,13 @@ export default function CardScreen() {
               <Empty
                 icon={Icons.card}
                 title="Nothing on this bill"
-                hint={at === 0 ? 'Pick this card under “Paid with” when you add an expense you paid for.' : 'Nothing was paid with this card then.'}
+                hint={
+                  at === 0
+                    ? 'Pick this card under “Paid with” when you add an expense you paid for.'
+                    : at > 0
+                      ? 'Expenses with a future date land on the bill they’ll be charged to.'
+                      : 'Nothing was paid with this card then.'
+                }
                 action={at === 0 ? 'Add expense' : undefined}
                 onAction={add}
               />

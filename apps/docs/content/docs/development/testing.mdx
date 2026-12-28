@@ -93,6 +93,10 @@ role and label (`getByRole`, `getByLabel`), and scope them to
 `getByRole('main')` or the `dialog`, since the top bar repeats some
 buttons ("Add expense" is also the "New" menu).
 
+`e2e/admin.ts` does what a user can't: `givePro(email)` turns Settlr Pro on
+(or off, with `false`), and `receiveEmail(email, { from, subject, text })`
+forwards an email to the account's inbox address.
+
 `e2e/speed.spec.ts` keeps the app quick without a stopwatch, which would
 make for flaky tests: it checks what's on screen while the server doesn't
 answer, and how often a page asks it for something.
@@ -106,6 +110,9 @@ start the test server once and leave it running; `pnpm test:e2e` reuses it:
 pnpm --filter web e2e:server             # production build
 E2E_DEV=1 pnpm --filter web e2e:server   # next dev: starts at once, compiles pages on first visit
 ```
+
+If something else has port 3100, set `E2E_WEB_PORT` (for the server and the
+tests) to move the web app.
 
 Restart it after changing `convex/` (it deploys once, at start) and, for a
 production build, after changing the app.
@@ -125,7 +132,8 @@ The Android app (`apps/mobile`) has two kinds of tests of its own.
 logic the screens use: Home's sums of balances, Add expense's splits and the
 arguments it sends to Convex, the amount keypad, money and date formatting,
 the guessed category, the saved settings, the version numbers, the family
-totals, credit card bills and the saved last balances.
+totals, credit card bills, tags, repeats, find and sort, the Splitwise
+import, UPI links and QR codes, and the saved last balances.
 
 **Browser tests**, `apps/mobile/e2e/*.spec.ts` (Playwright), run the app's
 own screens, built for the web with `react-native-web`, in Chromium at a

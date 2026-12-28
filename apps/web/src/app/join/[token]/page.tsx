@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 
 import { LoginForm } from '#/components/login-form'
+import { OpenInApp } from '#/components/open-in-app'
 import { getAuthSession } from '#/server/auth.server'
 import { JoinView } from './view'
 
@@ -19,6 +20,7 @@ export default async function JoinPage({ params }: Props) {
         <p className="text-center text-sm text-muted-foreground">
           You’ve been invited to a group on Settlr. Sign in to join it.
         </p>
+        <OpenInApp path={`/join/${token}`} />
         <LoginForm next={`/join/${token}`} />
       </div>
     )

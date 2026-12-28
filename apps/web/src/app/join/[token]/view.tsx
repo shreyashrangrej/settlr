@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { Users } from 'lucide-react'
 
 import { PersonAvatar, useAction } from '#/components/ledger'
+import { OpenInApp } from '#/components/open-in-app'
 import { useAppRouter } from '#/components/navigation-progress'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
@@ -98,6 +99,7 @@ export function JoinView({ token }: { token: string }) {
             {join.pending && <Spinner />}
             Join group
           </Button>
+          <OpenInApp path={`/join/${token}`} />
         </CardContent>
       </Card>
     </div>

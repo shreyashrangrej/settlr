@@ -125,6 +125,9 @@ export const overview = query({
       name: string
       currency: Doc<'groups'>['currency']
       cents: number
+      // Your member id there and theirs, to record that payment.
+      me: string
+      them: string
     }> = []
     if (friend.linkedUserId) {
       for (const group of await myGroups(ctx, userId)) {
@@ -137,7 +140,7 @@ export const overview = query({
           if (s.from === me && s.to === them) cents -= s.amountCents
         }
         if (cents !== 0) {
-          groups.push({ groupId: group._id, name: group.name, currency: group.currency, cents })
+          groups.push({ groupId: group._id, name: group.name, currency: group.currency, cents, me, them })
         }
       }
     }

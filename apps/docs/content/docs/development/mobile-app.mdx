@@ -22,27 +22,28 @@ a violet **+** in the middle, **Friends** and **Spending**.
 | --- | --- | --- |
 | Welcome, Sign in, Verify | `welcome`, `sign-in`, `verify` | Google, or an email code |
 | Home | `(tabs)/index` | Asks a new account its name; the Ask bar (opens the assistant), the overall balance, Settle next, balances, this month's share against the budget, upcoming bills, recent expenses |
-| Groups, a group, its balances | `(tabs)/groups`, `groups/[groupId]`, `groups/[groupId]/balances` | Group cards and archived groups; a group's expenses by day, your balance, trip budget, the trip card (day N of M and each day's spending, `api.trips.daily`), bills being claimed, members, archive and delete; members' balances, the settle-up plan with Record, reminders and **Request** (a pay link on WhatsApp, `components/pay-request.tsx`), Share plan on WhatsApp, recent payments to confirm |
+| Groups, a group, its balances | `(tabs)/groups`, `groups/[groupId]`, `groups/[groupId]/balances` | Group cards and archived groups; a group's expenses by day, your balance, trip budget, the trip card (day N of M and each day's spending, `api.trips.daily`), bills being claimed, members, find and sort, invite and read-only links, a group budget, CSV export, archive and delete; members' balances, the settle-up plan with Record, reminders and **Request** (a pay link on WhatsApp, `components/pay-request.tsx`), Share plan on WhatsApp, payments to confirm or delete |
+| Edit group, Insights, Activity | `groups/[groupId]/edit`, `/insights`, `/activity` | Name, currency (until there are expenses) and members, linked to friends (`groups.update`); totals by category, month and member (Pro); who did what (`groups.activity`) |
+| Join a group | `join/[token]` | An invite link (`groups.invite`, `groups.join`). Opened signed out, it waits in `lib/links.ts` (`afterSignIn`) until after sign-in |
 | Trip dates, Trip Wrapped | `groups/[groupId]/trip`, `groups/[groupId]/wrapped` | The owner's first and last day and each member's arrival and leaving (`groups.update`); the look back (`api.trips.wrapped`), shared to WhatsApp |
 | Split a bill, a bill | `bill/new`, `bill/[token]` | A group bill's items and tax or tip, shared as a link (`bills.create`); the table claims items (pick who you're claiming for to pass the phone round), the link to share, Save as expense once every item is claimed, Delete |
 | New group | `groups/new` | Name, currency, members (from friends too), optional trip dates |
-| Friends, a friend, Add friend | `(tabs)/friends`, `friends/[friendId]`, `friends/new` | Totals, friend requests, open and settled friends; the ledger by month, Settle up, Remind, Request on WhatsApp, Across everything, payment confirmations |
-| Add expense | `add` | Amount first on a keypad; where it goes (personal, a friend, a group), description with a guessed category, date, who paid and how it's split (equally, amounts, %, shares for groups; equally, in full or an amount with a friend), who a personal expense was for (family members), currency, and how it was paid (the **Paid with** chip, `lib/payment-method.ts`; shown as a badge on the expense screen and on payment rows). Suggestions from past descriptions (`api.habits.suggest`) fill the category, and from the same place the payer and split; on a trip the split starts with whoever was there that day, and Shares has **By nights stayed** (`lib/trip.ts`). Also edits (`?edit=<id>`) |
-| Settle up, Settled | `settle`, `settled` | A sheet with who pays whom, full balance or part, date, note, how it was paid (Cash, UPI or Card chips), Pay with UPI, and Slide to record; then the check and the balance before and after |
+| Friends, a friend, Add friend | `(tabs)/friends`, `friends/[friendId]`, `friends/new` | Totals, friend requests, open and settled friends; the ledger by month, stats, find and sort, Settle up, Remind (by email too, Pro), Request on WhatsApp, Across everything (settle one row or all of them), payments to confirm, change or delete, their UPI ID |
+| Add expense | `add` | Amount first on a keypad; where it goes (personal, a friend, a group), description with a guessed category, date, who paid and how it's split (equally, amounts, %, shares for groups; equally, in full or an amount with a friend), who a personal expense was for (family members), currency (in a group, another one with a rate), who had each line (`ItemsSheet`), sums on the keypad, a receipt (`ReceiptSheet`, attached or read by `api.scan.receipt`), repeating, tags, your own categories, and how it was paid (the **Paid with** chip, `lib/payment-method.ts`; shown as a badge on the expense screen and on payment rows). Suggestions from past descriptions (`api.habits.suggest`) fill the category, and from the same place the payer and split; on a trip the split starts with whoever was there that day, and Shares has **By nights stayed** (`lib/trip.ts`). Also edits (`?edit=<id>`) |
+| Settle up, Settled | `settle`, `settled` | A sheet with who pays whom, full balance or part, date, note, how it was paid (Cash, UPI or Card chips), currency with a friend, Pay with UPI or its QR code (`lib/qr.ts`), and Slide to record; then the check and the balance before and after |
+| Receipt | `receipt` | An expense's receipt on black, with pinch and double tap to zoom (`lib/zoom.ts`), share, and Replace or remove. PDFs open in the browser |
 | Expense | `expense` | One expense of any kind: paid by, the split, the receipt, comments (groups), Edit, and Delete with Undo |
-| Spending, Budget | `(tabs)/spending`, `budget` | The month (Everything or Personal), the budget ring, where it went, by category, tags, the month's list; the monthly budget and category limits per currency |
+| Spending, Budget | `(tabs)/spending`, `budget` | The month (Everything or Personal), the budget ring, where it went, by category, tags, the month's list with find and sort, past months, and tiles to the four below; the monthly budget and category limits per currency |
+| Recurring, Recap, Receipt inbox, Trash | `recurring`, `recap`, `inbox`, `trash` | What repeats and the next 30 days, pause and stop; a month in review; the forwarding address and its drafts (Pro); deleted expenses to restore or delete for good |
 | Family, a family member, Add family member | `family/index`, `family/[memberId]`, `family/new` | Settlr Pro, from the Family card on Spending: the month's total and each person's (`api.family.overview`; on Free, a link to `/pro` on the website); a person's month and expenses, Add expense (`add?kind=personal&for=<id>`), Edit and Remove; the add/edit sheet (`?id=` edits). Add expense's **For** chip tags a personal expense (`familyMemberId`); `lib/family.ts` has the totals |
 | Credit cards, a card, Add a credit card | `cards/index`, `cards/[cardId]`, `cards/new` | From the Credit cards card on Spending (`api.creditCards.nextBills`): each card's next bill so far, its limit and the last bill while it's due (`api.creditCards.overview`); a card's bills, stepped through with the arrows (`api.creditCards.statement`), Add expense (`add?kind=personal&card=<id>`), Edit and Remove; the add/edit sheet (`?id=` edits). Add expense's **Paid with** sheet lists your cards when you paid (`creditCardId`), and the expense screen names the card; `lib/cards.ts` has the labels, dates and which card to send |
 | Search | `search` | Universal search (`api.search.everything`), from the search button on each tab: people and groups as cards, expenses by month, All/Expenses/Groups/People chips, "Ask the assistant" (`assistant?prompt=`); before typing, recent searches (`prefs.recentSearches`, `lib/search.ts`) and quick actions |
-| Notifications, Profile, Assistant | `notifications`, `profile`, `assistant` | Requests and notifications (read on leaving); name, default currency, appearance, reduce motion, haptics, UPI id, weekly digest, the MCP connector URL, sign out; the chat |
+| Notifications, Profile, Assistant | `notifications`, `profile`, `assistant` | Requests and notifications (read on leaving); name, default currency, categories, haptics, UPI id, weekly digest, export, sign out; the chat and saved chats (`api.chats`) |
+| Settlr Pro | `pro` | Prices, what's in it, and Dodo's checkout and portal in the browser. `components/pro.tsx` has `usePlan()`, `ProBadge` and `pitchPro()`, the sheet a Pro feature shows on Free |
+| Appearance, Connected apps, Import | `appearance`, `apps`, `import` | Theme, and with Pro the accent, tone and font (`theme/palette.ts`; Inter and Figtree load when picked, `lib/fonts.ts`); the MCP connector URL and connected apps; a Splitwise CSV into a group (`@settlr/shared/splitwise`) |
 
-Not built yet (they're in the mockups): attaching and scanning receipts
-(the app shows them; a bill split item by item is typed in by hand), another currency with a rate,
-recurring expenses, the monthly recap, the receipt inbox, the trash list,
-invite links, group insights and activity, Splitwise import, CSV export and
-saved chats. The web app has all of them. The
-[user guide's Android page](/docs/guide/android) lists them for people
-using the app.
+The mockups of the screens added in this round are in
+`design/android-redesign/missing-features.html`.
 
 ## What keeps it quick
 
@@ -182,14 +183,30 @@ Actions secrets; without them it keeps the Expo template's public debug
 key, which is unsafe to hand out. A signed build opens Google sign-in through the
 `settlr://` scheme, which the backend always trusts.
 
+## Open the website's links in the app
+
+Join and bill links (`https://settlr.entapex.com/join/…` and `/bill/…`) have
+`intentFilters` in `app.json`. Android opens them in the app by itself only
+once the site vouches for it at `/.well-known/assetlinks.json`, which lists
+the release key's SHA-256 fingerprint from `ANDROID_CERT_SHA256`
+([Environment variables](/docs/development/environment#web-app)). Until then
+links open in the browser, and the join page has an **Open in the Settlr
+app** button (`settlr://join/<token>`).
+
+<Callout type="warn" title="Make a release key first">
+  Never put the public debug key's fingerprint there: anyone can sign an app
+  with it, and Android would hand that app the site's links. Phones with a
+  debug-signed APK have to uninstall it once to move to the release key.
+</Callout>
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `src/app/` | Expo Router routes (the table above). `_layout.tsx` loads the fonts and saved settings, wraps everything in the Convex and Better Auth provider, guards the signed-in routes, and renders the snackbar and confirm dialog hosts |
-| `src/components/` | `text` (`Text`, `Title`, `Headline`, `Sub`, `Label`), `button` (`Button`, `IconButton`, `usePressScale`), `controls` (`Chip`, `ChipRow`, `Segmented`, `Switch`, `Checkbox`, `Field`, `StepButton`), `surfaces` (`Card`, `Row`, `Rows`, `RowEnd`, `Section`, `DayHeading`, `Rise`, `Bar`, `Skeleton`, `Empty`), `tiles` (`Avatar`, `AvatarStack`, `Tile`, `GroupTile`, `CategoryTile`, `Badge`), `overlay` (`Sheet`, `SheetPage`, `toast()`, `confirm()`), `screen` (`Screen`, `StatusBarScrim`, `TabHeader`, `TopBar`), `tab-bar`, `keypad`, `slider` (Slide to record), `ring`, `ledger` (expense and balance rows shared by screens), `share-sheet` (`ShareSheet`: a message to send on WhatsApp, share or copy), `pay-request` (`usePayRequest`), `date-field` (`DateField`: Android's date picker, a YYYY-MM-DD field on the web build), `icons` (Lucide) |
-| `src/theme/` | The Tally tokens for light and dark (`tokens.ts`: colours, label hues, radii, fonts), `useColors()`, `useIsDark()`, `useReduceMotion()` |
-| `src/lib/` | Plain logic with unit tests beside it: `balances.ts` (Home's sums), `expense-form.ts` (Add expense's splits and what it sends), `trip.ts` (the trip card's heading, a split that follows stay dates, nights stayed), `bill.ts` (a typed bill's items and what's wrong with it), `payment-method.ts` (the Paid with chip's wording, and when an edit sends it), `keypad.ts`, `format.ts`, `category.ts` (the guessed category, and `categoryLook`: a category's name, hue and icon, custom ones included, with one this version doesn't know shown as Other), `prefs.ts` (settings kept on the phone); plus `convex.ts`, `auth-client.ts`, `me.ts`, `actions.ts` (`useRun`, `errorText`), `haptics.ts` |
+| `src/components/` | `text` (`Text`, `Title`, `Headline`, `Sub`, `Label`), `button` (`Button`, `IconButton`, `usePressScale`), `controls` (`Chip`, `ChipRow`, `Segmented`, `Switch`, `Checkbox`, `Field`, `StepButton`), `surfaces` (`Card`, `Row`, `Rows`, `RowEnd`, `Section`, `DayHeading`, `Rise`, `Bar`, `Skeleton`, `Empty`), `tiles` (`Avatar`, `AvatarStack`, `Tile`, `GroupTile`, `CategoryTile`, `Badge`), `overlay` (`Sheet`, `SheetPage`, `toast()`, `confirm()`), `screen` (`Screen`, `StatusBarScrim`, `TabHeader`, `TopBar`), `tab-bar`, `keypad`, `slider` (Slide to record), `ring`, `ledger` (expense and balance rows shared by screens), `share-sheet` (`ShareSheet`: a message to send on WhatsApp, share or copy), `pay-request` (`usePayRequest`), `find-sheet` (`FindSheet`, `FindChips`), `export-sheet`, `stats`, `month-nav`, `category-bars`, `donut`, `upi` (`UpiQrSheet`, `UpiIdSheet`), `pro`, `date-field` (`DateField`: Android's date picker, a YYYY-MM-DD field on the web build), `icons` (Lucide) |
+| `src/theme/` | The Tally tokens for light and dark (`tokens.ts`: colours, label hues, radii, fonts), each accent and base tone (`palette.ts`), `useColors()`, `useIsDark()`, `useReduceMotion()` |
+| `src/lib/` | Plain logic with unit tests beside it: `balances.ts` (Home's sums), `expense-form.ts` (Add expense's splits and what it sends), `trip.ts` (the trip card's heading, a split that follows stay dates, nights stayed), `bill.ts` (a typed bill's items and what's wrong with it), `payment-method.ts` (the Paid with chip's wording, and when an edit sends it), `keypad.ts`, `format.ts`, `find.ts` (what a list is narrowed to), `group.ts` (editing members, activity lines), `recap.ts`, `repeat.ts`, `tags.ts`, `receipt.ts`, `assistant.ts` (saved chats, what an edit changed), `files.ts` (sharing and saving files), `category.ts` (the guessed category, and `categoryLook`: a category's name, hue and icon, custom ones included, with one this version doesn't know shown as Other), `prefs.ts` (settings kept on the phone); plus `convex.ts`, `auth-client.ts`, `me.ts`, `actions.ts` (`useRun`, `errorText`), `haptics.ts` |
 
 Imports use the `@/` alias for `apps/mobile/src`.
 
@@ -209,7 +226,7 @@ Imports use the `@/` alias for `apps/mobile/src`.
   Android ignores `fontWeight` for custom fonts, so `Text` picks the
   Manrope (or, with `display`, Bricolage Grotesque) family per weight
   (500, 600, 700, 800); `tabular` turns on tabular figures for amounts.
-- **Settings on the phone** (appearance, default currency, haptics, reduce
+- **Settings on the phone** (theme, accent, tone and font, default currency, haptics, reduce
   motion, where the last expense went) are in `src/lib/prefs.ts`, saved in
   secure storage. Account settings (UPI id, digest) go through
   `api.profiles`.

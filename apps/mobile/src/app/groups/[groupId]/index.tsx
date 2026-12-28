@@ -6,13 +6,19 @@ import { tripDay } from '@settlr/shared/trip'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useState } from 'react'
-import { Animated, Pressable, StyleSheet, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, IconButton, usePressScale } from '@/components/button'
+import { AmountSheet } from '@/components/amount-sheet'
 import { Chip, ChipRow } from '@/components/controls'
-import { Icons } from '@/components/icons'
+import { ExportSheet } from '@/components/export-sheet'
+import { FindChips, FindSheet } from '@/components/find-sheet'
+import { GroupLinksSheet } from '@/components/group-links'
+import { Icons, type IconComponent } from '@/components/icons'
+import { pitchPro, ProBadge, usePlan } from '@/components/pro'
+import { Stats } from '@/components/stats'
 import { ripple } from '@/components/ripple'
 import { effectOf, openExpense } from '@/components/ledger'
 import { ListScreen } from '@/components/list-screen'
@@ -22,11 +28,13 @@ import { Bar, Card, Empty, Rise, Row, RowEnd, Rows, Skeleton, SkeletonRows } fro
 import { Label, Sub, Text, Title } from '@/components/text'
 import { AvatarStack, CategoryTile, GroupTile, Tile } from '@/components/tiles'
 import { useRun } from '@/lib/actions'
+import { byDate, findArgs, findKey, isFiltered, NO_FIND, type Find } from '@/lib/find'
+import { budgetIdeas } from '@/lib/group'
 import { dayHeading, firstName, groupBy, localIsoDate, money, shortDate } from '@/lib/format'
 import { useKept } from '@/lib/list'
 import { isTrip, tripHeadline } from '@/lib/trip'
 import { tick } from '@/lib/haptics'
-import { useColors } from '@/theme'
+import { useColors, type Hue } from '@/theme'
 
 const PAGE = 50
 
@@ -36,18 +44,38 @@ export default function GroupScreen() {
   const insets = useSafeAreaInsets()
   const { groupId = '' } = useLocalSearchParams<{ groupId: string }>()
   const [limit, setLimit] = useState(PAGE)
-  const [menu, setMenu] = useState(false)
+  const [sheet, setSheet] = useState<'menu' | 'find' | 'links' | 'budget' | 'export' | null>(null)
+  const [find, setFind] = useState<Find>(NO_FIND)
+  const { pro } = usePlan()
   const group = useQuery(api.groups.get, { groupId })
   const loaded = useQuery(api.groups.expenses, {
     groupId,
-    q: '',
-    category: 'all',
-    paidBy: '',
-    sort: 'date',
-    order: 'desc',
+    ...findArgs(find),
     limit,
   })
+  // Kept while a filter's rows load, so the page doesn't jump under the sheet.
   const list = useKept(loaded, groupId)
+  const filtered = isFiltered(find)
+  const people = group?.members.map((m) => ({ id: m.id as string, name: m.name, me: m.id === group.meMemberId }))
+
+  function changeFind(next: Find) {
+    setFind(next)
+    if (findKey(next) !== findKey(find)) setLimit(PAGE)
+  }
+
+  /** Only the owner sets the budget, and only with Pro. */
+  function openBudget() {
+    if (pro === false && !group?.budgetCents) {
+      setSheet(null)
+      pitchPro({ icon: Icons.piggy, title: 'Group budgets come with Pro', body: 'Set a limit for the whole group and see what’s left as everyone adds expenses.' })
+    } else setSheet('budget')
+  }
+
+  function openInsights() {
+    if (pro === false) {
+      pitchPro({ icon: Icons.chart, title: 'Insights come with Pro', body: 'Where the group’s money goes, who pays most, and how spending moves month to month.' })
+    } else router.push(`/groups/${groupId}/insights`)
+  }
   const today = localIsoDate()
   const fab = usePressScale()
 
@@ -78,7 +106,12 @@ export default function GroupScreen() {
     <>
       <TopBar
         backLabel="Back to groups"
-        actions={<IconButton icon={Icons.more} label="Group options" onPress={() => setMenu(true)} />}
+        actions={
+          <>
+            <IconButton icon={Icons.search} label="Find and sort" onPress={() => setSheet('find')} />
+            <IconButton icon={Icons.more} label="Group options" onPress={() => setSheet('menu')} />
+          </>
+        }
       />
       {group === undefined ? (
         <View style={styles.headLoading}>
@@ -94,7 +127,13 @@ export default function GroupScreen() {
             <GroupTile id={group.id} name={group.name} size={64} radius={22} />
             <View style={styles.grow}>
               <Title numberOfLines={2}>{group.name}</Title>
-              <View style={styles.meta}>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Members: ${group.members.map((m) => (m.id === group.meMemberId ? 'you' : m.name)).join(', ')}`}
+                hitSlop={8}
+                onPress={() => router.push(`/groups/${group.id}/balances`)}
+                style={styles.meta}
+              >
                 <AvatarStack
                   ring={colors.bg}
                   people={group.members.map((m) => ({ id: m.id, name: m.name, me: m.id === group.meMemberId }))}
@@ -102,7 +141,7 @@ export default function GroupScreen() {
                 <Sub>
                   {plural(group.members.length, 'person', 'people')} · {group.currency}
                 </Sub>
-              </View>
+              </Pressable>
             </View>
           </Rise>
 
@@ -135,14 +174,33 @@ export default function GroupScreen() {
             </Card>
           </Rise>
 
+          {group.expenseCount > 0 ? (
+            <Rise index={2}>
+              <Stats
+                items={[
+                  { label: 'Total spent', value: money(group.totalCents, group.currency) },
+                  { label: 'Expenses', value: String(group.expenseCount) },
+                  { label: 'Per person', value: money(Math.round(group.totalCents / group.members.length), group.currency) },
+                ]}
+              />
+            </Rise>
+          ) : null}
+
           {group.budgetCents ? (
             <Rise index={2}>
-              <View style={[styles.budget, { backgroundColor: colors.surface2 }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Group budget"
+                disabled={!group.isOwner}
+                onPress={openBudget}
+                android_ripple={ripple(colors.text)}
+                style={[styles.budget, { backgroundColor: colors.surface2 }]}
+              >
                 <View style={styles.budgetHead}>
                   <View style={styles.row}>
                     <Icons.piggy color={colors.text} size={15} />
                     <Text weight={700} size={13.5}>
-                      Trip budget
+                      {isTrip(group) ? 'Trip budget' : 'Budget'}
                     </Text>
                   </View>
                   <Text weight={700} size={13.5} tabular>
@@ -160,7 +218,7 @@ export default function GroupScreen() {
                 <View style={{ marginTop: 8 }}>
                   <Bar value={group.totalCents / group.budgetCents} color={colors.accent} height={6} track={colors.surface3} />
                 </View>
-              </View>
+              </Pressable>
             </Rise>
           ) : null}
 
@@ -175,19 +233,23 @@ export default function GroupScreen() {
               <Chip tone="line" icon={Icons.swap} onPress={() => router.push(`/groups/${group.id}/balances`)}>
                 Balances
               </Chip>
+              <Chip tone="line" icon={Icons.chart} onPress={openInsights}>
+                Insights
+              </Chip>
+              <Chip tone="line" icon={Icons.history} onPress={() => router.push(`/groups/${group.id}/activity`)}>
+                Activity
+              </Chip>
               <Chip tone="line" icon={Icons.receipt} onPress={() => router.push({ pathname: '/bill/new', params: { groupId: group.id } })}>
                 Split a bill
               </Chip>
               <Chip tone="line" icon={Icons.spark} onPress={() => router.push(`/groups/${group.id}/wrapped`)}>
                 {isTrip(group) ? 'Trip Wrapped' : 'Wrapped'}
               </Chip>
-              <Chip tone="line" icon={Icons.users} onPress={() => setMenu(true)}>
-                {plural(group.members.length, 'member')}
-              </Chip>
             </ChipRow>
           </Rise>
 
           <OpenBills groupId={group.id} currency={group.currency} />
+          <FindChips value={find} onChange={changeFind} people={people} />
         </>
       )}
 
@@ -198,12 +260,14 @@ export default function GroupScreen() {
       ) : list.items.length === 0 ? (
         <Rise index={4} style={[styles.gutter, styles.list]}>
           <Card>
-            <Empty
+            {filtered ? (
+              <Empty icon={Icons.search} title="Nothing matches" hint="Try other words, or take a filter off." />
+            ) : <Empty
               title="No expenses yet"
               hint="Add the first one and we'll split it."
               action="Add expense"
               onAction={() => router.push({ pathname: '/add', params: { kind: 'group', id: group.id } })}
-            />
+            />}
           </Card>
         </Rise>
       ) : (
@@ -218,12 +282,14 @@ export default function GroupScreen() {
         contentStyle={{ paddingBottom: insets.bottom + 110 }}
         header={header}
         sections={
-          group && list
-            ? groupBy(list.items, (e) => e.date).map((day) => ({ key: day.key, title: dayHeading(day.key, today), items: day.items }))
-            : []
+          !group || !list
+            ? []
+            : !byDate(find)
+              ? [{ key: find.sort, items: list.items }]
+              : groupBy(list.items, (e) => e.date).map((day) => ({ key: day.key, title: dayHeading(day.key, today), items: day.items }))
         }
         keyOf={(e) => e.id}
-        renderRow={(e) => (group ? <ExpenseRow expense={e} group={group} name={name} /> : null)}
+        renderRow={(e) => (group ? <ExpenseRow expense={e} group={group} name={name} date={byDate(find) ? null : shortDate(e.date, today)} /> : null)}
         footer={
           list?.hasMore ? (
             <View style={[styles.gutter, { marginTop: 14 }]}>
@@ -257,7 +323,24 @@ export default function GroupScreen() {
         </Animated.View>
       ) : null}
 
-      {group ? <GroupMenu open={menu} onClose={() => setMenu(false)} group={group} /> : null}
+      {group ? (
+        <>
+          <GroupMenu open={sheet === 'menu'} onClose={() => setSheet(null)} group={group} onOpen={(next) => (next === 'budget' ? openBudget() : setSheet(next))} pro={pro} />
+          <FindSheet
+            open={sheet === 'find'}
+            onClose={() => setSheet(null)}
+            where={group.name}
+            value={find}
+            onChange={changeFind}
+            people={people}
+            count={loaded?.items.length}
+            hasMore={loaded?.hasMore}
+          />
+          <ExportSheet open={sheet === 'export'} onClose={() => setSheet(null)} name={group.name} to={today} groupId={group.id} what="Every expense and payment in the group" />
+          {group.isOwner ? <GroupLinksSheet open={sheet === 'links'} onClose={() => setSheet(null)} group={group} /> : null}
+          {group.isOwner ? <GroupBudgetSheet open={sheet === 'budget'} onClose={() => setSheet(null)} group={group} /> : null}
+        </>
+      ) : null}
     </View>
   )
 }
@@ -265,7 +348,18 @@ export default function GroupScreen() {
 type Expense = FunctionReturnType<typeof api.groups.expenses>['items'][number]
 
 /** An expense in the group's list: who paid, and what it did to your balance. */
-function ExpenseRow({ expense: e, group, name }: { expense: Expense; group: Group; name: (memberId: string) => string }) {
+function ExpenseRow({
+  expense: e,
+  group,
+  name,
+  date,
+}: {
+  expense: Expense
+  group: Group
+  name: (memberId: string) => string
+  /** Shown when there's no day heading above it. */
+  date: string | null
+}) {
   const colors = useColors()
   const router = useRouter()
   const youPaid = e.paidBy === group.meMemberId
@@ -275,7 +369,7 @@ function ExpenseRow({ expense: e, group, name }: { expense: Expense; group: Grou
     <Row
       leading={<CategoryTile category={e.category} customCategory={e.customCategory} />}
       title={e.description}
-      subtitle={`${youPaid ? 'You' : firstName(name(e.paidBy))} paid ${money(e.amountCents, group.currency)}${people > 1 ? ` · ${people} people` : ''}`}
+      subtitle={`${date ? `${date} · ` : ''}${youPaid ? 'You' : firstName(name(e.paidBy))} paid ${money(e.amountCents, group.currency)}${people > 1 ? ` · ${people} people` : ''}`}
       end={
         effect ? (
           <RowEnd
@@ -385,14 +479,55 @@ function joinNames(names: Array<string>) {
 
 type Group = NonNullable<FunctionReturnType<typeof api.groups.get>>
 
-/** ⋯: the members, the balances, and archive or delete. */
-function GroupMenu({ open, onClose, group }: { open: boolean; onClose: () => void; group: Group }) {
+/** A limit for the whole group, like a trip's budget. */
+function GroupBudgetSheet({ open, onClose, group }: { open: boolean; onClose: () => void; group: Group }) {
+  const setBudget = useMutation(api.groups.setBudget)
+  const { pending, run } = useRun()
+  async function save(budgetCents: number | null) {
+    const done = await run(() => setBudget({ groupId: group.id, budgetCents }), budgetCents === null ? 'Budget removed' : 'Budget saved')
+    if (done !== undefined) onClose()
+  }
+  return (
+    <AmountSheet
+      open={open}
+      onClose={onClose}
+      title="Group budget"
+      kicker={`${group.name} · Settlr Pro`}
+      currency={group.currency}
+      initial={group.budgetCents ?? undefined}
+      hint={group.totalCents > 0 ? `${money(group.totalCents, group.currency)} spent so far` : undefined}
+      note="Everyone in the group sees it. It doesn’t stop anyone adding an expense."
+      ideas={budgetIdeas(group.totalCents)}
+      busy={pending}
+      saveLabel="Save budget"
+      removeLabel={group.budgetCents ? 'Remove budget' : undefined}
+      onSave={save}
+      onRemove={() => save(null)}
+    />
+  )
+}
+
+/** ⋯: editing, inviting, the budget, a CSV, trip dates, and archive or delete. */
+function GroupMenu({
+  open,
+  onClose,
+  group,
+  onOpen,
+  pro,
+}: {
+  open: boolean
+  onClose: () => void
+  group: Group
+  onOpen: (sheet: 'links' | 'budget' | 'export') => void
+  pro: boolean | null
+}) {
   const colors = useColors()
   const router = useRouter()
   const setArchived = useMutation(api.groups.setArchived)
   const remove = useMutation(api.groups.remove)
   const { run } = useRun()
   const id = group.id as Id<'groups'>
+  const left = group.budgetCents === null ? 0 : group.budgetCents - group.totalCents
 
   async function archive() {
     onClose()
@@ -418,84 +553,74 @@ function GroupMenu({ open, onClose, group }: { open: boolean; onClose: () => voi
     }
   }
 
+  const go = (path: 'edit' | 'trip' | 'wrapped') => () => {
+    onClose()
+    router.push(`/groups/${group.id}/${path}`)
+  }
+  const item = (icon: IconComponent, hue: Hue, title: string, subtitle: string, onPress: () => void, end?: ReactNode) => (
+    <Row
+      minHeight={58}
+      leading={<Tile hue={hue} size={40} radius={13} icon={icon} iconSize={18} />}
+      title={title}
+      subtitle={subtitle}
+      titleSize={15}
+      accessibilityLabel={title}
+      end={end ?? <Icons.chevR color={colors.faint} size={18} />}
+      onPress={onPress}
+    />
+  )
+
   return (
     <Sheet open={open} onClose={onClose} label="Group options">
-      <SheetTitle kicker={group.name}>Members</SheetTitle>
-      <View style={{ paddingVertical: 8 }}>
-        <Rows inset={62}>
-          {group.members.map((m) => (
-            <Row
-              key={m.id}
-              minHeight={56}
-              leading={<AvatarStack ring={colors.surface} people={[{ id: m.id, name: m.name, me: m.id === group.meMemberId }]} />}
-              title={m.id === group.meMemberId ? 'You' : m.name}
-              titleSize={15}
-              subtitle={m.linked && m.id !== group.meMemberId ? 'On Settlr' : undefined}
-              end={
-                <RowEnd
-                  label={m.netCents > 0 ? 'gets back' : m.netCents < 0 ? 'owes' : 'settled'}
-                  amount={money(m.netCents, group.currency)}
-                  color={m.netCents > 0 ? colors.owed : m.netCents < 0 ? colors.owe : colors.muted}
-                />
-              }
-            />
-          ))}
-        </Rows>
-      </View>
-      <View style={[styles.menuActions, { borderTopColor: colors.divider }]}>
-        <Row
-          minHeight={56}
-          leading={<Tile size={40} radius={13} icon={Icons.swap} iconSize={18} />}
-          title="Balances and settle-up plan"
-          titleSize={15}
-          onPress={() => {
-            onClose()
-            router.push(`/groups/${group.id}/balances`)
-          }}
-        />
-        <Row
-          minHeight={56}
-          leading={<Tile size={40} radius={13} icon={Icons.spark} iconSize={18} />}
-          title={isTrip(group) ? 'Trip Wrapped' : 'Wrapped'}
-          subtitle="The highlights, to share"
-          titleSize={15}
-          onPress={() => {
-            onClose()
-            router.push(`/groups/${group.id}/wrapped`)
-          }}
-        />
+      <SheetTitle kicker={`${plural(group.members.length, 'person', 'people')} · ${group.currency}`}>{group.name}</SheetTitle>
+      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 4 }}>
         {group.isOwner ? (
           <>
+            {item(Icons.pen, 'gray', 'Edit name and members', 'Rename, add or remove people', go('edit'))}
+            {item(
+              Icons.link,
+              'violet',
+              'Invite and share',
+              group.inviteToken ? 'Join link is on' : 'Let people join with a link',
+              () => onOpen('links'),
+            )}
+            {item(
+              Icons.piggy,
+              'green',
+              'Group budget',
+              group.budgetCents === null
+                ? 'A limit for the whole group'
+                : `${money(group.budgetCents, group.currency)} · ${money(left, group.currency)} ${left < 0 ? 'over' : 'left'}`,
+              () => onOpen('budget'),
+              pro === false ? <ProBadge /> : undefined,
+            )}
+          </>
+        ) : null}
+        {item(Icons.download, 'teal', 'Export CSV', 'Every expense and payment', () => onOpen('export'))}
+        {group.isOwner ? (
+          <>
+            {item(Icons.cal, 'blue', 'Trip dates', isTrip(group) ? 'And who was there when' : 'Make it a trip: day by day spending', go('trip'))}
+            {item(
+              Icons.archive,
+              'gray',
+              group.archived ? 'Unarchive group' : 'Archive group',
+              group.archived ? 'Put it back in your list' : 'Hides it from your list and totals',
+              archive,
+              <View />,
+            )}
             <Row
-              minHeight={56}
-              leading={<Tile size={40} radius={13} icon={Icons.cal} iconSize={18} />}
-              title="Trip dates"
-              subtitle={isTrip(group) ? 'And who was there when' : 'Make it a trip: day by day spending'}
-              titleSize={15}
-              onPress={() => {
-                onClose()
-                router.push(`/groups/${group.id}/trip`)
-              }}
-            />
-            <Row
-              minHeight={56}
-              leading={<Tile size={40} radius={13} icon={Icons.archive} iconSize={18} />}
-              title={group.archived ? 'Unarchive group' : 'Archive group'}
-              subtitle={group.archived ? undefined : 'Hides it from your list and totals'}
-              titleSize={15}
-              onPress={archive}
-            />
-            <Row
-              minHeight={56}
+              minHeight={58}
               leading={<Tile size={40} radius={13} bg={colors.oweSoft} fg={colors.owe} icon={Icons.trash} iconSize={18} />}
               title="Delete group"
+              subtitle="For everyone"
+              accessibilityLabel="Delete group"
               titleColor={colors.owe}
               titleSize={15}
               onPress={del}
             />
           </>
         ) : null}
-      </View>
+      </ScrollView>
     </Sheet>
   )
 }
@@ -520,7 +645,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   balanceLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 2 },
-  budget: { marginTop: 10, marginHorizontal: 16, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 20 },
+  budget: { overflow: 'hidden', marginTop: 10, marginHorizontal: 16, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 20 },
   budgetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   fab: { position: 'absolute', right: 16 },
   fabInner: {
@@ -541,5 +666,4 @@ const styles = StyleSheet.create({
   tripHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 44, marginTop: 12 },
   dayBar: { flex: 1, borderRadius: 3 },
-  menuActions: { borderTopWidth: StyleSheet.hairlineWidth * 2, paddingTop: 6 },
 })

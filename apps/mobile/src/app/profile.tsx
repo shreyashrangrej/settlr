@@ -2,30 +2,33 @@ import { api } from '@settlr/backend/convex/_generated/api'
 import { CURRENCIES, profileName } from '@settlr/shared/schemas'
 import { useConvex, useMutation, useQuery } from 'convex/react'
 import Constants from 'expo-constants'
-import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
-import { Chip, Field, Segmented, Switch } from '@/components/controls'
+import { CategoriesSheet } from '@/components/categories-sheet'
+import { Field, Switch } from '@/components/controls'
+import { ExportPicker } from '@/components/export-picker'
 import { Icons, type IconComponent } from '@/components/icons'
 import { confirm, Sheet, SheetTitle, toast } from '@/components/overlay'
+import { usePlan } from '@/components/pro'
+import { ripple } from '@/components/ripple'
 import { Screen, TopBar } from '@/components/screen'
 import { Card, Rise, Row, Rows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { Avatar, Tile } from '@/components/tiles'
 import { errorText, useRun } from '@/lib/actions'
-import { errorMessage, signOut, SITE_URL, updateName } from '@/lib/auth-client'
+import { errorMessage, signOut, updateName } from '@/lib/auth-client'
 import { currencySymbol } from '@/lib/format'
 import { useMe } from '@/lib/me'
 import { setPrefs, usePrefs } from '@/lib/prefs'
-import { useColors, type Hue } from '@/theme'
+import { ACCENT_NAMES, FONT_NAMES, useColors, type Hue } from '@/theme'
 
 const DOCS_URL = 'https://settlr-docs.vercel.app/docs'
 
-type Editing = 'name' | 'currency' | 'upi' | null
+type Editing = 'name' | 'currency' | 'upi' | 'categories' | 'export' | null
 
 export default function ProfileScreen() {
   const colors = useColors()
@@ -34,6 +37,9 @@ export default function ProfileScreen() {
   const prefs = usePrefs()
   const convex = useConvex()
   const profile = useQuery(api.profiles.me)
+  const categories = useQuery(api.categories.list)
+  const apps = useQuery(api.mcp.connections)
+  const { pro } = usePlan()
   const update = useMutation(api.profiles.update)
   const { run } = useRun()
   const [editing, setEditing] = useState<Editing>(null)
@@ -58,7 +64,7 @@ export default function ProfileScreen() {
     }
   }
 
-  const connector = `${SITE_URL}/api/mcp`
+  const next = <Icons.chevR color={colors.faint} size={18} />
   return (
     <Screen>
       <TopBar />
@@ -71,6 +77,30 @@ export default function ProfileScreen() {
           <Sub numberOfLines={1}>{me.email}</Sub>
         </View>
         <IconButton icon={Icons.pen} tone="neutral" label="Edit name" onPress={() => setEditing('name')} />
+      </Rise>
+
+      <Rise index={2}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Settlr Pro"
+          onPress={() => router.push('/pro')}
+          android_ripple={ripple(colors.onHero, { strength: 0.16 })}
+          style={[styles.pro, { backgroundColor: colors.hero }]}
+        >
+          <Tile bg={colors.heroTile} fg={colors.onHero} icon={Icons.spark} />
+          <View style={styles.grow}>
+            <Text weight={700} size={15.5} color="onHero">
+              Settlr Pro
+            </Text>
+            <Text weight={600} size={13} color="heroDim">
+              {pro ? 'You have it. Thank you!' : 'Repeat bills, see insights'}
+            </Text>
+          </View>
+          <Text weight={800} size={13.5} color="onHero">
+            {pro ? 'Your plan' : 'See plans'}
+          </Text>
+          <Icons.chevR color={colors.onHero} size={18} />
+        </Pressable>
       </Rise>
 
       <Label style={styles.label}>Preferences</Label>
@@ -92,31 +122,25 @@ export default function ProfileScreen() {
                 </View>
               }
             />
-            <View style={{ paddingBottom: 12 }}>
-              <Setting icon={Icons.palette} hue="violet" title="Appearance" sub="Follows your phone until you pick one" />
-              <Segmented
-                style={{ marginLeft: 70, marginRight: 16 }}
-                height={42}
-                value={prefs.theme}
-                onChange={(theme) => setPrefs({ theme })}
-                options={[
-                  { value: 'system', label: 'System' },
-                  { value: 'light', label: 'Light', icon: Icons.sun },
-                  { value: 'dark', label: 'Dark', icon: Icons.moon },
-                ]}
-                label="Appearance"
-              />
-            </View>
             <Setting
-              icon={Icons.spark}
-              hue="blue"
-              title="Reduce motion"
-              sub="Always on when Android's Remove animations is"
-              end={<Switch label="Reduce motion" value={prefs.reduceMotion} onChange={(reduceMotion) => setPrefs({ reduceMotion })} />}
+              icon={Icons.palette}
+              hue="violet"
+              title="Appearance"
+              sub={[{ system: 'System', light: 'Light', dark: 'Dark' }[prefs.theme], ACCENT_NAMES[prefs.accent], FONT_NAMES[prefs.font]].join(' · ')}
+              onPress={() => router.push('/appearance')}
+              end={next}
+            />
+            <Setting
+              icon={Icons.tag}
+              hue="amber"
+              title="Your categories"
+              sub={categories?.length ? `${categories.length} of your own` : 'On top of the ones Settlr has'}
+              onPress={() => setEditing('categories')}
+              end={next}
             />
             <Setting
               icon={Icons.vibrate}
-              hue="amber"
+              hue="teal"
               title="Haptics"
               sub="Ticks on keys, a thud when you settle"
               end={<Switch label="Haptics" value={prefs.haptics} onChange={(haptics) => setPrefs({ haptics })} />}
@@ -157,31 +181,26 @@ export default function ProfileScreen() {
         </Card>
       </Rise>
 
+      <Label style={styles.label}>Your data</Label>
+      <Rise index={3}>
+        <Card style={styles.gutter}>
+          <Rows>
+            <Setting icon={Icons.fileUp} hue="teal" title="Import from Splitwise" sub="Bring a group over" onPress={() => router.push('/import')} end={next} />
+            <Setting icon={Icons.download} hue="blue" title="Export CSV" sub="A month, or a group" onPress={() => setEditing('export')} end={next} />
+          </Rows>
+        </Card>
+      </Rise>
+
       <Label style={styles.label}>AI apps</Label>
       <Rise index={3}>
         <Card style={styles.gutter}>
-          <Row
-            style={{ alignItems: 'flex-start' }}
-            leading={<Tile hue="teal" size={40} radius={13} icon={Icons.layers} iconSize={18} />}
-            title="Use Settlr from Claude or ChatGPT"
-            titleSize={15}
-            subtitle={
-              <View>
-                <Sub>Add the Settlr connector URL in your AI app and sign in. It can add, find and edit expenses as you.</Sub>
-                <Chip
-                  tone="accent"
-                  icon={Icons.copy}
-                  height={34}
-                  style={{ marginTop: 10, alignSelf: 'flex-start' }}
-                  onPress={async () => {
-                    await Clipboard.setStringAsync(connector)
-                    toast('Connector URL copied')
-                  }}
-                >
-                  Copy connector URL
-                </Chip>
-              </View>
-            }
+          <Setting
+            icon={Icons.plug}
+            hue="orange"
+            title="Connected apps"
+            sub={apps?.length ? apps.map((a) => a.name).join(', ') : 'Use Settlr from Claude or ChatGPT'}
+            onPress={() => router.push('/apps')}
+            end={next}
           />
         </Card>
       </Rise>
@@ -203,6 +222,8 @@ export default function ProfileScreen() {
         Settlr for Android · {Constants.expoConfig?.version ?? '1.0'}
       </Sub>
 
+      <CategoriesSheet open={editing === 'categories'} onClose={() => setEditing(null)} />
+      <ExportPicker open={editing === 'export'} onClose={() => setEditing(null)} />
       <NameSheet open={editing === 'name'} onClose={() => setEditing(null)} current={me.name} />
       <UpiSheet
         open={editing === 'upi'}
@@ -362,6 +383,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   gutter: { marginHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20 },
+  pro: { marginTop: 18, marginHorizontal: 16, padding: 16, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 12, overflow: 'hidden' },
   label: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 8 },
   sheetBody: { paddingHorizontal: 20, paddingTop: 16, gap: 14 },
 })

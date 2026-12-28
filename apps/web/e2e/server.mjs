@@ -137,6 +137,8 @@ async function startBackend() {
     body: JSON.stringify({
       changes: [
         { name: 'SITE_URL', value: E2E.siteUrl },
+        // So accounts can have an inbox address (nothing is really emailed: see receiveEmail in admin.ts).
+        { name: 'INBOUND_EMAIL_DOMAIN', value: 'in.settlr.test' },
         { name: 'TRUSTED_ORIGINS', value: `http://127.0.0.1:${E2E.webPort}` },
         { name: 'BETTER_AUTH_SECRET', value: randomBytes(32).toString('base64') },
       ],

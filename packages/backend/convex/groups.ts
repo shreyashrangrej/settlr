@@ -384,6 +384,7 @@ export const expense = query({
       split: expense.split ?? null,
       original: expense.original ?? null,
       tags: expense.tags ?? [],
+      recurring: Boolean(expense.recurringId),
       category: expense.category,
       customCategory: expense.customCategory ?? null,
       date: expense.date,
@@ -1554,6 +1555,8 @@ export const invite = query({
       name: group.name,
       currency: group.currency,
       alreadyMember: viewerMemberId(group, userId) !== null,
+      invitedBy: group.members.find((m) => m.id === group.meMemberId)?.name ?? null,
+      memberCount: group.members.length,
       // Members nobody has claimed yet (not the owner, not linked).
       open: group.members
         .filter((m) => !memberUserId(group, m))
