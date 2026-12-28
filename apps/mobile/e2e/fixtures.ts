@@ -140,7 +140,7 @@ export async function mutationAs(
   return (await actingAs(request, email))(path, args)
 }
 
-/** `mutationAs` for several calls: signs in once and returns the function that makes them. */
+/** `mutationAs` for several calls (queries too): signs in once and returns the function that makes them. */
 export async function actingAs(request: APIRequestContext, email: string) {
   const origin = 'http://localhost:3200'
   const headers = { origin, 'content-type': 'application/json' }
@@ -159,8 +159,8 @@ export async function actingAs(request: APIRequestContext, email: string) {
   const { token } = (await (
     await request.get(`${origin}/api/auth/convex/token`, { headers: { origin } })
   ).json()) as { token: string }
-  return async (path: string, args: Record<string, unknown>) => {
-    const result = await request.post(`${E2E.convexUrl}/api/mutation`, {
+  return async (path: string, args: Record<string, unknown>, kind: 'mutation' | 'query' = 'mutation') => {
+    const result = await request.post(`${E2E.convexUrl}/api/${kind}`, {
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       data: { path, args, format: 'json' },
     })

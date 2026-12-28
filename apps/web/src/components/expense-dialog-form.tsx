@@ -501,7 +501,7 @@ export function ExpenseForm({
           expenseId: target.expense.id,
           ...base,
           split,
-          original,
+          original: original ?? null,
           receiptId: receiptId ?? null,
         })
       }

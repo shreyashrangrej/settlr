@@ -1,4 +1,4 @@
-import { button, createGroup, expect, fillExpense, saved, seen, slide, test, typeAmount } from './fixtures'
+import { actingAs, button, createGroup, expect, fillExpense, saved, seen, slide, test, typeAmount } from './fixtures'
 
 test('a group: add an expense on the keypad, see the balance, settle up', async ({ user: { page } }) => {
   await createGroup(page, 'Goa Trip', ['Priya', 'Rohan'])
@@ -96,6 +96,38 @@ test('editing a group expense changes it in place; one deleted meanwhile isn’t
   await other.goto(`/groups/${new URL(expenseUrl).searchParams.get('parent')}`)
   await expect(seen(other, 'Nobody owes you anything here')).toBeVisible()
   await expect(other.getByText(/^You paid ₹/).filter({ visible: true })).toHaveCount(0)
+})
+
+test('editing an expense keeps the tags, currency and items added on the web', async ({ user: { page, email }, request }) => {
+  await createGroup(page, 'Goa trip', ['Ira'])
+  const groupId = new URL(page.url()).pathname.split('/').pop()!
+  const call = await actingAs(request, email)
+  const date = new Date().toISOString().slice(0, 10)
+  const base = { groupId, amountCents: 90_000, paidBy: 'm1', splitAmong: ['m1', 'm2'], category: 'food', date }
+  const original = { amountCents: 1_000, currency: 'USD', rate: 90 }
+  const items = [
+    { name: 'Fish thali', amountCents: 60_000, memberIds: ['m1'] },
+    { name: 'Prawn curry', amountCents: 30_000, memberIds: ['m2'] },
+  ]
+  const shackId = await call('groups:addExpense', { ...base, description: 'Shack dinner', tags: ['beach'], original })
+  const lunchId = await call('groups:addExpense', { ...base, description: 'Beach lunch', tags: ['lunch'], split: { mode: 'items', items } })
+
+  // Renamed on the phone, which edits neither tags, currency nor items.
+  for (const [name, tag] of [['Shack dinner', 'beach'], ['Beach lunch', 'lunch']] as const) {
+    await seen(page, name).click()
+    await expect(seen(page, tag, true)).toBeVisible()
+    await button(page, 'Edit').click()
+    await expect(page.getByLabel('Description')).toHaveValue(name)
+    await page.getByLabel('Description').fill(`${name}, day 2`)
+    await button(page, 'Save changes').click()
+    await expect(seen(page, `${name}, day 2`)).toBeVisible()
+    await expect(seen(page, tag, true)).toBeVisible()
+    await button(page, 'Back to Goa trip').click()
+  }
+
+  const saved = (expenseId: unknown) => call('groups:expense', { groupId, expenseId }, 'query')
+  expect(await saved(shackId)).toMatchObject({ description: 'Shack dinner, day 2', original, tags: ['beach'] })
+  expect(await saved(lunchId)).toMatchObject({ description: 'Beach lunch, day 2', split: { mode: 'items', items }, tags: ['lunch'] })
 })
 
 test('a group that is still loading is never reported as added', async ({ user: { page } }) => {

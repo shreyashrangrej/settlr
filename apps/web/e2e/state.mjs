@@ -9,7 +9,8 @@ export const STATE_DIR = join(dirname(fileURLToPath(import.meta.url)), '.state')
 
 const convexPort = 3310
 const sitePort = 3311
-const webPort = 3100
+// E2E_WEB_PORT moves the app when another project has 3100.
+const webPort = Number(process.env.E2E_WEB_PORT ?? 3100)
 
 export const E2E = {
   convexPort,

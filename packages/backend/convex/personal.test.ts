@@ -43,6 +43,20 @@ describe('personal expenses', () => {
     )
   })
 
+  test('an edit that leaves tags out keeps them; an empty list clears them', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const expenseId = await alice.mutation(api.personal.add, { ...coffee, tags: ['work'] })
+    const edit = { expenseId, ...coffee, description: 'Flat white', receiptId: null }
+    const saved = () => alice.query(api.personal.expense, { id: expenseId })
+    await alice.mutation(api.personal.update, edit)
+    expect(await saved()).toMatchObject({ description: 'Flat white', tags: ['work'] })
+    await alice.mutation(api.personal.update, { ...edit, tags: ['cafe'] })
+    expect(await saved()).toMatchObject({ tags: ['cafe'] })
+    await alice.mutation(api.personal.update, { ...edit, tags: [] })
+    expect(await saved()).toMatchObject({ tags: [] })
+  })
+
   test('deleting goes to the trash and can be undone', async () => {
     const t = setup()
     const alice = as(t, 'Alice')

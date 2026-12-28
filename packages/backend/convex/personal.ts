@@ -185,7 +185,7 @@ export const update = mutation({
       ...(await categoryFields(ctx, userId, args, expense)),
       date: input.isoDate(args.date),
       receiptId: await attachReceipt(ctx, userId, args.receiptId, expense.receiptId),
-      tags: input.tags(args.tags),
+      tags: input.editedTags(args.tags, expense.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId, expense.familyMemberId),
       ...(await paidWith(ctx, userId, args, { payer: true, existing: expense })),
     })

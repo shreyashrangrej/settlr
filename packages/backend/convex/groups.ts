@@ -1082,14 +1082,23 @@ export const addExpense = mutation({
   },
 })
 
+// Whether two splits come to the same share for everyone.
+function sameShares(a: Record<string, number>, b: Record<string, number>) {
+  return Object.keys({ ...a, ...b }).every((id) => (a[id] ?? 0) === (b[id] ?? 0))
+}
+
 /**
  * Edits an expense. Any member can, like adding or deleting one. `receiptId`
- * is the receipt it should end up with.
+ * is the receipt it should end up with. What the Android app can't edit yet
+ * is kept: tags and the currency it was paid in when they're left out, and
+ * an itemised bill's lines when they come back as the same amounts.
  */
 export const updateExpense = mutation({
   args: {
     expenseId: v.id('groupExpenses'),
     ...expenseFields,
+    // null: not paid in another currency; left out keeps what's there.
+    original: v.optional(v.union(original, v.null())),
     receiptId: v.union(v.id('receipts'), v.null()),
   },
   handler: async (ctx, args) => {
@@ -1097,7 +1106,21 @@ export const updateExpense = mutation({
     const old = await ctx.db.get('groupExpenses', args.expenseId)
     const group = old ? await findGroup(ctx, me.userId, old.groupId) : null
     if (!old || !group) throw new ConvexError('That expense doesn’t exist.')
-    const checked = checkExpense(group, args)
+    // The amount as paid only holds for the total it was converted into.
+    const sameAmount = args.amountCents === old.amountCents
+    const checked = checkExpense(group, {
+      ...args,
+      original: args.original === undefined && sameAmount ? old.original : (args.original ?? undefined),
+      tags: input.editedTags(args.tags, old.tags),
+    })
+    if (
+      old.split?.mode === 'items' &&
+      checked.split?.mode === 'exact' &&
+      sameAmount &&
+      sameShares(checked.split.owed, old.split.owed)
+    ) {
+      checked.split = old.split
+    }
     const next = {
       ...checked,
       ...(await categoryFields(ctx, me.userId, args, old)),

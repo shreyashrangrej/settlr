@@ -105,6 +105,67 @@ describe('group balances', () => {
     expect(group!.totalCents).toBe(30_000)
   })
 
+  // The Android app doesn't edit these, so it leaves them out.
+  test('an edit that leaves out tags and the original currency keeps them', async () => {
+    const t = setup()
+    const { alice, groupId } = await tripGroup(t)
+    const original = { amountCents: 1_000, currency: 'USD' as const, rate: 90 }
+    const expenseId = await alice.mutation(api.groups.addExpense, {
+      groupId,
+      ...expense(),
+      tags: ['beach'],
+      original,
+    })
+    const edit = { expenseId, ...expense({ description: 'Shack dinner' }), receiptId: null }
+    const saved = () => alice.query(api.groups.expense, { groupId, expenseId })
+
+    await alice.mutation(api.groups.updateExpense, edit)
+    expect(await saved()).toMatchObject({ description: 'Shack dinner', tags: ['beach'], original })
+
+    // Sent, they change; [] and null clear them.
+    await alice.mutation(api.groups.updateExpense, { ...edit, tags: ['goa'], original: { ...original, rate: 91 } })
+    expect(await saved()).toMatchObject({ tags: ['goa'], original: { rate: 91 } })
+    await alice.mutation(api.groups.updateExpense, { ...edit, tags: [], original: null })
+    expect(await saved()).toMatchObject({ tags: [], original: null })
+
+    // $10 at 90 isn't ₹800, so a new amount alone doesn't keep it.
+    await alice.mutation(api.groups.updateExpense, { ...edit, tags: ['goa'], original })
+    await alice.mutation(api.groups.updateExpense, { ...edit, amountCents: 80_000 })
+    expect(await saved()).toMatchObject({ amountCents: 80_000, tags: ['goa'], original: null })
+  })
+
+  test('an itemised bill saved back as the same amounts keeps its items', async () => {
+    const t = setup()
+    const { alice, groupId } = await tripGroup(t)
+    const items = [
+      { name: 'Fish thali', amountCents: 50_000, memberIds: ['m1', 'm2'] },
+      { name: 'Prawn curry', amountCents: 30_000, memberIds: ['m3'] },
+    ]
+    const expenseId = await alice.mutation(api.groups.addExpense, {
+      groupId,
+      ...expense(),
+      split: { mode: 'items', items, extraCents: 10_000 },
+    })
+    const saved = async () => (await alice.query(api.groups.expense, { groupId, expenseId }))!
+    const { owed } = (await saved()).split!
+    const before = net(await alice.query(api.groups.get, { groupId }))
+    const edit = { expenseId, ...expense({ description: 'Beach lunch' }), receiptId: null }
+
+    await alice.mutation(api.groups.updateExpense, { ...edit, split: { mode: 'exact', inputs: owed } })
+    expect(await saved()).toMatchObject({
+      description: 'Beach lunch',
+      split: { mode: 'items', items, extraCents: 10_000, owed },
+    })
+    expect(net(await alice.query(api.groups.get, { groupId }))).toEqual(before)
+
+    // Different amounts are a new split.
+    const inputs = { m1: 40_000, m2: 20_000, m3: 30_000 }
+    await alice.mutation(api.groups.updateExpense, { ...edit, split: { mode: 'exact', inputs } })
+    expect((await saved()).split).toMatchObject({ mode: 'exact', owed: inputs })
+    expect((await saved()).split!.items).toBeUndefined()
+    expect(net(await alice.query(api.groups.get, { groupId }))).toEqual({ m1: 50_000, m2: -20_000, m3: -30_000 })
+  })
+
   test('a settle-up payment clears what was owed', async () => {
     const t = setup()
     const { alice, groupId } = await tripGroup(t)

@@ -798,7 +798,7 @@ export const updateExpense = mutation({
       date: input.isoDate(args.date),
       mirrorId: entry.mirrorId,
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, entry.receiptId),
-      tags: input.tags(args.tags),
+      tags: input.editedTags(args.tags, entry.tags),
       recurringId: entry.recurringId,
       ...(await paidWith(ctx, me.userId, args, { payer: args.paidBy === 'me', existing: entry })),
     })

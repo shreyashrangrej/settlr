@@ -42,14 +42,16 @@
       "cache": false,
       "passThroughEnv": [
         "CI",
-        "E2E_DEV"
+        "E2E_DEV",
+        "E2E_WEB_PORT"
       ]
     },
     "mobile#e2e": {
       "cache": false,
       "passThroughEnv": [
         "CI",
-        "E2E_DEV"
+        "E2E_DEV",
+        "E2E_WEB_PORT"
       ],
       "dependsOn": [
         "web#e2e"

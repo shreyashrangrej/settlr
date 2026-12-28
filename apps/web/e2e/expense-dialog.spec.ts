@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures'
+import { createGroup, expect, saved, test } from './fixtures'
 
 // The Add expense dialog's amount box used to run past the dialog's right
 // edge and give its body a sideways scrollbar on narrow windows: the big
@@ -52,4 +52,35 @@ test('the amount takes a sum and saves its total', async ({ user: { page } }) =>
   await dialog.getByRole('button', { name: 'Add expense' }).click()
   await expect(dialog).toBeHidden()
   await expect(main.getByRole('row', { name: /Snacks/ })).toContainText('168.00')
+})
+
+test('editing can clear the tags and the other currency', async ({ user: { page } }) => {
+  await createGroup(page, 'Goa trip', ['Ira'])
+  const main = page.getByRole('main')
+  const dialog = page.getByRole('dialog')
+  await main.getByRole('button', { name: 'Add expense' }).click()
+  await dialog.getByLabel('Description').fill('Shack dinner')
+  await dialog.getByLabel('Amount').fill('10')
+  await dialog.getByRole('checkbox', { name: 'Paid in another currency' }).click()
+  await dialog.locator('#expense-rate').fill('90')
+  await dialog.getByLabel('Tags').fill('beach')
+  await dialog.getByRole('button', { name: 'Add expense' }).click()
+  await expect(dialog).toBeHidden()
+  await saved(page)
+  const row = main.getByRole('row', { name: /Shack dinner/ })
+  await expect(row).toContainText('900.00')
+  await expect(row).toContainText('10.00')
+  await expect(row).toContainText('beach')
+
+  await row.getByRole('button').last().click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await dialog.getByRole('checkbox', { name: 'Paid in another currency' }).click()
+  await dialog.getByLabel('Amount').fill('900')
+  await dialog.getByLabel('Tags').fill('')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('900.00')
+  await expect(row).not.toContainText('beach')
+  await expect(row).not.toContainText('$10.00')
+  await expect(row).not.toContainText('€10.00')
 })

@@ -26,6 +26,20 @@ describe('one-on-one balances', () => {
     expect((await alice.query(api.friends.get, { friendId }))!.balances).toEqual({ USD: 500 })
   })
 
+  test('an edit that leaves tags out keeps them; an empty list clears them', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const friendId = await alice.mutation(api.friends.create, { name: 'Sam' })
+    const shared = { ...dinner, paidBy: 'me' as const, split: 'equal' as const }
+    const entryId = await alice.mutation(api.friends.addExpense, { friendId, ...shared, tags: ['date-night'] })
+    const edit = { entryId, ...shared, amountCents: 2000, receiptId: null }
+    const saved = () => alice.query(api.friends.entry, { friendId, entryId })
+    await alice.mutation(api.friends.updateExpense, edit)
+    expect(await saved()).toMatchObject({ amountCents: 2000, tags: ['date-night'] })
+    await alice.mutation(api.friends.updateExpense, { ...edit, tags: [] })
+    expect(await saved()).not.toHaveProperty('tags')
+  })
+
   test('full and exact splits, and a payment that settles it', async () => {
     const t = setup()
     const alice = as(t, 'Alice')

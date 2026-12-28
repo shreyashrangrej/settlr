@@ -80,6 +80,12 @@ export function tags(values: Array<string> | undefined) {
   return cleaned.length ? cleaned : undefined
 }
 
+// An edit's tags: left out, the expense keeps the ones it has (the Android
+// app doesn't edit tags, so it never sends them); [] clears them.
+export function editedTags(values: Array<string> | undefined, saved: Array<string> | undefined) {
+  return values === undefined ? saved : tags(values)
+}
+
 // A UPI virtual payment address: name@bank.
 export function upiId(value: string | undefined) {
   const trimmed = value?.trim()
