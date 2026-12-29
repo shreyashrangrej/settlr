@@ -24,6 +24,7 @@ import { resolveSplit } from './lib/groupSplit'
 import { REMIND_EVERY_MS, notify } from './lib/notify'
 import { upiIds } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
+import { groupSettled, isSettled, sortLikeIndex, type SettledCut } from './lib/settled'
 import { newToken } from './lib/tokens'
 import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
@@ -267,6 +268,12 @@ export const memberFriends = query({
 /**
  * A group's expenses, filtered and sorted, as a "show more" list: returns
  * up to `limit` rows and whether there are more.
+ *
+ * With `settled` and no filter, settled history (`lib/settled.ts`): what
+ * was recorded after the last time nobody owed anything comes first, then
+ * with `'show'` the rest, each row marked `settled` or not; `'hide'` leaves
+ * the settled rows out. `settledThrough` is the date it was settled on.
+ * Without `settled` it's the plain list, as older apps expect.
  */
 export const expenses = query({
   args: {
@@ -278,14 +285,67 @@ export const expenses = query({
     sort: v.union(v.literal('date'), v.literal('amount')),
     order: v.union(v.literal('desc'), v.literal('asc')),
     limit: v.number(),
+    settled: v.optional(v.union(v.literal('hide'), v.literal('show'))),
   },
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
     const group = await findGroup(ctx, userId, args.groupId)
-    if (!group) return { items: [], hasMore: false }
+    if (!group) return { items: [], hasMore: false, settledThrough: null }
     const limit = input.listLimit(args.limit)
     const q = args.q.trim().slice(0, 100)
     const { builtIn, custom } = splitCategoryFilter(args.category)
+    const page = async (rows: Array<Doc<'groupExpenses'>>, cut: SettledCut | null) => {
+      const cards = await ownCards(ctx, userId, rows)
+      return {
+        items: rows.slice(0, limit).map((e) => ({
+          id: e._id,
+          description: e.description,
+          amountCents: e.amountCents,
+          paidBy: e.paidBy,
+          splitAmong: e.splitAmong,
+          splitMode: e.split?.mode ?? ('equal' as const),
+          // How it was split, as typed (the edit dialog starts from it).
+          split: e.split ?? null,
+          owed: Object.fromEntries(shares(e, group.members.map((m) => m.id))),
+          original: e.original ?? null,
+          tags: e.tags ?? [],
+          recurring: e.recurringId !== undefined,
+          category: e.category,
+          customCategory: e.customCategory ?? null,
+          date: e.date,
+          receiptId: e.receiptId ?? null,
+          paymentMethod: e.paymentMethod ?? null,
+          // Only its owner's to see.
+          creditCardId: e.creditCardId && cards.has(e.creditCardId) ? e.creditCardId : null,
+          settled: isSettled(e, cut),
+        })),
+        hasMore: rows.length > limit,
+        settledThrough: cut?.date ?? null,
+      }
+    }
+
+    // Unfiltered, for an app that asks: what's still open first, then (when
+    // shown) the settled history.
+    const filtered = q !== '' || args.category !== 'all' || args.paidBy !== ''
+    if (!filtered && args.settled) {
+      const { cut, open } = await groupSettled(ctx, group)
+      if (cut) {
+        let rows = sortLikeIndex(open, args.sort, args.order).slice(0, limit + 1)
+        if (args.settled === 'show' && rows.length <= limit) {
+          const table = ctx.db.query('groupExpenses')
+          const settled = await (
+            args.sort === 'amount'
+              ? table.withIndex('by_groupId_and_amountCents', (i) => i.eq('groupId', group._id))
+              : table.withIndex('by_groupId_and_date', (i) => i.eq('groupId', group._id))
+          )
+            .order(args.order)
+            .filter((f) => f.lte(f.field('_creationTime'), cut.at))
+            .take(limit + 1 - rows.length)
+          rows = [...rows, ...settled]
+        }
+        return await page(rows, cut)
+      }
+    }
 
     let rows: Array<Doc<'groupExpenses'>>
     if (q) {
@@ -337,31 +397,7 @@ export const expenses = query({
         .take(limit + 1)
     }
 
-    const cards = await ownCards(ctx, userId, rows)
-    return {
-      items: rows.slice(0, limit).map((e) => ({
-        id: e._id,
-        description: e.description,
-        amountCents: e.amountCents,
-        paidBy: e.paidBy,
-        splitAmong: e.splitAmong,
-        splitMode: e.split?.mode ?? ('equal' as const),
-        // How it was split, as typed (the edit dialog starts from it).
-        split: e.split ?? null,
-        owed: Object.fromEntries(shares(e, group.members.map((m) => m.id))),
-        original: e.original ?? null,
-        tags: e.tags ?? [],
-        recurring: e.recurringId !== undefined,
-        category: e.category,
-        customCategory: e.customCategory ?? null,
-        date: e.date,
-        receiptId: e.receiptId ?? null,
-        paymentMethod: e.paymentMethod ?? null,
-        // Only its owner's to see.
-        creditCardId: e.creditCardId && cards.has(e.creditCardId) ? e.creditCardId : null,
-      })),
-      hasMore: rows.length > limit,
-    }
+    return await page(rows, null)
   },
 })
 
@@ -398,7 +434,10 @@ export const expense = query({
 // How many recent payments `payments` returns.
 const RECENT_PAYMENTS = 10
 
-/** A group's latest settle-up payments, newest first. */
+/**
+ * A group's latest settle-up payments, newest first. `settled` marks those
+ * from before the last time nobody owed anything, which the lists fold away.
+ */
 export const payments = query({
   args: { groupId: v.string() },
   handler: async (ctx, args) => {
@@ -410,6 +449,7 @@ export const payments = query({
       .withIndex('by_groupId_and_date', (q) => q.eq('groupId', group._id))
       .order('desc')
       .take(RECENT_PAYMENTS)
+    const { cut } = rows.length > 0 ? await groupSettled(ctx, group) : { cut: null }
     const me = viewerMemberId(group, userId)
     return rows.map((p) => ({
       id: p._id,
@@ -422,6 +462,7 @@ export const payments = query({
       // The recipient confirms a payment someone else recorded.
       canConfirm: Boolean(p.unconfirmed) && p.to === me && p.recordedBy !== userId,
       canDelete: canDeletePayment(group, p, userId),
+      settled: isSettled(p, cut),
     }))
   },
 })

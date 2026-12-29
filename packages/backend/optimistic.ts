@@ -31,12 +31,12 @@ const NEWEST_FIRST = { sort: 'date', order: 'desc', limit: Infinity } as const
  * newest goes among equals: lists read off an index have it first going
  * down and last going up.
  */
-export function place<Row extends Listed>(
-  list: { items: Array<Row>; hasMore: boolean },
+export function place<Row extends Listed, List extends { items: Array<Row>; hasMore: boolean }>(
+  list: List,
   row: Row,
   { sort, order, limit }: { sort: 'date' | 'amount'; order: 'asc' | 'desc'; limit: number },
   beforeEquals = order === 'desc',
-): { items: Array<Row>; hasMore: boolean } | null {
+): List | null {
   const key = (r: Row) => (sort === 'amount' ? r.amountCents : r.date)
   const found = list.items.findIndex((r) =>
     key(r) === key(row) ? beforeEquals : order === 'desc' ? key(r) < key(row) : key(r) > key(row),
@@ -44,7 +44,8 @@ export function place<Row extends Listed>(
   const at = found < 0 ? list.items.length : found
   if (at >= limit || (found < 0 && list.hasMore)) return null
   const items = [...list.items.slice(0, at), row, ...list.items.slice(at)]
-  return { items: items.slice(0, limit), hasMore: list.hasMore || items.length > limit }
+  // Anything else the list has (e.g. `settledThrough`) stays as it was.
+  return { ...list, items: items.slice(0, limit), hasMore: list.hasMore || items.length > limit }
 }
 
 type Saved = { category: Category; customCategoryId?: string | null }
@@ -169,6 +170,7 @@ export function addFriendExpense(
     creditCardId: args.creditCardId ?? undefined,
     effectCents: friendDelta(expense as Parameters<typeof friendDelta>[0]),
     canConfirm: false,
+    settled: false,
   } as unknown as Entry
 
   for (const { args: on, value } of store.getAllQueries(api.friends.entries)) {
@@ -238,6 +240,8 @@ export function addGroupExpense(
     receiptId: null,
     paymentMethod: args.creditCardId ? 'card' : (args.paymentMethod ?? null),
     creditCardId: args.creditCardId ?? null,
+    // Something new is never settled history.
+    settled: false,
   }
 
   for (const { args: on, value } of store.getAllQueries(api.groups.expenses)) {

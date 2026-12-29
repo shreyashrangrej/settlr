@@ -50,6 +50,7 @@ import type * as lib_openrouter from "../lib/openrouter.js";
 import type * as lib_plan from "../lib/plan.js";
 import type * as lib_profile from "../lib/profile.js";
 import type * as lib_receipts from "../lib/receipts.js";
+import type * as lib_settled from "../lib/settled.js";
 import type * as lib_sign from "../lib/sign.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as lib_validators from "../lib/validators.js";
@@ -117,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   "lib/plan": typeof lib_plan;
   "lib/profile": typeof lib_profile;
   "lib/receipts": typeof lib_receipts;
+  "lib/settled": typeof lib_settled;
   "lib/sign": typeof lib_sign;
   "lib/tokens": typeof lib_tokens;
   "lib/validators": typeof lib_validators;

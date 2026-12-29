@@ -279,7 +279,9 @@ describe('a single entry', () => {
       order: 'desc',
       limit: 10,
     })
-    expect(await alice.query(api.friends.entry, { friendId, entryId })).toEqual(ledger.items[0])
+    // Everything but `settled`, which only the list works out.
+    const { settled: _, ...row } = ledger.items[0]
+    expect(await alice.query(api.friends.entry, { friendId, entryId })).toEqual(row)
     expect(await alice.query(api.friends.entry, { friendId: otherFriend, entryId })).toBeNull()
     expect(await alice.query(api.friends.entry, { friendId, entryId: 'not-an-id' })).toBeNull()
     expect(await as(t, 'Mallory').query(api.friends.entry, { friendId, entryId })).toBeNull()

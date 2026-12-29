@@ -110,6 +110,22 @@ settleUp([
 //    { from: 'cat', to: 'ann', amountCents: 3000 }]
 ```
 
+## Settled history
+
+`convex/lib/settled.ts` finds the last time a friend's ledger or a group
+was all square, for the folded lists (`settled: 'hide' | 'show'` on
+`friends.entries` and `groups.expenses`). It walks back from today's
+balances in the order rows were recorded (the `by_friendId` and
+`by_groupId` indexes, so `_creationTime`; a group merges its expenses and
+payments), undoing each one with the same math as above, until every
+balance is zero: everything recorded up to that row is settled. The rows it
+undid are the open ones, which the list returns first (sorted as asked)
+without reading them again; with `'show'` the settled rows follow, read off
+the usual index. Each row gets `settled`, the page `settledThrough` (the
+settling row's date). An unconfirmed payment can't be the settling row. A
+ledger never square stops after 2000 rows. Without `settled` (older APKs),
+or with a filter or search, the list is the plain one.
+
 ## Monthly spending
 
 `budgets.monthSpending` totals a month per currency from three sources:

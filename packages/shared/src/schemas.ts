@@ -209,9 +209,14 @@ export function isFiltered(filter: Pick<ExpenseFilter, 'q' | 'category' | 'paidB
   return filter.q !== '' || filter.category !== 'all' || filter.paidBy !== ''
 }
 
-// A group's expenses: the filters plus the "show more" length.
-export const expenseSearchDefaults = { ...expenseFilterDefaults, limit: LIST_STEP } as const
-export const expenseSearchSchema = expenseFilterSchema.extend({ limit })
+// A group's expenses: the filters plus the "show more" length, and whether
+// settled history (everything up to the last day nobody owed anything) is
+// folded away, as it is until you open it.
+export const expenseSearchDefaults = { ...expenseFilterDefaults, limit: LIST_STEP, settled: 'hide' } as const
+export const expenseSearchSchema = expenseFilterSchema.extend({
+  limit,
+  settled: z.enum(['hide', 'show']).default('hide').catch('hide'),
+})
 export type ExpenseSearch = z.infer<typeof expenseSearchSchema>
 
 // A friend's page: the ledger's filters and length, and which form the side

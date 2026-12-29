@@ -137,7 +137,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   apps for Settings), and `lib/` (`requireUser`, value checks in `input.ts`,
   balance math in `ledger.ts` (unequal splits: `groupExpenses.split.owed`,
   resolved by `groupSplit.ts` with the shared math in
-  `packages/shared/src/split.ts`), receipt attach/delete in `receipts.ts`, enum
+  `packages/shared/src/split.ts`), settled history in `settled.ts` (the
+  last time a ledger or group was square, in recording order; the lists'
+  `settled: 'hide' | 'show'`), receipt attach/delete in `receipts.ts`, enum
   validators). `auth.ts` is the Better Auth instance
   (email OTP + Google, `@better-auth/expo` for the Android app with
   `settlr://` always trusted, plus Better Auth's `mcp` OAuth plugin and the

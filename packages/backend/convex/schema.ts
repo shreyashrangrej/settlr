@@ -116,6 +116,8 @@ export default defineSchema({
     ),
   )
     .index('by_friendId_and_date', ['friendId', 'date'])
+    // In the order they were recorded, for settled history (lib/settled.ts).
+    .index('by_friendId', ['friendId'])
     .index('by_friendId_and_amountCents', ['friendId', 'amountCents'])
     // The ledger's category and "paid by" filters, newest first.
     .index('by_friendId_and_category_and_date', ['friendId', 'category', 'date'])
@@ -281,6 +283,8 @@ export default defineSchema({
     creditCardId: v.optional(v.id('creditCards')),
   })
     .index('by_groupId_and_date', ['groupId', 'date'])
+    // In the order they were recorded, for settled history (lib/settled.ts).
+    .index('by_groupId', ['groupId'])
     .index('by_creditCardId_and_date', ['creditCardId', 'date'])
     .index('by_groupId_and_amountCents', ['groupId', 'amountCents'])
     // The list's category and "paid by" filters, newest first.
@@ -307,7 +311,10 @@ export default defineSchema({
     recordedBy: v.optional(v.string()),
     unconfirmed: v.optional(v.boolean()),
     paymentMethod: v.optional(paymentMethod),
-  }).index('by_groupId_and_date', ['groupId', 'date']),
+  })
+    .index('by_groupId_and_date', ['groupId', 'date'])
+    // In the order they were recorded, for settled history (lib/settled.ts).
+    .index('by_groupId', ['groupId']),
 
   // A receipt (an image or a PDF in Convex file storage) uploaded by
   // `userId`. It starts unattached; adding or editing an expense attaches

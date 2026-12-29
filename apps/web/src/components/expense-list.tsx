@@ -2,7 +2,7 @@
 
 import { createContext, use, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleCheck, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 
 import { ConfirmAction } from '#/components/confirm-action'
 import { EditDialog } from '#/components/edit-dialog'
@@ -489,5 +489,76 @@ export function RowActions({
         />
       )}
     </>
+  )
+}
+
+/**
+ * Where settled history starts in a list that shows it (the server lists
+ * the open rows first, then those marked `settled`): the index to put a
+ * `SettledDivider` before, or null when none are in the list.
+ */
+export function settledBreak(items: Array<{ settled?: boolean }>) {
+  const at = items.findIndex((e) => e.settled)
+  return at < 0 ? null : at
+}
+
+/** The line in a table where settled history starts. */
+export function SettledDivider({ through }: { through: string }) {
+  return (
+    <TableRow className="border-b-0">
+      <TableCell colSpan={6} className="bg-sunken py-1.5 text-2xs font-medium tracking-wide text-faint uppercase">
+        <span className="flex items-center gap-1.5">
+          <CircleCheck className="size-3.5 text-positive" aria-hidden="true" />
+          Settled up on {formatDate(through)}
+        </span>
+      </TableCell>
+    </TableRow>
+  )
+}
+
+/**
+ * The bar at the foot of a list with settled history: everything up to
+ * `through` is paid off, folded away until "Show settled" opens it. `alone`
+ * when it's all the list has (everything is settled and folded away).
+ */
+export function SettledHistory({
+  through,
+  shown,
+  alone = false,
+  onToggle,
+}: {
+  through: string
+  shown: boolean
+  alone?: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div
+      data-slot="settled-history"
+      className={cn(
+        'flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5',
+        alone ? 'py-5' : 'border-t border-divider py-2.5',
+      )}
+    >
+      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-positive/12 text-positive [&_svg]:size-4">
+        <CircleCheck aria-hidden="true" />
+      </span>
+      <span className="grid min-w-0 flex-1">
+        <span className="text-sm font-medium">
+          {alone ? 'All settled up' : `Settled up on ${formatDate(through)}`}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {alone
+            ? `Everything up to ${formatDate(through)} is paid off.`
+            : shown
+              ? 'Everything under the line is paid off.'
+              : 'Earlier expenses and payments are paid off and folded away.'}
+        </span>
+      </span>
+      <Button variant="outline" size="sm" onClick={onToggle} aria-expanded={shown}>
+        {shown ? <ChevronUp /> : <ChevronDown />}
+        {shown ? 'Hide settled' : 'Show settled'}
+      </Button>
+    </div>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { MessageSquare, Receipt } from 'lucide-react'
@@ -13,7 +13,10 @@ import {
   ExpenseSection,
   ExpenseTable,
   RowActions,
+  SettledDivider,
+  SettledHistory,
   YourShare,
+  settledBreak,
 } from '#/components/expense-list'
 import { CommentsDialog } from '#/components/comments'
 import { UNDO_DESCRIPTION, useDeleteWithUndo } from '#/components/undo'
@@ -65,6 +68,11 @@ export function ExpensesView({
 
   const filtered = isFiltered(search)
   const moreHref = hrefFor({ ...search, limit: search.limit + LIST_STEP })
+  // Settled history: every expense up to the last time nobody owed
+  // anything, folded away until you open it.
+  const { settledThrough } = page
+  const showSettled = search.settled === 'show'
+  const breakAt = showSettled ? settledBreak(page.items) : null
   const payers = group.members.map((m) => ({
     value: m.id,
     label: m.id === group.meMemberId ? 'You paid' : `${m.name} paid`,
@@ -80,6 +88,7 @@ export function ExpensesView({
         }
         empty={
           page.items.length === 0 &&
+          !settledThrough &&
           (filtered
             ? {
                 icon: <Receipt />,
@@ -97,18 +106,30 @@ export function ExpensesView({
         more={page.hasMore && moreHref}
         onMore={() => replace(moreHref)}
       >
-        <ExpenseTable columns={['Paid by', 'Split']}>
-          {page.items.map((expense) => (
-            <GroupExpenseRow
-              key={expense.id}
-              group={group}
-              expense={expense}
-              onOpenComments={() =>
-                setCommentTarget({ id: expense.id, title: expense.description })
-              }
-            />
-          ))}
-        </ExpenseTable>
+        {page.items.length > 0 && (
+          <ExpenseTable columns={['Paid by', 'Split']}>
+            {page.items.map((expense, i) => (
+              <Fragment key={expense.id}>
+                {i === breakAt && settledThrough && <SettledDivider through={settledThrough} />}
+                <GroupExpenseRow
+                  group={group}
+                  expense={expense}
+                  onOpenComments={() =>
+                    setCommentTarget({ id: expense.id, title: expense.description })
+                  }
+                />
+              </Fragment>
+            ))}
+          </ExpenseTable>
+        )}
+        {settledThrough && (
+          <SettledHistory
+            through={settledThrough}
+            shown={showSettled}
+            alone={page.items.length === 0}
+            onToggle={() => replace(hrefFor({ ...search, settled: showSettled ? 'hide' : 'show' }))}
+          />
+        )}
       </ExpenseSection>
       {commentTarget && (
         <CommentsDialog

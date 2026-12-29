@@ -20,7 +20,7 @@ import { Icons, type IconComponent } from '@/components/icons'
 import { pitchPro, ProBadge, usePlan } from '@/components/pro'
 import { Stats } from '@/components/stats'
 import { ripple } from '@/components/ripple'
-import { effectOf, openExpense } from '@/components/ledger'
+import { effectOf, openExpense, SettledBar } from '@/components/ledger'
 import { ListScreen } from '@/components/list-screen'
 import { confirm, Sheet, SheetTitle, toast } from '@/components/overlay'
 import { Screen, TopBar } from '@/components/screen'
@@ -32,6 +32,7 @@ import { byDate, findArgs, findKey, isFiltered, NO_FIND, type Find } from '@/lib
 import { budgetIdeas } from '@/lib/group'
 import { dayHeading, firstName, groupBy, localIsoDate, money, shortDate } from '@/lib/format'
 import { useKept } from '@/lib/list'
+import { settledSections } from '@/lib/settled'
 import { isTrip, tripHeadline } from '@/lib/trip'
 import { tick } from '@/lib/haptics'
 import { useColors, type Hue } from '@/theme'
@@ -46,15 +47,20 @@ export default function GroupScreen() {
   const [limit, setLimit] = useState(PAGE)
   const [sheet, setSheet] = useState<'menu' | 'find' | 'links' | 'budget' | 'export' | null>(null)
   const [find, setFind] = useState<Find>(NO_FIND)
+  // Settled history (every expense up to the last day nobody owed
+  // anything) stays folded away until you open it.
+  const [showSettled, setShowSettled] = useState(false)
   const { pro } = usePlan()
   const group = useQuery(api.groups.get, { groupId })
   const loaded = useQuery(api.groups.expenses, {
     groupId,
     ...findArgs(find),
     limit,
+    settled: showSettled ? 'show' : 'hide',
   })
   // Kept while a filter's rows load, so the page doesn't jump under the sheet.
   const list = useKept(loaded, groupId)
+  const settledThrough = list?.settledThrough ?? null
   const filtered = isFiltered(find)
   const people = group?.members.map((m) => ({ id: m.id as string, name: m.name, me: m.id === group.meMemberId }))
 
@@ -257,6 +263,10 @@ export default function GroupScreen() {
         <Rise index={4} style={[styles.gutter, styles.list]}>
           <SkeletonRows count={4} />
         </Rise>
+      ) : list.items.length === 0 && settledThrough ? (
+        <Rise index={4} style={[styles.gutter, styles.list]}>
+          <SettledBar through={settledThrough} today={today} shown={false} alone onToggle={() => setShowSettled(true)} />
+        </Rise>
       ) : list.items.length === 0 ? (
         <Rise index={4} style={[styles.gutter, styles.list]}>
           <Card>
@@ -284,18 +294,25 @@ export default function GroupScreen() {
         sections={
           !group || !list
             ? []
-            : !byDate(find)
-              ? [{ key: find.sort, items: list.items }]
-              : groupBy(list.items, (e) => e.date).map((day) => ({ key: day.key, title: dayHeading(day.key, today), items: day.items }))
+            : settledSections(list.items, (items) =>
+                !byDate(find)
+                  ? [{ key: find.sort, items }]
+                  : groupBy(items, (e) => e.date).map((day) => ({ key: day.key, title: dayHeading(day.key, today), items: day.items })),
+              )
         }
         keyOf={(e) => e.id}
         renderRow={(e) => (group ? <ExpenseRow expense={e} group={group} name={name} date={byDate(find) ? null : shortDate(e.date, today)} /> : null)}
         footer={
-          list?.hasMore ? (
-            <View style={[styles.gutter, { marginTop: 14 }]}>
-              <Button variant="neutral" size="md" loading={loaded === undefined} onPress={() => setLimit((l) => l + PAGE)}>
-                Show more
-              </Button>
+          list?.hasMore || (settledThrough && list && list.items.length > 0) ? (
+            <View style={[styles.gutter, { marginTop: 14, gap: 14 }]}>
+              {list?.hasMore ? (
+                <Button variant="neutral" size="md" loading={loaded === undefined} onPress={() => setLimit((l) => l + PAGE)}>
+                  Show more
+                </Button>
+              ) : null}
+              {settledThrough && list && list.items.length > 0 ? (
+                <SettledBar through={settledThrough} today={today} shown={showSettled} onToggle={() => setShowSettled((shown) => !shown)} />
+              ) : null}
             </View>
           ) : undefined
         }

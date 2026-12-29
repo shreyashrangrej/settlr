@@ -26,6 +26,7 @@ import {
 import { REMIND_EVERY_MS, notify } from './lib/notify'
 import { profileOf } from './lib/profile'
 import { attachReceipt, deleteReceipt } from './lib/receipts'
+import { friendSettled, isSettled, sortLikeIndex, type SettledCut } from './lib/settled'
 import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
@@ -43,6 +44,7 @@ import {
 const MAX_FRIENDS = 500
 const paidBy = v.union(v.literal('me'), v.literal('friend'))
 const split = v.union(v.literal('equal'), v.literal('full'), v.literal('exact'))
+const settledArg = v.union(v.literal('hide'), v.literal('show'))
 
 export type User = Awaited<ReturnType<typeof requireUser>>
 
@@ -247,6 +249,12 @@ export const backfillSummary = internalMutation({
  * expenses, as a "show more" list: up to `limit` rows and whether there are
  * more. Payments have no category or description, so a category or a
  * search leaves them out.
+ *
+ * With `settled` and no filter, settled history (`lib/settled.ts`): what
+ * was recorded after the last time you were square comes first, then with
+ * `'show'` the rest, each row marked `settled` or not; `'hide'` leaves the
+ * settled rows out. `settledThrough` is the date it was settled on. Without
+ * `settled` it's the plain list, as older apps expect.
  */
 export const entries = query({
   args: {
@@ -258,14 +266,45 @@ export const entries = query({
     sort: v.union(v.literal('date'), v.literal('amount')),
     order: v.union(v.literal('desc'), v.literal('asc')),
     limit: v.number(),
+    settled: v.optional(settledArg),
   },
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
     const friend = await findFriend(ctx, userId, args.friendId)
-    if (!friend) return { items: [], hasMore: false }
+    if (!friend) return { items: [], hasMore: false, settledThrough: null }
     const limit = input.listLimit(args.limit)
     const q = args.q.trim().slice(0, 100)
     const { builtIn, custom } = splitCategoryFilter(args.category)
+    const page = (rows: Array<Doc<'friendEntries'>>, cut: SettledCut | null) => ({
+      items: rows
+        .slice(0, limit)
+        .map((entry) => ({ ...entryView(entry, userId), settled: isSettled(entry, cut) })),
+      hasMore: rows.length > limit,
+      settledThrough: cut?.date ?? null,
+    })
+
+    // Unfiltered, for an app that asks: what's still open first, then (when
+    // shown) the settled history.
+    const filtered = q !== '' || args.category !== 'all' || args.paidBy !== ''
+    if (!filtered && args.settled) {
+      const { cut, open } = await friendSettled(ctx, friend)
+      if (cut) {
+        let rows = sortLikeIndex(open, args.sort, args.order).slice(0, limit + 1)
+        if (args.settled === 'show' && rows.length <= limit) {
+          const table = ctx.db.query('friendEntries')
+          const settled = await (
+            args.sort === 'amount'
+              ? table.withIndex('by_friendId_and_amountCents', (i) => i.eq('friendId', friend._id))
+              : table.withIndex('by_friendId_and_date', (i) => i.eq('friendId', friend._id))
+          )
+            .order(args.order)
+            .filter((f) => f.lte(f.field('_creationTime'), cut.at))
+            .take(limit + 1 - rows.length)
+          rows = [...rows, ...settled]
+        }
+        return page(rows, cut)
+      }
+    }
 
     let rows: Array<Doc<'friendEntries'>>
     if (q) {
@@ -317,10 +356,7 @@ export const entries = query({
         .take(limit + 1)
     }
 
-    return {
-      items: rows.slice(0, limit).map((entry) => entryView(entry, userId)),
-      hasMore: rows.length > limit,
-    }
+    return page(rows, null)
   },
 })
 

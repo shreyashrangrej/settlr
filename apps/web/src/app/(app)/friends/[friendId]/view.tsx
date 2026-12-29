@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
 import { keepPreviousData, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import Link from 'next/link'
@@ -28,7 +28,10 @@ import {
   ExpenseSection,
   ExpenseTable,
   RowActions,
+  SettledDivider,
+  SettledHistory,
   YourShare,
+  settledBreak,
 } from '#/components/expense-list'
 import {
   AmountInput,
@@ -149,6 +152,11 @@ export function FriendView({
   }
   if (!ledger) return <ExpensePageSkeleton back />
   const moreHref = hrefFor({ ...search, limit: search.limit + LIST_STEP })
+  // Settled history: everything up to the last time you were square,
+  // folded away until you open it.
+  const { settledThrough } = ledger
+  const showSettled = search.settled === 'show'
+  const breakAt = showSettled ? settledBreak(ledger.items) : null
 
   // A currency they owe you in, for "Request".
   const owedCurrency = (Object.keys(friend.balances) as Array<Currency>).find(
@@ -225,7 +233,7 @@ export function FriendView({
       >
         <ExpenseSection
           filters={
-            (ledger.items.length > 0 || isFiltered(filter)) && (
+            (ledger.items.length > 0 || isFiltered(filter) || settledThrough) && (
               <ExpenseFilters
                 value={filter}
                 onChange={update}
@@ -238,6 +246,7 @@ export function FriendView({
           }
           empty={
             ledger.items.length === 0 &&
+            !settledThrough &&
             (isFiltered(filter)
               ? {
                   icon: <Receipt />,
@@ -255,11 +264,24 @@ export function FriendView({
           more={ledger.hasMore && moreHref}
           onMore={() => replace(moreHref)}
         >
-          <ExpenseTable columns={['Paid by', 'Split']}>
-            {ledger.items.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} friend={friend} />
-            ))}
-          </ExpenseTable>
+          {ledger.items.length > 0 && (
+            <ExpenseTable columns={['Paid by', 'Split']}>
+              {ledger.items.map((entry, i) => (
+                <Fragment key={entry.id}>
+                  {i === breakAt && settledThrough && <SettledDivider through={settledThrough} />}
+                  <EntryRow entry={entry} friend={friend} />
+                </Fragment>
+              ))}
+                          </ExpenseTable>
+          )}
+          {settledThrough && (
+            <SettledHistory
+              through={settledThrough}
+              shown={showSettled}
+              alone={ledger.items.length === 0}
+              onToggle={() => replace(hrefFor({ ...search, settled: showSettled ? 'hide' : 'show' }))}
+            />
+          )}
         </ExpenseSection>
       </ExpensePage>
     </>

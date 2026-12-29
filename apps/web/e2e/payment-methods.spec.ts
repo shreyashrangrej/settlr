@@ -59,6 +59,8 @@ test('settling up with a friend in cash shows on the payment', async ({ user: { 
   await dialog.getByRole('button', { name: 'Record payment' }).click()
   await expect(dialog).toBeHidden()
 
+  // That squared it, so the ledger is folded away as settled history.
+  await main.getByRole('button', { name: 'Show settled' }).click()
   await expect(main.getByRole('img', { name: 'Paid with cash' })).toBeVisible()
   // The expense itself had none noted.
   await expect(
@@ -94,6 +96,8 @@ test('a group expense and a group payment each keep their own method', async ({
   await pay.getByRole('button', { name: 'Record payment' }).click()
   await expect(pay).toBeHidden()
 
+  // Bob's payment squared the group, so it's folded away with the settled ones.
+  await main.getByRole('button', { name: 'Show 1 settled payment' }).click()
   await expect(main.getByRole('img', { name: 'Paid with UPI' })).toBeVisible()
   // Bob paid his whole share, so he's settled up.
   await expect(main.getByRole('region', { name: 'Your balance' })).toContainText('Nobody owes you')

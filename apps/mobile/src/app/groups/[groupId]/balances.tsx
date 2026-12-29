@@ -33,6 +33,11 @@ export default function GroupBalancesScreen() {
   const today = localIsoDate()
   const request = usePayRequest()
   const [planText, setPlanText] = useState<string | null>(null)
+  // Settled payments (on or before the last day nobody owed anything) fold
+  // away, unless still waiting to be confirmed.
+  const [showSettled, setShowSettled] = useState(false)
+  const settledCount = payments?.filter((p) => p.settled && !p.unconfirmed).length ?? 0
+  const shownPayments = showSettled ? payments : payments?.filter((p) => !p.settled || p.unconfirmed)
 
   if (group === null) {
     return (
@@ -198,9 +203,10 @@ export default function GroupBalancesScreen() {
             <>
               <Section title="Payments" right={payments.some((p) => p.canDelete) ? <Label>tap one to delete it</Label> : undefined} style={{ marginTop: 26 }} />
               <Rise index={4}>
+                {shownPayments && shownPayments.length > 0 ? (
                 <Card style={[styles.gutter, { paddingVertical: 4 }]}>
                   <Rows inset={82}>
-                    {payments.map((p) => (
+                    {shownPayments.map((p) => (
                       <Row
                         key={p.id}
                         // Its own buttons come first while you're asked about it.
@@ -249,6 +255,14 @@ export default function GroupBalancesScreen() {
                     ))}
                   </Rows>
                 </Card>
+                ) : null}
+                {settledCount > 0 ? (
+                  <View style={[styles.gutter, { marginTop: 10, alignItems: 'flex-start' }]}>
+                    <Button size="sm" variant="neutral" icon={showSettled ? Icons.chevU : Icons.chevD} onPress={() => setShowSettled((shown) => !shown)}>
+                      {showSettled ? 'Hide settled payments' : `Show ${settledCount} settled ${settledCount === 1 ? 'payment' : 'payments'}`}
+                    </Button>
+                  </View>
+                ) : null}
               </Rise>
             </>
           ) : null}

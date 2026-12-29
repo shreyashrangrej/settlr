@@ -5,8 +5,8 @@ import { StyleSheet, View } from 'react-native'
 
 import { Button } from '@/components/button'
 import { Icons } from '@/components/icons'
-import { Row, RowEnd } from '@/components/surfaces'
-import { Label, Text } from '@/components/text'
+import { Card, Row, RowEnd } from '@/components/surfaces'
+import { Label, Sub, Text } from '@/components/text'
 import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles'
 import { stanceLabel, type BalanceRow } from '@/lib/balances'
 import { money, shortDate } from '@/lib/format'
@@ -198,7 +198,46 @@ export function PaymentTile({ incoming }: { incoming: boolean }) {
   )
 }
 
+/**
+ * The card at the foot of a friend's or a group's list with settled
+ * history: everything up to `through` is paid off, folded away until
+ * "Show settled". `alone` when it's all the list has.
+ */
+export function SettledBar({
+  through,
+  today,
+  shown,
+  alone = false,
+  onToggle,
+}: {
+  through: string
+  today: string
+  shown: boolean
+  alone?: boolean
+  onToggle: () => void
+}) {
+  const colors = useColors()
+  const day = shortDate(through, today)
+  return (
+    <Card style={styles.settled}>
+      <Tile bg={colors.owedSoft} fg={colors.owed} icon={Icons.check} size={40} radius={13} iconSize={18} />
+      <View style={styles.grow}>
+        <Text weight={700} size={15}>
+          {alone ? 'All settled up' : `Settled up on ${day}`}
+        </Text>
+        <Sub>
+          {alone ? `Everything up to ${day} is paid off.` : shown ? 'Everything under “Settled” is paid off.' : 'Earlier expenses and payments are folded away.'}
+        </Sub>
+      </View>
+      <Button size="sm" variant="tonal" icon={shown ? Icons.chevU : Icons.chevD} accessibilityLabel={shown ? 'Hide settled' : 'Show settled'} onPress={onToggle}>
+        {shown ? 'Hide' : 'Show'}
+      </Button>
+    </Card>
+  )
+}
+
 const styles = StyleSheet.create({
+  settled: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   next: { width: 176, padding: 14, borderRadius: 22, gap: 10 },
   nextHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   grow: { flex: 1, minWidth: 0 },

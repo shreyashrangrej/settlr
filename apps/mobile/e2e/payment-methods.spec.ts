@@ -48,5 +48,7 @@ test('settling up with a friend in cash shows on the payment', async ({ user: { 
 
   await openTab(page, 'Friends')
   await seen(page, 'Sam Carter').click()
+  // That squared it, so the ledger is folded away as settled history.
+  await button(page, 'Show settled').click()
   await expect(seen(page, /· Cash/)).toBeVisible()
 })

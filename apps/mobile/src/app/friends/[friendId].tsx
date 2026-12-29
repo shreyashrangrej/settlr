@@ -11,7 +11,7 @@ import { StyleSheet, View } from 'react-native'
 import { Button, IconButton } from '@/components/button'
 import { FindChips, FindSheet } from '@/components/find-sheet'
 import { Icons } from '@/components/icons'
-import { openExpense, PaymentTile } from '@/components/ledger'
+import { openExpense, PaymentTile, SettledBar } from '@/components/ledger'
 import { ListScreen } from '@/components/list-screen'
 import { usePayRequest } from '@/components/pay-request'
 import { PaymentSheet, type FriendPayment } from '@/components/payment-sheet'
@@ -28,6 +28,7 @@ import { byDate, findArgs, findKey, isFiltered, NO_FIND, type Find } from '@/lib
 import { usePrefs } from '@/lib/prefs'
 import { firstName, groupBy, localIsoDate, money, monthName, shortDate, signedMoney } from '@/lib/format'
 import { useKept } from '@/lib/list'
+import { settledSections } from '@/lib/settled'
 import { methodName } from '@/lib/payment-method'
 import { useColors } from '@/theme'
 
@@ -40,14 +41,24 @@ export default function FriendScreen() {
   const [limit, setLimit] = useState(PAGE)
   const [sheet, setSheet] = useState<'menu' | 'find' | 'upi' | 'payment' | null>(null)
   const [find, setFind] = useState<Find>(NO_FIND)
+  // Settled history (everything up to the last day you were square) stays
+  // folded away until you open it.
+  const [showSettled, setShowSettled] = useState(false)
   const [payment, setPayment] = useState<FriendPayment | null>(null)
   const { pro } = usePlan()
   const friend = useQuery(api.friends.get, { friendId })
   const overview = useQuery(api.friends.overview, { friendId })
   const summary = useQuery(api.friends.summary, { friendId })
   const { paidBy, ...args } = findArgs(find)
-  const loaded = useQuery(api.friends.entries, { friendId, ...args, paidBy: paidBy as '' | 'me' | 'friend', limit })
+  const loaded = useQuery(api.friends.entries, {
+    friendId,
+    ...args,
+    paidBy: paidBy as '' | 'me' | 'friend',
+    limit,
+    settled: showSettled ? 'show' : 'hide',
+  })
   const entries = useKept(loaded, friendId)
+  const settledThrough = entries?.settledThrough ?? null
   const remind = useMutation(api.friends.remind)
   const settleEverything = useMutation(api.friends.settleEverything)
   const { run, pending } = useRun()
@@ -303,6 +314,10 @@ export default function FriendScreen() {
         <Rise index={4} style={[styles.gutter, { marginTop: 20 }]}>
           <SkeletonRows count={3} />
         </Rise>
+      ) : entries.items.length === 0 && settledThrough ? (
+        <Rise index={4} style={[styles.gutter, { marginTop: 20 }]}>
+          <SettledBar through={settledThrough} today={today} shown={false} alone onToggle={() => setShowSettled(true)} />
+        </Rise>
       ) : entries.items.length === 0 ? (
         <Rise index={4} style={[styles.gutter, { marginTop: 20 }]}>
           <Card>
@@ -331,9 +346,11 @@ export default function FriendScreen() {
         sections={
           !friend || !entries
             ? []
-            : !byDate(find)
-              ? [{ key: find.sort, items: entries.items }]
-              : groupBy(entries.items, (e) => e.date.slice(0, 7)).map((m) => ({ key: m.key, title: monthName(m.key, today), items: m.items }))
+            : settledSections(entries.items, (items) =>
+                !byDate(find)
+                  ? [{ key: find.sort, items }]
+                  : groupBy(items, (e) => e.date.slice(0, 7)).map((m) => ({ key: m.key, title: monthName(m.key, today), items: m.items })),
+              )
         }
         keyOf={(e) => e.id}
         renderRow={(e) =>
@@ -350,11 +367,16 @@ export default function FriendScreen() {
           ) : null
         }
         footer={
-          entries?.hasMore ? (
-            <View style={[styles.gutter, { marginTop: 14 }]}>
-              <Button variant="neutral" size="md" loading={loaded === undefined} onPress={() => setLimit((l) => l + PAGE)}>
-                Show more
-              </Button>
+          entries?.hasMore || (settledThrough && entries && entries.items.length > 0) ? (
+            <View style={[styles.gutter, { marginTop: 14, gap: 14 }]}>
+              {entries?.hasMore ? (
+                <Button variant="neutral" size="md" loading={loaded === undefined} onPress={() => setLimit((l) => l + PAGE)}>
+                  Show more
+                </Button>
+              ) : null}
+              {settledThrough && entries && entries.items.length > 0 ? (
+                <SettledBar through={settledThrough} today={today} shown={showSettled} onToggle={() => setShowSettled((shown) => !shown)} />
+              ) : null}
             </View>
           ) : undefined
         }

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { convexQuery, useConvexMutation } from '@convex-dev/react-query'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { ArrowRight, Trash2 } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmAction } from '#/components/confirm-action'
@@ -173,15 +173,22 @@ function PaymentForm({
   )
 }
 
-/** The group's latest settle-up payments, with a delete button where the viewer may. */
+/**
+ * The group's latest settle-up payments, with a delete button where the
+ * viewer may. Settled ones (on or before the last day nobody owed
+ * anything) fold away behind "Show settled", unless still unconfirmed.
+ */
 export function RecentPayments({ group }: { group: Group }) {
-  const { data: payments } = useSuspenseQuery(
+  const { data: all } = useSuspenseQuery(
     convexQuery(api.groups.payments, { groupId: group.id }),
   )
   const removePayment = useConvexMutation(api.groups.removePayment)
   const { run } = useAction(removePayment, { success: 'Payment deleted', toastErrors: true })
   const answer = useAction(useConvexMutation(api.groups.answerPayment), { toastErrors: true })
-  if (payments.length === 0) return null
+  const [showSettled, setShowSettled] = useState(false)
+  if (all.length === 0) return null
+  const settledCount = all.filter((p) => p.settled && !p.unconfirmed).length
+  const payments = showSettled ? all : all.filter((p) => !p.settled || p.unconfirmed)
   const name = (id: string) => (id === group.meMemberId ? 'You' : memberName(group.members, id))
 
   return (
@@ -265,6 +272,20 @@ export function RecentPayments({ group }: { group: Group }) {
           )
         })}
       </ul>
+      {settledCount > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-self-start text-muted-foreground"
+          aria-expanded={showSettled}
+          onClick={() => setShowSettled((shown) => !shown)}
+        >
+          {showSettled ? <ChevronUp /> : <ChevronDown />}
+          {showSettled
+            ? 'Hide settled payments'
+            : `Show ${settledCount} settled ${settledCount === 1 ? 'payment' : 'payments'}`}
+        </Button>
+      )}
     </div>
   )
 }
