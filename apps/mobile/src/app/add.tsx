@@ -18,7 +18,7 @@ import { ItemsSheet, PaidInSheet, RepeatSheet, TagsSheet } from '@/components/ex
 import { Icons } from '@/components/icons'
 import { ripple } from '@/components/ripple'
 import { Keypad } from '@/components/keypad'
-import { Sheet, SheetPage, SheetTitle, toast } from '@/components/overlay'
+import { confirm, Sheet, SheetPage, SheetTitle, toast } from '@/components/overlay'
 import { pitchPro, UpgradeButton, usePlan } from '@/components/pro'
 import { ReceiptSheet, type Scanned } from '@/components/receipt-sheet'
 import { TopBar } from '@/components/screen'
@@ -48,14 +48,14 @@ import {
   type GroupSplit,
   type PaidIn,
 } from '@/lib/expense-form'
-import { addDays, currencySymbol, dateChip, firstName, localIsoDate, money, signedMoney } from '@/lib/format'
+import { addDays, currencySymbol, dateChip, firstName, localIsoDate, money, shortDate, signedMoney } from '@/lib/format'
 import { PAYMENT_METHODS, methodName, methodToSend, type PaymentMethod } from '@/lib/payment-method'
 import { thud } from '@/lib/haptics'
 import { amountCents, centsToAmount, displayAmount, isSum, pressKey, type Key } from '@/lib/keypad'
 import { setPrefs, usePrefs, type Target } from '@/lib/prefs'
 import type { Receipt } from '@/lib/receipt-file'
 import { giveBack, takeBack } from '@/lib/refused'
-import { REPEAT_LABELS, repeatProblem, type Repeat } from '@/lib/repeat'
+import { REPEAT_LABELS, repeatProblem, repeatSplit, type Repeat } from '@/lib/repeat'
 import { habitTarget, nightsShares, startingSplit } from '@/lib/trip'
 import { fonts, useColors } from '@/theme'
 
@@ -75,6 +75,8 @@ type Params = {
   receipt?: string
   /** Starts as a repeating expense (from Recurring). */
   repeat?: string
+  /** Editing what a recurring expense adds from its next date on: its id, with `kind` and `parent`. */
+  recurring?: string
   /** The server refused what was added: open with it again (lib/refused.ts). */
   refused?: string
 }
@@ -99,7 +101,8 @@ function AddExpenseScreenForm() {
   const params = useLocalSearchParams<Params>()
   const { height: screen } = useWindowDimensions()
   const today = localIsoDate()
-  const editing = Boolean(params.edit)
+  const editingRepeat = Boolean(params.recurring)
+  const editing = Boolean(params.edit) || editingRepeat
   const [refused] = useState(() => (params.refused ? takeBack() : null))
   const typedBefore = refused?.typed
 
@@ -279,6 +282,8 @@ function AddExpenseScreenForm() {
 
   const existing = useEditing(params, editing)
   const [loaded, setLoaded] = useState(false)
+  // A repeat's next date as it was when opened: the daily job can move it on.
+  const [openedDate, setOpenedDate] = useState<string | null>(null)
   useEffect(() => {
     if (!existing || loaded) return
     if (existing.kind === 'group' && !group) return
@@ -289,7 +294,13 @@ function AddExpenseScreenForm() {
     setCategoryPicked(true)
     setDate(existing.date)
     setCurrency(existing.currency ?? group?.currency ?? prefs.currency)
-    if (existing.kind === 'group' && group) setGroupSplit(splitFromSaved(existing.saved, order))
+    if (existing.kind === 'group' && group) {
+      setGroupSplit(existing.repeats ? repeatSplit(existing.saved, order, group.meMemberId) : splitFromSaved(existing.saved, order))
+    }
+    if (existing.repeats) {
+      setRepeat(existing.repeats)
+      setOpenedDate(existing.date)
+    }
     if (existing.kind === 'friend') setFriendSplit(existing.split)
     if (existing.kind === 'personal') setForMember(existing.familyMember ?? null)
     setPaymentMethod(existing.paymentMethod ?? null)
@@ -309,6 +320,8 @@ function AddExpenseScreenForm() {
   const addGroup = useMutation(api.groups.addExpense).withOptimisticUpdate(addGroupExpense)
   const updateGroup = useMutation(api.groups.updateExpense)
   const createRecurring = useMutation(api.recurring.create)
+  const updateRecurring = useMutation(api.recurring.update)
+  const removeRecurring = useMutation(api.recurring.remove)
 
   // Only whoever paid can put an expense on their card.
   const youPaid =
@@ -391,6 +404,13 @@ function AddExpenseScreenForm() {
     if (sent.current) return
     setError(null)
     const desc = description.trim()
+    if (editingRepeat && !loaded) {
+      return setError(
+        target.kind === 'group' && group === null
+          ? 'This group is gone, or you’re no longer in it. You can still stop this.'
+          : 'Still loading. Try again in a moment.',
+      )
+    }
     if (cents <= 0) return setError(isSum(amount) && !fixedAmount ? 'That sum doesn’t work out.' : 'Type an amount first.')
     if (cents > MAX_AMOUNT_CENTS) return setError('Amounts can be at most 1,000,000.00.')
     if (!desc) return setError('Say what it was for.')
@@ -430,21 +450,37 @@ function AddExpenseScreenForm() {
     }) as Id<'creditCards'> | null | undefined
     async function save() {
       if (repeat !== 'never') {
-        await createRecurring({
+        const fields = {
           description: desc,
           amountCents: cents,
           category,
-          kind: target.kind,
           currency,
           customCategoryId,
           paymentMethod,
           frequency: repeat,
-          startDate: date,
           ...(target.kind === 'friend'
-            ? { friendId: target.id as Id<'friends'>, paidBy: friendSplit.paidBy, split: friendSplit.split === 'full' ? ('full' as const) : ('equal' as const) }
+            ? { paidBy: friendSplit.paidBy, split: friendSplit.split === 'full' ? ('full' as const) : ('equal' as const) }
             : target.kind === 'group' && groupSplit
-              ? { groupId: target.id as Id<'groups'>, paidBy: groupSplit.payer, splitAmong: order.filter((id) => groupSplit.included.includes(id)) }
-              : { familyMemberId: familyMemberId ?? undefined }),
+              ? { paidBy: groupSplit.payer, splitAmong: order.filter((id) => groupSplit.included.includes(id)) }
+              : {}),
+        }
+        if (editingRepeat) {
+          await updateRecurring({
+            ...fields,
+            recurringId: params.recurring as Id<'recurring'>,
+            familyMemberId: target.kind === 'personal' ? familyMemberId : undefined,
+            // Only when it's moved: sending the old date back could add it twice.
+            nextDate: date === openedDate ? undefined : date,
+          })
+          return
+        }
+        await createRecurring({
+          ...fields,
+          kind: target.kind,
+          startDate: date,
+          friendId: target.kind === 'friend' ? (target.id as Id<'friends'>) : undefined,
+          groupId: target.kind === 'group' ? (target.id as Id<'groups'>) : undefined,
+          familyMemberId: target.kind === 'personal' ? (familyMemberId ?? undefined) : undefined,
         })
         return
       }
@@ -483,6 +519,10 @@ function AddExpenseScreenForm() {
               ? `/family/${forMember.id}`
               : '/spending'
       router.back()
+      if (editingRepeat) {
+        toast('Recurring expense updated')
+        return
+      }
       if (repeat !== 'never') {
         toast(`“${desc}” repeats ${REPEAT_LABELS[repeat].toLowerCase()}`, { action: { label: 'View', onPress: () => router.push('/recurring') } })
         return
@@ -518,6 +558,29 @@ function AddExpenseScreenForm() {
     try {
       await save()
       done()
+    } catch (err) {
+      sent.current = false
+      setError(errorText(err))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function stopRepeating() {
+    const ok = await confirm({
+      title: `Stop repeating “${description.trim() || 'this'}”?`,
+      body: 'What it already added stays. No new ones are added.',
+      confirm: 'Stop',
+      destructive: true,
+      icon: Icons.repeat,
+    })
+    if (!ok || sent.current) return
+    sent.current = true
+    setPending(true)
+    try {
+      await removeRecurring({ recurringId: params.recurring as Id<'recurring'> })
+      router.back()
+      toast('Stopped repeating')
     } catch (err) {
       sent.current = false
       setError(errorText(err))
@@ -580,9 +643,13 @@ function AddExpenseScreenForm() {
     <View style={[styles.flex, { backgroundColor: colors.surface, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
       <TopBar
         close
-        title={editing ? 'Edit expense' : 'New expense'}
+        title={editingRepeat ? 'Edit recurring' : editing ? 'Edit expense' : 'New expense'}
         actions={
-          editing ? null : (
+          editingRepeat ? (
+            <Button size="md" variant="dangerTonal" onPress={stopRepeating} disabled={pending} style={{ marginRight: 6 }}>
+              Stop repeating
+            </Button>
+          ) : editing ? null : (
             <Chip tone="accent" icon={Icons.spark} height={40} onPress={() => router.replace('/assistant')} style={{ marginRight: 6 }}>
               Say it
             </Chip>
@@ -686,8 +753,12 @@ function AddExpenseScreenForm() {
           </ScrollView>
         ) : null}
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
-          <Chip icon={Icons.cal} onPress={pickDate} accessibilityLabel={`Date: ${dateChip(date, today)}`}>
-            {dateChip(date, today)}
+          <Chip
+            icon={Icons.cal}
+            onPress={pickDate}
+            accessibilityLabel={editingRepeat ? `Next date: ${shortDate(date, today)}` : `Date: ${dateChip(date, today)}`}
+          >
+            {editingRepeat ? `Next ${shortDate(date, today)}` : dateChip(date, today)}
           </Chip>
           {target.kind !== 'personal' ? (
             <>
@@ -747,20 +818,23 @@ function AddExpenseScreenForm() {
           </Chip>
         </ScrollView>
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
-          <Chip
-            icon={receipt ? Icons.receipt : Icons.scan}
-            tone={receipt ? 'accent' : 'neutral'}
-            onPress={() => setSheet('receipt')}
-            accessibilityLabel={receipt ? 'Receipt attached' : 'Scan or attach a receipt'}
-          >
-            {receipt ? 'Receipt' : 'Scan'}
-          </Chip>
-          {editing ? null : (
+          {/* A repeat carries no receipt or tags. */}
+          {editingRepeat ? null : (
+            <Chip
+              icon={receipt ? Icons.receipt : Icons.scan}
+              tone={receipt ? 'accent' : 'neutral'}
+              onPress={() => setSheet('receipt')}
+              accessibilityLabel={receipt ? 'Receipt attached' : 'Scan or attach a receipt'}
+            >
+              {receipt ? 'Receipt' : 'Scan'}
+            </Chip>
+          )}
+          {editing && !editingRepeat ? null : (
             <Chip
               icon={Icons.repeat}
               tone={repeat === 'never' ? 'neutral' : 'accent'}
               onPress={() =>
-                pro === false
+                pro === false && !editingRepeat
                   ? pitchPro({
                       icon: Icons.repeat,
                       title: 'Repeat bills with Pro',
@@ -773,9 +847,11 @@ function AddExpenseScreenForm() {
               {repeat === 'never' ? 'Repeat' : REPEAT_LABELS[repeat]}
             </Chip>
           )}
-          <Chip icon={Icons.hash} tone={tags.length ? 'accent' : 'neutral'} onPress={() => setSheet('tags')} accessibilityLabel={tags.length ? `Tags: ${tags.join(', ')}` : 'Add tags'}>
-            {tags.length > 1 ? `${tags[0]} +${tags.length - 1}` : (tags[0] ?? 'Tags')}
-          </Chip>
+          {editingRepeat ? null : (
+            <Chip icon={Icons.hash} tone={tags.length ? 'accent' : 'neutral'} onPress={() => setSheet('tags')} accessibilityLabel={tags.length ? `Tags: ${tags.join(', ')}` : 'Add tags'}>
+              {tags.length > 1 ? `${tags[0]} +${tags.length - 1}` : (tags[0] ?? 'Tags')}
+            </Chip>
+          )}
         </ScrollView>
         {showIosDate ? (
           <DateTimePicker value={new Date(`${date}T12:00:00`)} mode="date" onChange={(_, v) => v && setDate(localIsoDate(v))} />
@@ -837,7 +913,8 @@ function AddExpenseScreenForm() {
             setSplitTouched(true)
             setGroupSplit(next)
           }}
-          editing={editing && existing?.kind === 'group' ? existing : null}
+          // What a repeat will add isn't in the balance yet.
+          editing={editing && !editingRepeat && existing?.kind === 'group' ? existing : null}
           stays={stays}
           nights={nightsShares(group.members, group)}
           onItems={() => setSheet('items')}
@@ -902,6 +979,7 @@ function AddExpenseScreenForm() {
         today={today}
         kicker={label}
         leavesOut={leavesOut ? leavesOut.charAt(0).toUpperCase() + leavesOut.slice(1) : null}
+        always={editingRepeat}
       />
       <TagsSheet
         open={sheet === 'tags'}
@@ -1007,7 +1085,7 @@ function AddExpenseScreenForm() {
               />
             )
           })}
-          {youPaid && cards && cards.length > 0 ? (
+          {youPaid && !editingRepeat && cards && cards.length > 0 ? (
             <>
               <Label style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 }}>Your cards</Label>
               {cards.map((c) => (
@@ -1052,7 +1130,10 @@ function AddExpenseScreenForm() {
   )
 }
 
-type Existing =
+type Existing = {
+  /** Editing a recurring expense: how often. `date` is then its next one. */
+  repeats?: Exclude<Repeat, 'never'>
+} & (
   | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; familyMember?: { id: string; name: string } | null; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
   | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; split: FriendSplit; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
   | {
@@ -1071,6 +1152,7 @@ type Existing =
       paymentMethod?: PaymentMethod | null
       creditCardId?: string | null
     }
+)
 
 /** The expense being edited, read from wherever it lives. */
 function useEditing(params: Params, editing: boolean): Existing | null {
@@ -1086,7 +1168,29 @@ function useEditing(params: Params, editing: boolean): Existing | null {
     api.groups.expense,
     editing && params.kind === 'group' && params.parent && params.edit ? { groupId: params.parent, expenseId: params.edit } : 'skip',
   )
+  const repeats = useQuery(api.recurring.list, params.recurring ? {} : 'skip')
   if (!editing) return null
+  if (params.recurring) {
+    const r = repeats?.find((row) => row.id === params.recurring)
+    if (!r) return null
+    const common = {
+      repeats: r.frequency,
+      id: r.id,
+      amountCents: r.amountCents,
+      description: r.description,
+      category: r.category,
+      customCategory: r.customCategory,
+      date: r.nextDate,
+      receiptId: null,
+      tags: [],
+      paymentMethod: r.paymentMethod,
+    }
+    if (r.kind === 'personal') return { ...common, kind: 'personal', currency: r.currency, familyMember: r.familyMember }
+    if (r.kind === 'friend') {
+      return { ...common, kind: 'friend', currency: r.currency, split: { paidBy: r.paidBy === 'friend' ? 'friend' : 'me', split: r.split ?? 'equal', owedCents: 0 } }
+    }
+    return { ...common, kind: 'group', original: null, saved: { paidBy: r.paidBy ?? '', splitAmong: r.splitAmong ?? [], split: null } }
+  }
   if (params.kind === 'personal') {
     const e = personal
     return e ? { kind: 'personal', ...e } : null

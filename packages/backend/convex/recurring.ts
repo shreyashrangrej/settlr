@@ -105,6 +105,7 @@ export const list = query({
         where,
         href,
         // What the edit form starts from.
+        friendId: r.friendId ?? null,
         groupId: r.groupId ?? null,
         familyMember: member ? { id: member._id, name: member.name } : null,
         paidBy: r.paidBy ?? null,

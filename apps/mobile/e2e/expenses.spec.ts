@@ -68,9 +68,76 @@ test('repeating a bill is Pro: Free sees what it does, Pro adds and pauses one',
   await expect(seen(page, 'Paused · Every month · Personal')).toBeVisible()
   await button(page, 'Resume Netflix').click()
   await expect(seen(page, 'Paused · Every month · Personal')).toBeHidden()
-  await button(page, 'Stop repeating Netflix').click()
+
+  // Tapping it opens it, as it's saved.
+  await button(page, 'Edit Netflix').click()
+  await expect(page.getByLabel('Amount ₹649')).toBeVisible()
+  await expect(button(page, 'Add tags')).toHaveCount(0)
+  await typeAmount(page, '.50')
+  await page.getByLabel('Description').fill('Netflix Premium')
+  await button(page, 'Repeat: every month').click()
+  await expect(button(page, 'Doesn’t repeat')).toHaveCount(0)
+  await button(page, 'Every year').click()
+  await button(page, 'Done').click()
+  await button(page, 'Paid with: not noted').click()
+  await button(page, 'UPI').click()
+  await button(page, 'Save changes').click()
+  await expect(seen(page, 'Every year · Personal')).toBeVisible()
+  await expect(seen(page, '₹649.50', true)).toBeVisible()
+  await button(page, 'Edit Netflix Premium').click()
+  await expect(button(page, 'Paid with: UPI')).toBeVisible()
+
+  await button(page, 'Stop repeating').click()
   await page.getByRole('alert').getByRole('button', { name: 'Stop' }).click()
   await expect(seen(page, 'Nothing repeats yet')).toBeVisible()
+})
+
+test('editing who pays and shares a group’s repeating bill', async ({ user: { page, email }, request }) => {
+  givePro(email)
+  await createGroup(page, 'Flat', ['Priya', 'Dev'])
+  const groupId = new URL(page.url()).pathname.split('/').pop()!
+  const call = await actingAs(request, email)
+  const id = await call('recurring:create', {
+    kind: 'group', groupId, description: 'Rent', amountCents: 900_000, currency: 'INR', category: 'utilities',
+    paidBy: 'm1', splitAmong: ['m1', 'm2', 'm3'], frequency: 'monthly', startDate: '2099-01-31',
+  })
+  await button(page, 'Back to groups').click()
+  await openTab(page, 'Spending')
+  await button(page, 'Recurring').click()
+  await button(page, 'Edit Rent').click()
+  await expect(button(page, 'Where it goes: Flat')).toBeVisible()
+  await expect(page.getByLabel('Amount ₹9,000')).toBeVisible()
+  await seen(page, 'Paid by you', true).click()
+  await page.getByLabel('Paid by Priya', { exact: true }).click()
+  await page.getByLabel('Dev, sharing', { exact: true }).click()
+  await button(page, 'Done').click()
+  await expect(seen(page, 'Paid by Priya', true)).toBeVisible()
+  await button(page, 'Save changes').click()
+  await expect(seen(page, 'Every month · Flat')).toBeVisible()
+  await expect
+    .poll(() => call('recurring:list', {}, 'query'))
+    // The date wasn't touched, so it stays.
+    .toEqual([expect.objectContaining({ id, paidBy: 'm2', splitAmong: ['m1', 'm2'], nextDate: '2099-01-31', frequency: 'monthly' })])
+})
+
+test('editing a repeating bill with a friend keeps who pays and the split', async ({ user: { page, email }, request }) => {
+  givePro(email)
+  const call = await actingAs(request, email)
+  const friendId = await call('friends:create', { name: 'Sam' })
+  await call('recurring:create', {
+    kind: 'friend', friendId, description: 'Wi-Fi', amountCents: 80_000, currency: 'INR', category: 'utilities',
+    paidBy: 'friend', split: 'full', frequency: 'monthly', startDate: '2099-01-31',
+  })
+  await openTab(page, 'Spending')
+  await button(page, 'Recurring').click()
+  await button(page, 'Edit Wi-Fi').click()
+  await expect(seen(page, 'You owe Sam ₹800', true)).toBeVisible()
+  await typeAmount(page, '.50')
+  await button(page, 'Save changes').click()
+  await expect(seen(page, '₹800.50', true)).toBeVisible()
+  expect(await call('recurring:list', {}, 'query')).toEqual([
+    expect.objectContaining({ amountCents: 80_050, paidBy: 'friend', split: 'full', nextDate: '2099-01-31' }),
+  ])
 })
 
 test('a group expense paid in another currency', async ({ user: { page, email }, request }) => {

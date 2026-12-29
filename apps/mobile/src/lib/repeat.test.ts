@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dueSoon, nextDate, repeatProblem } from './repeat'
+import { dueSoon, nextDate, repeatProblem, repeatSplit } from './repeat'
 
 describe('repeating expenses', () => {
   it('falls on the same day, or a short month’s last one', () => {
@@ -17,6 +17,13 @@ describe('repeating expenses', () => {
     expect(repeatProblem({ kind: 'group', mode: 'equal', foreign: false })).toBeNull()
     expect(repeatProblem({ kind: 'group', mode: 'shares', foreign: false })).toMatch(/split equally/)
     expect(repeatProblem({ kind: 'group', mode: 'equal', foreign: true })).toMatch(/group’s currency/)
+  })
+
+  it('opens a group’s split for editing, without anyone who has left', () => {
+    const members = ['m1', 'm2', 'm3']
+    expect(repeatSplit({ paidBy: 'm2', splitAmong: ['m3', 'm2'] }, members, 'm1')).toEqual({ payer: 'm2', mode: 'equal', included: ['m2', 'm3'], inputs: {} })
+    expect(repeatSplit({ paidBy: 'm9', splitAmong: ['m1', 'm9'] }, members, 'm1')).toMatchObject({ payer: 'm1', included: ['m1'] })
+    expect(repeatSplit({ paidBy: null, splitAmong: null }, members, 'm1')).toMatchObject({ payer: 'm1', included: [] })
   })
 
   it('adds up what is due in the next 30 days, per currency, without the paused ones', () => {

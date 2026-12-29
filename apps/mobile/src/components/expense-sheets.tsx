@@ -35,6 +35,7 @@ export function RepeatSheet({
   today,
   kicker,
   leavesOut,
+  always = false,
 }: {
   open: boolean
   onClose: () => void
@@ -45,13 +46,15 @@ export function RepeatSheet({
   kicker: string
   /** Something on this expense that repeats won't carry, e.g. "The receipt". */
   leavesOut: string | null
+  /** Editing one that repeats: "Doesn't repeat" isn't offered (that's Stop). */
+  always?: boolean
 }) {
   const colors = useColors()
   return (
     <Sheet open={open} onClose={onClose} label="How often?">
       <SheetTitle kicker={kicker}>How often?</SheetTitle>
       <View style={{ paddingTop: 10, paddingHorizontal: 4 }}>
-        {(['never', 'weekly', 'monthly', 'yearly'] as const).map((r) => {
+        {(['never', 'weekly', 'monthly', 'yearly'] as const).filter((r) => !always || r !== 'never').map((r) => {
           const on = r === value
           return (
             <Row

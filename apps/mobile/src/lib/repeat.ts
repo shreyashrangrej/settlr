@@ -1,6 +1,6 @@
 import type { Frequency } from '@settlr/shared/schemas'
 
-import type { FriendSplit, GroupMode } from './expense-form'
+import type { FriendSplit, GroupMode, GroupSplit } from './expense-form'
 
 // Repeating an expense (rent, subscriptions). Settlr adds it on each date;
 // convex/recurring.ts has the same rules.
@@ -32,6 +32,19 @@ export function repeatProblem(where: { kind: 'personal' } | { kind: 'friend'; sp
     return 'Repeating expenses are split equally, in the group’s currency.'
   }
   return null
+}
+
+/**
+ * A group repeat's saved split, for editing it. Whoever has left the group
+ * since is out of it, and if that's who paid, it's you.
+ */
+export function repeatSplit(saved: { paidBy: string | null; splitAmong: Array<string> | null }, memberIds: Array<string>, meId: string): GroupSplit {
+  return {
+    payer: saved.paidBy && memberIds.includes(saved.paidBy) ? saved.paidBy : meId,
+    mode: 'equal',
+    included: memberIds.filter((id) => saved.splitAmong?.includes(id)),
+    inputs: {},
+  }
 }
 
 type Due = { description: string; amountCents: number; currency: string; nextDate: string; frequency: Frequency; paused: boolean }

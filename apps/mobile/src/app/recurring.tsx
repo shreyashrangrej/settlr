@@ -1,5 +1,4 @@
 import { api } from '@settlr/backend/convex/_generated/api'
-import type { Id } from '@settlr/backend/convex/_generated/dataModel'
 import type { Currency } from '@settlr/shared/schemas'
 import { useMutation, useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
@@ -7,7 +6,6 @@ import { StyleSheet, View } from 'react-native'
 
 import { Button, IconButton } from '@/components/button'
 import { Icons } from '@/components/icons'
-import { confirm } from '@/components/overlay'
 import { pitchPro, usePlan } from '@/components/pro'
 import { Screen, TopBar } from '@/components/screen'
 import { Card, Empty, Rise, Row, RowEnd, Rows, Section, SkeletonRows } from '@/components/surfaces'
@@ -18,14 +16,13 @@ import { localIsoDate, money, shortDate } from '@/lib/format'
 import { dueSoon, REPEAT_LABELS } from '@/lib/repeat'
 import { useColors } from '@/theme'
 
-/** Recurring expenses: what's coming, and pausing or stopping each one. */
+/** Recurring expenses: what's coming, pausing each one, and opening it to edit or stop. */
 export default function RecurringScreen() {
   const colors = useColors()
   const router = useRouter()
   const today = localIsoDate()
   const rows = useQuery(api.recurring.list)
   const setPaused = useMutation(api.recurring.setPaused)
-  const remove = useMutation(api.recurring.remove)
   const { pending, run } = useRun()
   const { pro } = usePlan()
   const soon = dueSoon(rows ?? [], today)
@@ -34,17 +31,6 @@ export default function RecurringScreen() {
     if (pro === false) {
       pitchPro({ icon: Icons.repeat, title: 'Repeat bills with Pro', body: 'Rent, Wi-Fi and subscriptions add themselves on the day, with the same split.' })
     } else router.push({ pathname: '/add', params: { repeat: '1' } })
-  }
-
-  async function stop(row: { id: string; description: string }) {
-    const ok = await confirm({
-      title: `Stop repeating “${row.description}”?`,
-      body: 'What it already added stays. No new ones are added.',
-      confirm: 'Stop',
-      destructive: true,
-      icon: Icons.repeat,
-    })
-    if (ok) await run(() => remove({ recurringId: row.id as Id<'recurring'> }), 'Stopped repeating')
   }
 
   return (
@@ -102,8 +88,13 @@ export default function RecurringScreen() {
                     leading={<CategoryTile category={r.category} customCategory={r.customCategory} />}
                     title={r.description}
                     subtitle={`${r.paused ? 'Paused · ' : ''}${REPEAT_LABELS[r.frequency]} · ${r.where ?? 'Personal'}`}
-                    accessibilityLabel={`Stop repeating ${r.description}`}
-                    onPress={() => stop(r)}
+                    accessibilityLabel={`Edit ${r.description}`}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/add',
+                        params: { recurring: r.id, kind: r.kind, parent: r.friendId ?? r.groupId ?? undefined },
+                      })
+                    }
                     end={
                       <View style={styles.end}>
                         <RowEnd amount={money(r.amountCents, r.currency)} sub={r.nextDate <= today ? 'today' : shortDate(r.nextDate, today)} />
@@ -124,7 +115,7 @@ export default function RecurringScreen() {
             </Card>
           </Rise>
           <Sub align="center" style={{ paddingTop: 14, paddingHorizontal: 28 }}>
-            Tap one to stop it. What it already added stays.
+            Tap one to change or stop it. What it already added stays.
           </Sub>
         </>
       )}
