@@ -2,14 +2,14 @@ import { ConvexError, v } from 'convex/values'
 
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
-import { internalMutation, mutation, query, type MutationCtx } from './_generated/server'
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { record, requireFriend, checkSplit } from './friends'
 import { checkExpense, insertGroupExpense, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
 import { requirePro } from './lib/plan'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
-import { familyField } from './lib/family'
+import { familyField, familyMemberArg } from './lib/family'
 import { category, currency, frequency, paymentMethodArg } from './lib/validators'
 
 // Recurring expenses (rent, subscriptions): a template that a daily cron
@@ -79,18 +79,16 @@ export const list = query({
     const out = rows.map((r) => {
       let where: string | null = null
       let href = '/personal'
+      const member = r.familyMemberId ? membersById.get(r.familyMemberId) : undefined
       if (r.friendId) {
         where = friendsById.get(r.friendId)?.name ?? 'A removed friend'
         href = `/friends/${r.friendId}`
       } else if (r.groupId) {
         where = groupsById.get(r.groupId)?.name ?? 'A deleted group'
         href = `/groups/${r.groupId}`
-      } else if (r.familyMemberId) {
-        const member = membersById.get(r.familyMemberId)
-        if (member) {
-          where = `For ${member.name}`
-          href = `/family/${member._id}`
-        }
+      } else if (member) {
+        where = `For ${member.name}`
+        href = `/family/${member._id}`
       }
       return {
         id: r._id,
@@ -106,6 +104,12 @@ export const list = query({
         paymentMethod: r.paymentMethod ?? null,
         where,
         href,
+        // What the edit form starts from.
+        groupId: r.groupId ?? null,
+        familyMember: member ? { id: member._id, name: member.name } : null,
+        paidBy: r.paidBy ?? null,
+        split: r.split ?? null,
+        splitAmong: r.splitAmong ?? null,
       }
     })
     return out.sort((a, b) => a.nextDate.localeCompare(b.nextDate))
@@ -140,6 +144,41 @@ export const upcoming = query({
       }))
   },
 })
+
+// Who pays it and how it's shared, checked against the friend or group as
+// they are now (a group's is always in the group's currency).
+async function friendFields(
+  ctx: QueryCtx,
+  userId: string,
+  friendId: Id<'friends'> | undefined,
+  args: { paidBy?: string; split?: 'equal' | 'full' },
+) {
+  if (!friendId) throw new ConvexError('Pick a friend.')
+  const friend = await requireFriend(ctx, userId, friendId)
+  if (args.paidBy !== 'me' && args.paidBy !== 'friend') throw new ConvexError('Say who pays it.')
+  return { friendId: friend._id, paidBy: args.paidBy, split: args.split ?? ('equal' as const) }
+}
+
+async function groupFields(
+  ctx: QueryCtx,
+  userId: string,
+  groupId: Id<'groups'> | undefined,
+  args: Pick<Doc<'recurring'>, 'description' | 'amountCents' | 'category' | 'paidBy' | 'splitAmong'> & {
+    date: string
+  },
+) {
+  if (!groupId) throw new ConvexError('Pick a group.')
+  const group = await requireGroup(ctx, userId, groupId)
+  const { paidBy, splitAmong } = checkExpense(group, {
+    description: args.description,
+    amountCents: args.amountCents,
+    paidBy: args.paidBy ?? '',
+    splitAmong: args.splitAmong ?? group.members.map((m) => m.id),
+    category: args.category,
+    date: args.date,
+  })
+  return { currency: group.currency, groupId: group._id, paidBy, splitAmong }
+}
 
 export const create = mutation({
   args: {
@@ -191,29 +230,16 @@ export const create = mutation({
     if (args.kind === 'personal') {
       row = { ...base, familyMemberId: await familyField(ctx, me.userId, args.familyMemberId) }
     } else if (args.kind === 'friend') {
-      if (!args.friendId) throw new ConvexError('Pick a friend.')
-      const friend = await requireFriend(ctx, me.userId, args.friendId)
-      if (args.paidBy !== 'me' && args.paidBy !== 'friend') {
-        throw new ConvexError('Say who pays it.')
-      }
-      row = { ...base, friendId: friend._id, paidBy: args.paidBy, split: args.split ?? 'equal' }
+      row = { ...base, ...(await friendFields(ctx, me.userId, args.friendId, args)) }
     } else {
-      if (!args.groupId) throw new ConvexError('Pick a group.')
-      const group = await requireGroup(ctx, me.userId, args.groupId)
-      const checked = checkExpense(group, {
-        description: base.description,
-        amountCents: base.amountCents,
-        paidBy: args.paidBy ?? '',
-        splitAmong: args.splitAmong ?? group.members.map((m) => m.id),
-        category: args.category,
-        date: startDate,
-      })
       row = {
         ...base,
-        currency: group.currency,
-        groupId: group._id,
-        paidBy: checked.paidBy,
-        splitAmong: checked.splitAmong,
+        ...(await groupFields(ctx, me.userId, args.groupId, {
+          ...base,
+          paidBy: args.paidBy,
+          splitAmong: args.splitAmong,
+          date: startDate,
+        })),
       }
     }
     const id = await ctx.db.insert('recurring', row)
@@ -222,6 +248,76 @@ export const create = mutation({
       await ctx.scheduler.runAfter(0, internal.recurring.processDue, {})
     }
     return id
+  },
+})
+
+/**
+ * Changes what's added from the next date on; expenses it already added
+ * stay as they are. Where it goes (you, a friend, a group) can't change.
+ * Free, like editing anything made before a downgrade.
+ */
+export const update = mutation({
+  args: {
+    recurringId: v.id('recurring'),
+    description: v.string(),
+    amountCents: v.number(),
+    // A group's stays the group's.
+    currency,
+    category,
+    customCategoryId: customCategoryArg,
+    // Who pays and shares it; left out, they stay.
+    paidBy: v.optional(v.string()),
+    split: v.optional(v.union(v.literal('equal'), v.literal('full'))),
+    splitAmong: v.optional(v.array(v.string())),
+    familyMemberId: familyMemberArg,
+    paymentMethod: paymentMethodArg,
+    frequency,
+    // Only when it's being moved: the daily job may have moved it on since
+    // the form opened, and sending the old date back would add it twice.
+    nextDate: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { userId } = await requireUser(ctx)
+    const row = await ctx.db.get('recurring', args.recurringId)
+    if (!row || row.userId !== userId) throw new ConvexError('That recurring expense is gone.')
+
+    const nextDate = args.nextDate === undefined ? row.nextDate : input.isoDate(args.nextDate)
+    const moved = nextDate !== row.nextDate
+    // An earlier date would add what's already been added. A day's leeway,
+    // since it can still be yesterday (UTC) where you are.
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    if (moved && nextDate < yesterday) throw new ConvexError('Pick today or a later date.')
+
+    const base = {
+      description: input.text(args.description, 'Description', 80),
+      amountCents: input.amount(args.amountCents),
+      currency: args.currency,
+      ...(await categoryFields(ctx, userId, args, row)),
+      paymentMethod: input.paymentMethod(args.paymentMethod, row.paymentMethod),
+      frequency: args.frequency,
+      nextDate,
+      // Keeps the 31st through a shorter month, unless the date was moved.
+      // A weekly one's is from the day it was set up, not from where it is now.
+      anchorDay: moved || row.frequency === 'weekly' ? Number(nextDate.slice(8, 10)) : row.anchorDay,
+    }
+    const paidBy = args.paidBy ?? row.paidBy
+    if (row.kind === 'personal') {
+      const familyMemberId = await familyField(ctx, userId, args.familyMemberId, row.familyMemberId)
+      await ctx.db.patch('recurring', row._id, { ...base, familyMemberId })
+    } else if (row.kind === 'friend') {
+      const split = args.split ?? row.split
+      const fields = await friendFields(ctx, userId, row.friendId, { paidBy, split })
+      await ctx.db.patch('recurring', row._id, { ...base, ...fields })
+    } else {
+      const splitAmong = args.splitAmong ?? row.splitAmong
+      const fields = await groupFields(ctx, userId, row.groupId, { ...base, paidBy, splitAmong, date: nextDate })
+      await ctx.db.patch('recurring', row._id, { ...base, ...fields })
+    }
+    // Moved to today: add it now rather than tomorrow, as `create` does.
+    if (!row.paused && nextDate <= todayUtc()) {
+      await ctx.scheduler.runAfter(0, internal.recurring.processDue, {})
+    }
+    return null
   },
 })
 

@@ -290,10 +290,14 @@ into an expense on `nextDate`, as its owner, then moves `nextDate` on.
 | `description`, `amountCents`, `currency`, `category` | The expense to add |
 | `paidBy?`, `split?`, `splitAmong?` | `me`/`friend` and `equal`/`full` with a friend; a member id and the members sharing it in a group |
 | `frequency` | `weekly`, `monthly` or `yearly` |
-| `anchorDay` | The day of the month it was set up on, so one set up on the 31st lands on the last day of shorter months and goes back to the 31st after |
+| `anchorDay` | The day of the month it was set up on, so one set up on the 31st lands on the last day of shorter months and goes back to the 31st after. Editing keeps it unless the next date is moved |
 | `nextDate`, `paused` | The next due date, and whether it's paused |
 
 Indexes: `by_userId`, `by_paused_and_nextDate` (what the cron reads).
+
+`recurring.update` changes a template in place, for what's added from then
+on. It takes `nextDate` only when the date is being moved, so a form left
+open while the cron runs can't add the same date twice.
 
 ### `trash`
 

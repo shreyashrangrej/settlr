@@ -69,7 +69,7 @@ export function FriendsView() {
 | `/receipts/[source]/[expenseId]` | server | The receipt's URL and its expense are prefetched; images show inline, PDFs in the browser's viewer |
 | `/groups/[groupId]/insights`, `/notifications` | data on the server, UI in the browser | The UI uses the viewer's locale, time zone and clock, so it renders in `<ClientOnly>` |
 | `/assistant` | server | Only whether the assistant is set up is prefetched; the conversation lives in the browser |
-| `/recurring`, `/trash`, `/inbox`, `/recap` | server | Prefetched like the other signed-in pages |
+| `/recurring`, `/trash`, `/inbox`, `/recap` | server | Prefetched like the other signed-in pages. `recurring/form.tsx` sets up and edits what repeats |
 | `/family`, `/family/[memberId]` | server | Family members (Pro): `family.overview` / `family.member` are prefetched for the month (`?month=`); a member page has Personal's filters in the URL and `notFound()`s for a missing or foreign member |
 | `/cards`, `/cards/[cardId]` | server | Credit cards: `creditCards.overview` / `creditCards.statement` are prefetched with today's UTC date (`?bill=-1` for an earlier bill), and `useLocalToday` moves the view to the viewer's date if it's another day; a card page `notFound()`s for a missing or foreign card |
 | `/pro` | server | Settlr Pro: `billing.status` is prefetched; `?interval=month\|year` picks the billing period (yearly by default); the free AI meter (it depends on the clock) is in `<ClientOnly>` |

@@ -5,15 +5,15 @@ import type { Frequency } from '@settlr/shared/schemas'
 
 export type Repeat = 'never' | Frequency
 
-/** "Repeats": never, or weekly/monthly/yearly from the expense's date. */
+/** "Repeats": weekly, monthly or yearly, for something that does repeat. */
 export function RepeatSelect({
   id,
   value,
   onChange,
 }: {
   id: string
-  value: Repeat
-  onChange: (value: Repeat) => void
+  value: Frequency
+  onChange: (value: Frequency) => void
 }) {
   return (
     <SelectField
@@ -21,7 +21,6 @@ export function RepeatSelect({
       value={value}
       onChange={onChange}
       options={[
-        { value: 'never', label: 'Doesn’t repeat' },
         { value: 'weekly', label: 'Every week' },
         { value: 'monthly', label: 'Every month' },
         { value: 'yearly', label: 'Every year' },
