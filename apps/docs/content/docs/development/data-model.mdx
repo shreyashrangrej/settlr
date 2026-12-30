@@ -297,7 +297,10 @@ Indexes: `by_userId`, `by_paused_and_nextDate` (what the cron reads).
 
 `recurring.update` changes a template in place, for what's added from then
 on. It takes `nextDate` only when the date is being moved, so a form left
-open while the cron runs can't add the same date twice.
+open while the cron runs can't add the same date twice. A changed
+`paymentMethod` is also put on the expenses it already added (found by their
+`by_recurringId` index), except ones with another tag, a `creditCardId` or a
+different payer.
 
 ### `trash`
 

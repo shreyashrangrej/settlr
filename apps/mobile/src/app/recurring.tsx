@@ -115,7 +115,7 @@ export default function RecurringScreen() {
             </Card>
           </Rise>
           <Sub align="center" style={{ paddingTop: 14, paddingHorizontal: 28 }}>
-            Tap one to change or stop it. What it already added stays.
+            Tap one to change or stop it. What it already added stays; only Paid with changes there too.
           </Sub>
         </>
       )}

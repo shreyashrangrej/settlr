@@ -42,6 +42,35 @@ test('edit a personal repeating expense', async ({ user: { page, email } }) => {
   await expect(main.getByRole('row', { name: /Netflix/ })).toContainText('649.00')
 })
 
+test('changing or clearing “Paid with” changes the tag on the expense it added', async ({ user: { page, email } }) => {
+  givePro(email)
+  const main = page.getByRole('main')
+  const dialog = page.getByRole('dialog')
+  const pick = async (method: string) => {
+    await dialog.getByRole('button', { name: /^Paid with/ }).click()
+    await page.getByRole('menuitemradio', { name: method }).click()
+  }
+  await page.goto('/recurring')
+  await main.getByRole('button', { name: 'New personal repeat' }).click()
+  await dialog.getByLabel('Description').fill('Claude Pro')
+  await dialog.getByLabel('Amount').fill('1999')
+  await pick('UPI')
+  await dialog.getByRole('button', { name: 'Set it up' }).click()
+  await expect(dialog).toBeHidden()
+  const row = main.getByRole('row', { name: /Claude Pro/ })
+  await page.goto('/personal')
+  await expect(row.getByRole('img', { name: 'Paid with UPI' })).toBeVisible()
+
+  await page.goto('/recurring')
+  await main.getByRole('button', { name: 'Edit Claude Pro' }).click()
+  await pick('Not noted')
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(dialog).toBeHidden()
+  await page.goto('/personal')
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('img', { name: /Paid with/ })).toHaveCount(0)
+})
+
 test('edit who pays and shares a group’s repeating expense', async ({ user: { page, email } }) => {
   givePro(email)
   const main = page.getByRole('main')

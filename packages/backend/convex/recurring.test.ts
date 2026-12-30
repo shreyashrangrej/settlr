@@ -137,9 +137,67 @@ describe('editing a recurring expense', () => {
     await addNext(t, recurringId)
     const added = await t.run(async (ctx) => ctx.db.query('personalExpenses').collect())
     expect(added.map((e) => [e.description, e.amountCents, e.currency, e.paymentMethod])).toEqual([
-      ['Rent', 50_000, 'USD', 'upi'],
+      // Only how it's paid follows.
+      ['Rent', 50_000, 'USD', undefined],
       ['Rent and water', 55_050, 'EUR', undefined],
     ])
+  })
+
+  test('a new “Paid with” reaches those already added, not ones retagged by hand or on a card', async () => {
+    const { t, alice } = await setupPro()
+    const edit = { ...rent, paymentMethod: 'upi' as const }
+    const make = () => alice.mutation(api.recurring.create, { ...edit, kind: 'personal', startDate: '2099-01-01' })
+    const recurringId = await make()
+    const otherId = await make()
+    for (let i = 0; i < 3; i++) await addNext(t, recurringId)
+    await addNext(t, otherId)
+    const added = () => t.run(async (ctx) => ctx.db.query('personalExpenses').collect())
+    const methods = async () => (await added()).map((e) => e.paymentMethod)
+    const [, byHand, onCard] = await added()
+    const creditCardId = await alice.mutation(api.creditCards.create, { name: 'Regalia', currency: 'USD', statementDay: 5, dueDay: 20 })
+    await t.run(async (ctx) => {
+      await ctx.db.patch('personalExpenses', byHand._id, { paymentMethod: 'cash' })
+      await ctx.db.patch('personalExpenses', onCard._id, { paymentMethod: 'card', creditCardId })
+    })
+
+    // An edit that leaves it alone changes nothing already added.
+    await alice.mutation(api.recurring.update, { ...edit, recurringId, amountCents: 1 })
+    expect(await methods()).toEqual(['upi', 'cash', 'card', 'upi'])
+    await alice.mutation(api.recurring.update, { ...edit, recurringId, paymentMethod: 'card' })
+    expect(await methods()).toEqual(['card', 'cash', 'card', 'upi'])
+    // Cleared: the one on a credit card stays on its bill.
+    await alice.mutation(api.recurring.update, { ...edit, recurringId, paymentMethod: null })
+    expect(await methods()).toEqual([undefined, 'cash', 'card', 'upi'])
+    expect((await added())[2].creditCardId).toBe(creditCardId)
+  })
+
+  test('a new “Paid with” reaches a linked friend’s copy and a group’s, for the same payer', async () => {
+    const { t, alice } = await setupPro()
+    const bob = as(t, 'Bob')
+    const friendId = await alice.mutation(api.friends.create, { name: 'Bob', email: 'bob@example.com' })
+    const { requests } = await bob.query(api.notifications.list, {})
+    await bob.mutation(api.notifications.acceptRequest, { requestId: requests[0].id })
+    const groupId = await alice.mutation(api.groups.create, { name: 'Flat', currency: 'USD', members: ['Cara'] })
+    const edit = { ...rent, paymentMethod: 'upi' as const }
+    const withBob = await alice.mutation(api.recurring.create, { ...edit, kind: 'friend', friendId, paidBy: 'me', startDate: '2099-01-01' })
+    const inGroup = await alice.mutation(api.recurring.create, { ...edit, kind: 'group', groupId, paidBy: 'm1', startDate: '2099-01-01' })
+    await addNext(t, withBob)
+    await addNext(t, inGroup)
+    const entries = () =>
+      t.run(async (ctx) => (await ctx.db.query('friendEntries').collect()).map((e) => [e.userId, e.paymentMethod]))
+    const inFlat = () => t.run(async (ctx) => (await ctx.db.query('groupExpenses').collect()).map((e) => e.paymentMethod))
+
+    await alice.mutation(api.recurring.update, { ...edit, recurringId: withBob, paymentMethod: 'cash' })
+    expect((await entries()).sort()).toEqual([['test|alice', 'cash'], ['test|bob', 'cash']])
+    expect((await alice.query(api.friends.get, { friendId }))!.balances).toEqual({ USD: 25_000 })
+    await alice.mutation(api.recurring.update, { ...edit, recurringId: inGroup, paymentMethod: 'cash' })
+    expect(await inFlat()).toEqual(['cash'])
+
+    // Someone else pays from now on: how you paid the earlier ones stands.
+    await alice.mutation(api.recurring.update, { ...edit, recurringId: withBob, paidBy: 'friend', paymentMethod: 'card' })
+    await alice.mutation(api.recurring.update, { ...edit, recurringId: inGroup, paidBy: 'm2', paymentMethod: 'card' })
+    expect((await entries()).sort()).toEqual([['test|alice', 'cash'], ['test|bob', 'cash']])
+    expect(await inFlat()).toEqual(['cash'])
   })
 
   test('with a friend: who pays and how it is shared change the balance', async () => {

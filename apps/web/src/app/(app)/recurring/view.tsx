@@ -97,7 +97,7 @@ export function RecurringView({ today }: { today: string }) {
                 <EditDialog
                   label={`Edit ${r.description}`}
                   title="Edit recurring expense"
-                  description="Applies from the next date on. Expenses it already added stay as they are."
+                  description="Applies from the next date on. Only “Paid with” also changes on expenses it already added."
                 >
                   {(close) => <RecurringForm today={today} row={r} onSaved={close} />}
                 </EditDialog>

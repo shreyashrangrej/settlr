@@ -126,6 +126,8 @@ export default defineSchema({
     // Every expense in one of your categories, to update when you rename it.
     .index('by_customCategory_id', ['customCategory.id'])
     .index('by_creditCardId_and_date', ['creditCardId', 'date'])
+    // What a recurring expense has added.
+    .index('by_recurringId', ['recurringId'])
     // Only expenses have a description, so a text search finds no payments.
     .searchIndex('search_description', {
       searchField: 'description',
@@ -286,6 +288,7 @@ export default defineSchema({
     // In the order they were recorded, for settled history (lib/settled.ts).
     .index('by_groupId', ['groupId'])
     .index('by_creditCardId_and_date', ['creditCardId', 'date'])
+    .index('by_recurringId', ['recurringId'])
     .index('by_groupId_and_amountCents', ['groupId', 'amountCents'])
     // The list's category and "paid by" filters, newest first.
     .index('by_groupId_and_category_and_date', ['groupId', 'category', 'date'])
@@ -393,6 +396,7 @@ export default defineSchema({
     .index('by_customCategory_id', ['customCategory.id'])
     .index('by_familyMemberId_and_date', ['familyMemberId', 'date'])
     .index('by_creditCardId_and_date', ['creditCardId', 'date'])
+    .index('by_recurringId', ['recurringId'])
     .searchIndex('search_description', {
       searchField: 'description',
       filterFields: ['userId'],

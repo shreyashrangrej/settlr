@@ -252,9 +252,61 @@ export const create = mutation({
   },
 })
 
+// More than nine years of a weekly one.
+const MAX_RETAGGED = 500
+
+/**
+ * Puts a new "Paid with" on the expenses `row` already added (the latest
+ * MAX_RETAGGED). Left alone: one whose tag was changed by hand, one on a
+ * credit card (it's on that card's bill), and one somebody other than
+ * `paidBy` paid, since the tag is how the payer paid.
+ */
+async function retagAdded(
+  ctx: MutationCtx,
+  row: Doc<'recurring'>,
+  paidBy: string | undefined,
+  paymentMethod: Doc<'recurring'>['paymentMethod'],
+) {
+  const follows = (e: Pick<Doc<'personalExpenses'>, 'paymentMethod' | 'creditCardId'>) =>
+    e.paymentMethod === row.paymentMethod && !e.creditCardId
+  if (row.kind === 'personal') {
+    const added = await ctx.db
+      .query('personalExpenses')
+      .withIndex('by_recurringId', (q) => q.eq('recurringId', row._id))
+      .order('desc')
+      .take(MAX_RETAGGED)
+    for (const e of added) if (follows(e)) await ctx.db.patch('personalExpenses', e._id, { paymentMethod })
+  } else if (row.kind === 'group') {
+    const added = await ctx.db
+      .query('groupExpenses')
+      .withIndex('by_recurringId', (q) => q.eq('recurringId', row._id))
+      .order('desc')
+      .take(MAX_RETAGGED)
+    for (const e of added) {
+      if (e.paidBy === paidBy && follows(e)) await ctx.db.patch('groupExpenses', e._id, { paymentMethod })
+    }
+  } else {
+    // A linked friend's copies are in here too; they change with yours.
+    const added = await ctx.db
+      .query('friendEntries')
+      .withIndex('by_recurringId', (q) => q.eq('recurringId', row._id))
+      .order('desc')
+      .take(2 * MAX_RETAGGED)
+    for (const e of added) {
+      if (e.kind !== 'expense' || e.userId !== row.userId || e.paidBy !== paidBy || !follows(e)) continue
+      const twin = e.mirrorId ? await ctx.db.get('friendEntries', e.mirrorId) : null
+      if (twin?.kind === 'expense' && twin.mirrorId === e._id) {
+        if (twin.creditCardId) continue
+        await ctx.db.patch('friendEntries', twin._id, { paymentMethod })
+      }
+      await ctx.db.patch('friendEntries', e._id, { paymentMethod })
+    }
+  }
+}
+
 /**
  * Changes what's added from the next date on; expenses it already added
- * stay as they are. Where it goes (you, a friend, a group) can't change.
+ * stay as they are, except for how they were paid (`retagAdded`). Where it goes (you, a friend, a group) can't change.
  * Free, like editing anything made before a downgrade.
  */
 export const update = mutation({
@@ -314,6 +366,7 @@ export const update = mutation({
       const fields = await groupFields(ctx, userId, row.groupId, { ...base, paidBy, splitAmong, date: nextDate })
       await ctx.db.patch('recurring', row._id, { ...base, ...fields })
     }
+    if (base.paymentMethod !== row.paymentMethod) await retagAdded(ctx, row, paidBy, base.paymentMethod)
     // Moved to today: add it now rather than tomorrow, as `create` does.
     if (!row.paused && nextDate <= todayUtc()) {
       await ctx.scheduler.runAfter(0, internal.recurring.processDue, {})
