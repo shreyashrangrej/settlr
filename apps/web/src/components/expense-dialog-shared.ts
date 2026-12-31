@@ -25,6 +25,8 @@ export type ExpenseTarget =
       familyMember?: FamilyMemberTag
       /** A new expense paid with this credit card (from its page). */
       creditCardId?: string
+      /** Or by UPI from this bank account (from its page). */
+      bankAccountId?: string
       /** A new expense's currency, instead of the one picked in Settings. */
       currency?: Currency
     }

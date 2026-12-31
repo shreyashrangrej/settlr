@@ -18,6 +18,7 @@ import {
   Wallet,
 } from 'lucide-react'
 
+import { useBankChoice } from '#/components/bank-accounts'
 import { CategoriesDialog, useCustomCategories } from '#/components/categories-dialog'
 import {
   CATEGORY_STYLE,
@@ -222,7 +223,13 @@ export function ExpenseForm({
   // Cash, UPI or card; null when not noted.
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
     expense?.paymentMethod ??
-      (target.kind === 'personal' && !expense && target.creditCardId ? 'card' : null),
+      (target.kind === 'personal' && !expense
+        ? target.creditCardId
+          ? 'card'
+          : target.bankAccountId
+            ? 'upi'
+            : null
+        : null),
   )
   // Which of your credit cards, when it was paid by card (and you paid).
   const [cardId, setCardId] = useState<string | null>(
@@ -357,6 +364,21 @@ export function ExpenseForm({
   const creditCardId = youPaid
     ? ((paymentMethod === 'card' ? ownCardId : null) as Id<'creditCards'> | null)
     : undefined
+  // Or, by UPI, the bank account it came from. One paid in another currency
+  // can come from an account in that one.
+  const bank = useBankChoice(
+    target.kind === 'personal' && !expense
+      ? target.bankAccountId
+      : expense && 'bankAccountId' in expense
+        ? expense.bankAccountId
+        : null,
+    {
+      method: paymentMethod,
+      youPaid,
+      currencies: isForeign ? [currency, originalCurrency] : [currency],
+    },
+  )
+  const { bankAccountId } = bank
   // Repeating expenses don't carry a card, so none is shown or offered.
   const repeats = repeat !== 'never'
 
@@ -393,6 +415,7 @@ export function ExpenseForm({
             familyMemberId,
             paymentMethod,
             creditCardId,
+            bankAccountId,
             receiptId: receiptId ?? null,
           })
         }
@@ -407,6 +430,7 @@ export function ExpenseForm({
             customCategoryId,
             familyMemberId: familyMemberId ?? undefined,
             paymentMethod,
+            bankAccountId,
             frequency: repeat,
             startDate: input.date,
           })
@@ -417,6 +441,7 @@ export function ExpenseForm({
           familyMemberId,
           paymentMethod,
           creditCardId,
+          bankAccountId,
           receiptId,
         })
       }
@@ -439,6 +464,7 @@ export function ExpenseForm({
             customCategoryId,
             paymentMethod,
             creditCardId,
+            bankAccountId,
             receiptId: receiptId ?? null,
           })
         }
@@ -454,6 +480,7 @@ export function ExpenseForm({
             paidBy: input.paidBy,
             split: input.split === 'full' ? 'full' : 'equal',
             paymentMethod,
+            bankAccountId,
             frequency: repeat,
             startDate: input.date,
           })
@@ -464,6 +491,7 @@ export function ExpenseForm({
           customCategoryId,
           paymentMethod,
           creditCardId,
+          bankAccountId,
           receiptId,
         })
       }
@@ -478,6 +506,7 @@ export function ExpenseForm({
         tags: tagList,
         paymentMethod,
         creditCardId,
+        bankAccountId,
       }
       const split =
         mode === 'equal'
@@ -517,6 +546,7 @@ export function ExpenseForm({
           paidBy: groupPaidBy,
           splitAmong: base.splitAmong,
           paymentMethod,
+          bankAccountId,
           frequency: repeat,
           startDate: date,
         })
@@ -857,6 +887,7 @@ export function ExpenseForm({
               cards={youPaid && !repeats ? cards : undefined}
               cardId={cardId}
               onCardChange={setCardId}
+              {...bank.chip}
               className={chip}
             />
           </div>

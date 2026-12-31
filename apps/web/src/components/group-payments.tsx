@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ConfirmAction } from '#/components/confirm-action'
 import { AmountInput, DatePicker, SelectField } from '#/components/form-fields'
 import { useAction } from '#/components/ledger'
+import { useBankChoice } from '#/components/bank-accounts'
 import { PaymentMethodChip, PaymentMethodTag } from '#/components/payment-method'
 import { Button } from '#/components/ui/button'
 import {
@@ -94,6 +95,11 @@ function PaymentForm({
   // The dialog only renders in the browser, so the viewer's clock is fine.
   const [date, setDate] = useState(todayIsoDate)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null)
+  const { chip, bankAccountId } = useBankChoice(null, {
+    method: paymentMethod,
+    youPaid: from === me,
+    currencies: [group.currency],
+  })
   const addPayment = useConvexMutation(api.groups.addPayment)
   const { run, pending, error, setError } = useAction(addPayment, {
     success: 'Payment recorded',
@@ -114,7 +120,7 @@ function PaymentForm({
       setError('Pick two different people.')
       return
     }
-    if (await run({ groupId: group.id, from, to, amountCents: cents, date, paymentMethod })) {
+    if (await run({ groupId: group.id, from, to, amountCents: cents, date, paymentMethod, bankAccountId })) {
       onSaved()
     }
   }
@@ -160,7 +166,7 @@ function PaymentForm({
         <label htmlFor="pay-method" className={label}>
           Paid with
         </label>
-        <PaymentMethodChip id="pay-method" value={paymentMethod} onChange={setPaymentMethod} />
+        <PaymentMethodChip id="pay-method" value={paymentMethod} onChange={setPaymentMethod} {...chip} />
       </div>
       {error && <p className="text-xs text-destructive">{error}</p>}
       <DialogFooter>

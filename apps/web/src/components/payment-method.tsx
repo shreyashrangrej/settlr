@@ -1,6 +1,6 @@
 'use client'
 
-import { Banknote, ChevronDown, CreditCard, Smartphone, WalletCards } from 'lucide-react'
+import { Banknote, ChevronDown, CreditCard, Landmark, Smartphone, WalletCards } from 'lucide-react'
 
 import { Button } from '#/components/ui/button'
 import {
@@ -18,8 +18,10 @@ import {
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABELS,
   isPaymentMethod,
+  type Currency,
   type PaymentMethod,
 } from '@settlr/shared/schemas'
+import { formatMoney } from '@settlr/shared/format'
 
 // How an expense or a settle-up payment was paid: cash, UPI or a credit
 // card. Optional everywhere; unset, nothing is shown.
@@ -42,11 +44,19 @@ export function cardLabel(card: CardOption) {
   return card.last4 ? `${card.name} ··${card.last4}` : card.name
 }
 
+/** One of your bank accounts, as the "Paid with" menu lists it. */
+export type BankOption = CardOption & { currency: Currency; balanceCents: number }
+
+/** "HDFC Savings ··1234". */
+export const accountLabel = cardLabel
+
 /**
  * "Paid with" as a chip that opens a menu (the expense dialog's property
  * chips, and the settle-up forms). `className` sizes it like its
  * neighbours. With `cards` (your credit cards, when you paid), each is a
  * choice too: picking one sets the method to card and calls `onCardChange`.
+ * With `banks` (your bank accounts) it's the same for UPI (see
+ * `useBankChoice` in bank-accounts.tsx).
  */
 export function PaymentMethodChip({
   id,
@@ -55,6 +65,9 @@ export function PaymentMethodChip({
   cards,
   cardId = null,
   onCardChange,
+  banks,
+  bankId = null,
+  onBankChange,
   className,
 }: {
   id?: string
@@ -63,18 +76,21 @@ export function PaymentMethodChip({
   cards?: Array<CardOption>
   cardId?: string | null
   onCardChange?: (cardId: string | null) => void
+  banks?: Array<BankOption>
+  bankId?: string | null
+  onBankChange?: (bankId: string | null) => void
   className?: string
 }) {
   const card = value === 'card' && cardId ? cards?.find((c) => c.id === cardId) : undefined
+  const bank = value === 'upi' && bankId ? banks?.find((b) => b.id === bankId) : undefined
+  // The card or bank picked, by name.
+  const from = card ? cardLabel(card) : bank ? accountLabel(bank) : null
   const Icon = value ? PAYMENT_METHOD_ICONS[value] : WalletCards
   const choose = (next: string) => {
-    if (next.startsWith('card:')) {
-      onChange('card')
-      onCardChange?.(next.slice(5))
-      return
-    }
-    onChange(isPaymentMethod(next) ? next : null)
-    onCardChange?.(null)
+    const [kind, id = null] = next.split(':')
+    onChange(kind === 'bank' ? 'upi' : isPaymentMethod(kind) ? kind : null)
+    onCardChange?.(kind === 'card' ? id : null)
+    onBankChange?.(kind === 'bank' ? id : null)
   }
   return (
     <DropdownMenu>
@@ -87,8 +103,8 @@ export function PaymentMethodChip({
             size="sm"
             className={cn(className, !value && 'text-muted-foreground')}
             aria-label={
-              card
-                ? `Paid with: ${cardLabel(card)}`
+              from
+                ? `Paid with: ${from}${bank ? ' (UPI)' : ''}`
                 : value
                   ? `Paid with: ${PAYMENT_METHOD_LABELS[value]}`
                   : 'Paid with: not noted'
@@ -98,12 +114,15 @@ export function PaymentMethodChip({
       >
         <Icon className={value ? 'text-primary' : 'text-faint'} />
         <span className="max-w-40 truncate">
-          {card ? cardLabel(card) : value ? PAYMENT_METHOD_LABELS[value] : 'Paid with…'}
+          {from ?? (value ? PAYMENT_METHOD_LABELS[value] : 'Paid with…')}
         </span>
         <ChevronDown className="text-faint" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuRadioGroup value={card ? `card:${card.id}` : (value ?? 'none')} onValueChange={choose}>
+      <DropdownMenuContent align="start" className={banks && banks.length > 0 ? 'w-68' : 'w-56'}>
+        <DropdownMenuRadioGroup
+          value={card ? `card:${card.id}` : bank ? `bank:${bank.id}` : (value ?? 'none')}
+          onValueChange={choose}
+        >
           {PAYMENT_METHODS.map((method) => {
             const MethodIcon = PAYMENT_METHOD_ICONS[method]
             return (
@@ -113,6 +132,28 @@ export function PaymentMethodChip({
               </DropdownMenuRadioItem>
             )
           })}
+          {banks && banks.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>UPI from your bank</DropdownMenuLabel>
+                {banks.map((b) => (
+                  <DropdownMenuRadioItem key={b.id} value={`bank:${b.id}`} closeOnClick>
+                    <Landmark />
+                    <span className="min-w-0 truncate">{accountLabel(b)}</span>
+                    <span
+                      className={cn(
+                        'ml-auto shrink-0 text-xs tabular-nums',
+                        b.balanceCents < 0 ? 'text-destructive' : 'text-faint',
+                      )}
+                    >
+                      {formatMoney(b.balanceCents, b.currency)}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuGroup>
+            </>
+          )}
           {cards && cards.length > 0 && (
             <>
               <DropdownMenuSeparator />

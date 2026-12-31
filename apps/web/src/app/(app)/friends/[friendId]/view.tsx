@@ -50,6 +50,7 @@ import { ExpensePage } from '#/components/expense-page'
 import { FormDialog } from '#/components/form-dialog'
 import { useAppRouter } from '#/components/navigation-progress'
 import { PageHeader } from '#/components/page-header'
+import { useBankChoice } from '#/components/bank-accounts'
 import { PaymentMethodChip } from '#/components/payment-method'
 import { ReceiptLink } from '#/components/receipts'
 import { ExpensePageSkeleton } from '#/components/skeletons'
@@ -492,8 +493,8 @@ function PaymentForm({
   const { run, pending, error, setError } = useAction(
     async (input: FriendPaymentInput) =>
       entry
-        ? updatePayment({ entryId: entry.id, ...input })
-        : addPayment({ friendId: friend.id, ...input }),
+        ? updatePayment({ entryId: entry.id, ...input, bankAccountId })
+        : addPayment({ friendId: friend.id, ...input, bankAccountId }),
     { success: entry ? 'Payment updated' : 'Payment recorded' },
   )
   const [currency, setCurrency] = useFriendCurrency(friend, entry?.currency)
@@ -514,6 +515,11 @@ function PaymentForm({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
     entry?.paymentMethod ?? null,
   )
+  const { chip, bankAccountId } = useBankChoice(entry?.bankAccountId, {
+    method: paymentMethod,
+    youPaid: paidBy === 'me',
+    currencies: [currency],
+  })
 
   function pickCurrency(next: Currency) {
     setCurrency(next)
@@ -601,6 +607,7 @@ function PaymentForm({
             id={`${id}-method`}
             value={paymentMethod}
             onChange={setPaymentMethod}
+            {...chip}
             className="w-auto flex-none"
           />
         </Field>

@@ -8,6 +8,7 @@ import type { FunctionReturnType } from 'convex/server'
 import { useCustomCategories } from '#/components/categories-dialog'
 import { AmountInput, CurrencySelect, DatePicker, SelectField } from '#/components/form-fields'
 import { useAction } from '#/components/ledger'
+import { useBankChoice } from '#/components/bank-accounts'
 import { PaymentMethodChip } from '#/components/payment-method'
 import { RepeatSelect } from '#/components/repeat-select'
 import { Button } from '#/components/ui/button'
@@ -87,6 +88,12 @@ export function RecurringForm({
   const payer = group && !group.members.some((m) => m.id === paidBy) ? group.meMemberId : paidBy
   const sharing = group ? group.members.map((m) => m.id).filter((m) => splitAmong.includes(m)) : splitAmong
 
+  const { chip, bankAccountId } = useBankChoice(row?.bankAccountId, {
+    method: paymentMethod,
+    youPaid: kind === 'personal' || (kind === 'friend' ? paidBy === 'me' : payer === group?.meMemberId),
+    currencies: [currency],
+  })
+
   const friendName = row?.where ?? 'Your friend'
 
   const { run, pending, error, setError } = useAction(
@@ -99,6 +106,7 @@ export function RecurringForm({
           ? { category, customCategoryId: null }
           : { category: 'other' as const, customCategoryId: category as Id<'categories'> }),
         paymentMethod,
+        bankAccountId,
         frequency,
       }
       const familyMemberId = forMember === 'me' ? null : (forMember as Id<'familyMembers'>)
@@ -245,6 +253,7 @@ export function RecurringForm({
             id={`${id}-m`}
             value={paymentMethod}
             onChange={setPaymentMethod}
+            {...chip}
             className="w-auto flex-none"
           />
         </Field>
