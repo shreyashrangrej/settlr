@@ -6,6 +6,7 @@ import { internalMutation, mutation, query, type QueryCtx } from './_generated/s
 import { record, requireFriend } from './friends'
 import { MAX_GROUPS, insertGroupExpense, payerUserId, requireGroup } from './groups'
 import { requireUser } from './lib/auth'
+import { moveBalances } from './lib/banks'
 import { freshSnapshot } from './lib/categories'
 import { FREE_RESTORE_DAYS, isPro, proMessage } from './lib/plan'
 import { deleteReceipt } from './lib/receipts'
@@ -110,13 +111,20 @@ export const restore = mutation({
     const item = row.item
     // The category may have been renamed or deleted since.
     item.expense.customCategory = await freshSnapshot(ctx, item.expense.customCategory)
-    // And the card it was paid with may have been removed, or (in a group)
-    // the member who paid may be someone else now.
-    if (item.expense.creditCardId) {
-      const card = await ctx.db.get('creditCards', item.expense.creditCardId)
+    // And the card or bank account it was paid with may have been removed,
+    // or (in a group) the member who paid may be someone else now.
+    if (item.expense.creditCardId || item.expense.bankAccountId) {
+      const [card, bank] = await Promise.all([
+        item.expense.creditCardId && ctx.db.get('creditCards', item.expense.creditCardId),
+        item.expense.bankAccountId && ctx.db.get('bankAccounts', item.expense.bankAccountId),
+      ])
       const group = item.kind === 'group' ? await ctx.db.get('groups', item.groupId) : null
       const payer = item.kind === 'group' ? group && payerUserId(group, item.expense.paidBy) : me.userId
       if (!card || card.userId !== payer) item.expense.creditCardId = undefined
+      if (!bank || bank.userId !== payer) {
+        item.expense.bankAccountId = undefined
+        item.expense.bankCents = undefined
+      }
     }
     if (item.kind === 'personal') {
       // So may the family member it was for.
@@ -127,15 +135,17 @@ export const restore = mutation({
         ...item.expense,
         familyMemberId: member?.userId === me.userId ? member._id : undefined,
       })
+      await moveBalances(ctx, null, { ...item.expense, owner: me.userId })
     } else if (item.kind === 'friend') {
       const friend = await requireFriend(ctx, me.userId, item.friendId).catch(() => null)
       if (!friend) throw new ConvexError('That friend has been removed, so it can’t come back.')
-      await record(ctx, me, friend, {
-        kind: 'expense',
-        userId: me.userId,
-        friendId: friend._id,
-        ...item.expense,
-      })
+      await record(
+        ctx,
+        me,
+        friend,
+        { kind: 'expense', userId: me.userId, friendId: friend._id, ...item.expense },
+        item.theirBank,
+      )
     } else {
       const group = await requireGroup(ctx, me.userId, item.groupId).catch(() => null)
       if (!group) throw new ConvexError('That group is gone, so it can’t come back.')

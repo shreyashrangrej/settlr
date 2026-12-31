@@ -4,8 +4,9 @@ import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { record, requireFriend, checkSplit } from './friends'
-import { checkExpense, insertGroupExpense, requireGroup } from './groups'
+import { checkExpense, insertGroupExpense, requireGroup, viewerMemberId } from './groups'
 import { requireUser } from './lib/auth'
+import { bankAccountArg, moveBalances, paidFrom } from './lib/banks'
 import { requirePro } from './lib/plan'
 import * as input from './lib/input'
 import { categoryFields, customCategoryArg } from './lib/categories'
@@ -102,6 +103,7 @@ export const list = query({
         nextDate: r.nextDate,
         paused: r.paused,
         paymentMethod: r.paymentMethod ?? null,
+        bankAccountId: r.bankAccountId ?? null,
         where,
         href,
         // What the edit form starts from.
@@ -145,6 +147,22 @@ export const upcoming = query({
       }))
   },
 })
+
+type NewRecurring = Omit<Doc<'recurring'>, '_id' | '_creationTime'>
+
+/** Whether the one who set it up is the one who pays it. */
+async function paysIt(ctx: QueryCtx, row: NewRecurring) {
+  if (row.kind === 'personal') return true
+  if (row.kind === 'friend') return row.paidBy !== 'friend'
+  const group = row.groupId ? await ctx.db.get('groups', row.groupId) : null
+  return group !== null && viewerMemberId(group, row.userId) === row.paidBy
+}
+
+// The bank account to save on `row`, which has the one it had.
+async function bankFor(ctx: QueryCtx, row: NewRecurring, arg: Id<'bankAccounts'> | null | undefined) {
+  const opts = { payer: await paysIt(ctx, row), existing: { bankAccountId: row.bankAccountId } }
+  return (await paidFrom(ctx, row.userId, arg, row.paymentMethod, row, opts)).bankAccountId
+}
 
 // Who pays it and how it's shared, checked against the friend or group as
 // they are now (a group's is always in the group's currency).
@@ -198,6 +216,8 @@ export const create = mutation({
     familyMemberId: v.optional(v.id('familyMembers')),
     // How each one is paid (cash, UPI, card), copied onto every expense.
     paymentMethod: paymentMethodArg,
+    // Paid by you, by UPI: the bank account each one comes from.
+    bankAccountId: bankAccountArg,
     frequency,
     startDate: v.string(),
   },
@@ -221,13 +241,13 @@ export const create = mutation({
       amountCents: input.amount(args.amountCents),
       currency: args.currency,
       ...(await categoryFields(ctx, me.userId, args)),
-      paymentMethod: input.paymentMethod(args.paymentMethod),
+      paymentMethod: args.bankAccountId ? 'upi' : input.paymentMethod(args.paymentMethod),
       frequency: args.frequency,
       anchorDay: Number(startDate.slice(8, 10)),
       nextDate: startDate,
       paused: false,
     }
-    let row: Omit<Doc<'recurring'>, '_id' | '_creationTime'>
+    let row: NewRecurring
     if (args.kind === 'personal') {
       row = { ...base, familyMemberId: await familyField(ctx, me.userId, args.familyMemberId) }
     } else if (args.kind === 'friend') {
@@ -243,6 +263,7 @@ export const create = mutation({
         })),
       }
     }
+    row.bankAccountId = await bankFor(ctx, row, args.bankAccountId)
     const id = await ctx.db.insert('recurring', row)
     // If it's due today (or earlier), add it now rather than tomorrow.
     if (startDate <= todayUtc()) {
@@ -258,8 +279,9 @@ const MAX_RETAGGED = 500
 /**
  * Puts a new "Paid with" on the expenses `row` already added (the latest
  * MAX_RETAGGED). Left alone: one whose tag was changed by hand, one on a
- * credit card (it's on that card's bill), and one somebody other than
- * `paidBy` paid, since the tag is how the payer paid.
+ * credit card (it's on that card's bill) or paid from a bank account (it's
+ * off its balance), and one somebody other than `paidBy` paid, since the
+ * tag is how the payer paid.
  */
 async function retagAdded(
   ctx: MutationCtx,
@@ -267,8 +289,8 @@ async function retagAdded(
   paidBy: string | undefined,
   paymentMethod: Doc<'recurring'>['paymentMethod'],
 ) {
-  const follows = (e: Pick<Doc<'personalExpenses'>, 'paymentMethod' | 'creditCardId'>) =>
-    e.paymentMethod === row.paymentMethod && !e.creditCardId
+  const follows = (e: Pick<Doc<'personalExpenses'>, 'paymentMethod' | 'creditCardId' | 'bankAccountId'>) =>
+    e.paymentMethod === row.paymentMethod && !e.creditCardId && !e.bankAccountId
   if (row.kind === 'personal') {
     const added = await ctx.db
       .query('personalExpenses')
@@ -296,7 +318,7 @@ async function retagAdded(
       if (e.kind !== 'expense' || e.userId !== row.userId || e.paidBy !== paidBy || !follows(e)) continue
       const twin = e.mirrorId ? await ctx.db.get('friendEntries', e.mirrorId) : null
       if (twin?.kind === 'expense' && twin.mirrorId === e._id) {
-        if (twin.creditCardId) continue
+        if (twin.creditCardId || twin.bankAccountId) continue
         await ctx.db.patch('friendEntries', twin._id, { paymentMethod })
       }
       await ctx.db.patch('friendEntries', e._id, { paymentMethod })
@@ -324,6 +346,8 @@ export const update = mutation({
     splitAmong: v.optional(v.array(v.string())),
     familyMemberId: familyMemberArg,
     paymentMethod: paymentMethodArg,
+    // Left out keeps it. What it already added stays as it was.
+    bankAccountId: bankAccountArg,
     frequency,
     // Only when it's being moved: the daily job may have moved it on since
     // the form opened, and sending the old date back would add it twice.
@@ -346,7 +370,9 @@ export const update = mutation({
       amountCents: input.amount(args.amountCents),
       currency: args.currency,
       ...(await categoryFields(ctx, userId, args, row)),
-      paymentMethod: input.paymentMethod(args.paymentMethod, row.paymentMethod),
+      paymentMethod: args.bankAccountId
+        ? ('upi' as const)
+        : input.paymentMethod(args.paymentMethod, row.paymentMethod),
       frequency: args.frequency,
       nextDate,
       // Keeps the 31st through a shorter month, unless the date was moved.
@@ -354,18 +380,19 @@ export const update = mutation({
       anchorDay: moved || row.frequency === 'weekly' ? Number(nextDate.slice(8, 10)) : row.anchorDay,
     }
     const paidBy = args.paidBy ?? row.paidBy
+    let fields: Partial<NewRecurring>
     if (row.kind === 'personal') {
-      const familyMemberId = await familyField(ctx, userId, args.familyMemberId, row.familyMemberId)
-      await ctx.db.patch('recurring', row._id, { ...base, familyMemberId })
+      fields = { familyMemberId: await familyField(ctx, userId, args.familyMemberId, row.familyMemberId) }
     } else if (row.kind === 'friend') {
       const split = args.split ?? row.split
-      const fields = await friendFields(ctx, userId, row.friendId, { paidBy, split })
-      await ctx.db.patch('recurring', row._id, { ...base, ...fields })
+      fields = await friendFields(ctx, userId, row.friendId, { paidBy, split })
     } else {
       const splitAmong = args.splitAmong ?? row.splitAmong
-      const fields = await groupFields(ctx, userId, row.groupId, { ...base, paidBy, splitAmong, date: nextDate })
-      await ctx.db.patch('recurring', row._id, { ...base, ...fields })
+      fields = await groupFields(ctx, userId, row.groupId, { ...base, paidBy, splitAmong, date: nextDate })
     }
+    const next = { ...base, ...fields }
+    const bankAccountId = await bankFor(ctx, { ...row, ...next }, args.bankAccountId)
+    await ctx.db.patch('recurring', row._id, { ...next, bankAccountId })
     if (base.paymentMethod !== row.paymentMethod) await retagAdded(ctx, row, paidBy, base.paymentMethod)
     // Moved to today: add it now rather than tomorrow, as `create` does.
     if (!row.paused && nextDate <= todayUtc()) {
@@ -414,15 +441,22 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
     recurringId: row._id,
     paymentMethod: row.paymentMethod,
   }
+  // Nothing if the bank account has been removed, or it can't pay this any more.
+  const fromBank = await paidFrom(ctx, row.userId, undefined, row.paymentMethod, row, {
+    payer: await paysIt(ctx, row),
+    existing: row,
+  })
   const customCategory = row.customCategory
   if (row.kind === 'personal') {
     await ctx.db.insert('personalExpenses', {
       userId: row.userId,
       currency: row.currency,
       ...common,
+      ...fromBank,
       customCategory,
       familyMemberId: row.familyMemberId,
     })
+    await moveBalances(ctx, null, { ...fromBank, owner: row.userId })
     return true
   }
   if (row.kind === 'friend') {
@@ -437,6 +471,7 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
       currency: row.currency,
       paidBy: row.paidBy === 'friend' ? 'friend' : 'me',
       ...common,
+      ...fromBank,
       customCategory,
       ...checkSplit({ amountCents: row.amountCents, split: row.split ?? 'equal' }),
     })
@@ -455,6 +490,7 @@ async function addOccurrence(ctx: MutationCtx, row: Doc<'recurring'>, date: stri
     customCategory,
     recurringId: row._id,
     paymentMethod: row.paymentMethod,
+    ...fromBank,
   })
   return true
 }

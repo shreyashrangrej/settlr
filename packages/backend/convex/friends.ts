@@ -31,6 +31,7 @@ import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, paymentMethodArg } from './lib/validators'
+import { bankAccountArg, moveBalances, paidFrom, type FromBank } from './lib/banks'
 import { creditCardArg, keepsTheirCard, paidWith } from './lib/creditCards'
 import { findGroup, insertGroupPayment, myGroups, viewerMemberId } from './groups'
 import {
@@ -362,7 +363,7 @@ export const entries = query({
 
 // One ledger row as `entries` and `entry` return it.
 function entryView(
-  { userId: _, friendId: __, mirrorId: ___, ...entry }: Doc<'friendEntries'>,
+  { userId: _, friendId: __, mirrorId: ___, bankCents: ____, ...entry }: Doc<'friendEntries'>,
   userId: string,
 ) {
   return {
@@ -587,6 +588,8 @@ export async function record(
   me: User,
   friend: Doc<'friends'>,
   input: NewEntry,
+  // Restoring one a linked friend paid from their bank account.
+  theirBank?: FromBank,
 ) {
   const counterpartFirst = await linkedCounterpart(ctx, friend)
   // A payment you say you made to a linked friend waits for them to
@@ -600,6 +603,7 @@ export async function record(
         }
       : input
   const entryId = await ctx.db.insert('friendEntries', entry)
+  await moveBalances(ctx, null, { ...entry, owner: entry.userId })
   const now = Date.now()
   await ctx.db.patch('friends', friend._id, {
     balances: addToBalance(friend.balances, entry.currency, friendDelta(entry)),
@@ -611,7 +615,14 @@ export async function record(
 
   const counterpart = await linkedCounterpart(ctx, friend)
   if (!counterpart) return entryId
-  const { twin } = await mirrorEntry(ctx, entryId, entry, counterpart)
+  const { twin, twinId } = await mirrorEntry(ctx, entryId, entry, counterpart)
+  if (theirBank?.bankAccountId && twin.paidBy === 'me') {
+    const bank = await ctx.db.get('bankAccounts', theirBank.bankAccountId)
+    if (bank?.userId === twin.userId) {
+      await ctx.db.patch('friendEntries', twinId, theirBank)
+      await moveBalances(ctx, null, { ...theirBank, owner: twin.userId })
+    }
+  }
   const theirDelta = friendDelta(twin)
   await ctx.db.patch('friends', counterpart._id, {
     balances: addToBalance(counterpart.balances, twin.currency, theirDelta),
@@ -655,6 +666,8 @@ export const addExpense = mutation({
     paymentMethod: paymentMethodArg,
     // One of your credit cards, when you paid.
     creditCardId: creditCardArg,
+    // Or one of your bank accounts, when you paid by UPI.
+    bankAccountId: bankAccountArg,
   },
   handler: async (ctx, args): Promise<Id<'friendEntries'>> => {
     const me = await requireUser(ctx)
@@ -674,7 +687,7 @@ export const addExpense = mutation({
       date: input.isoDate(args.date),
       receiptId,
       tags: input.tags(args.tags),
-      ...(await paidWith(ctx, me.userId, args, { payer: args.paidBy === 'me' })),
+      ...(await paidWith(ctx, me.userId, args, args, { payer: args.paidBy === 'me' })),
     })
     await rememberHabit(ctx, me.userId, habitTarget.friend(friend._id), {
       description,
@@ -687,6 +700,31 @@ export const addExpense = mutation({
   },
 })
 
+type PaymentEntry = Extract<Doc<'friendEntries'>, { kind: 'payment' }>
+
+// How a settle-up payment was paid, to save (`existing` when editing one).
+async function paymentFrom(
+  ctx: QueryCtx,
+  userId: string,
+  args: {
+    amountCents: number
+    currency: Doc<'bankAccounts'>['currency']
+    paidBy: 'me' | 'friend'
+    paymentMethod?: PaymentEntry['paymentMethod'] | null
+    bankAccountId?: Id<'bankAccounts'> | null
+  },
+  existing?: PaymentEntry,
+) {
+  const paymentMethod = args.bankAccountId
+    ? 'upi'
+    : input.paymentMethod(args.paymentMethod, existing?.paymentMethod)
+  const opts = { payer: args.paidBy === 'me', existing }
+  return {
+    paymentMethod,
+    ...(await paidFrom(ctx, userId, args.bankAccountId, paymentMethod, args, opts)),
+  }
+}
+
 /** Records a settle-up payment between you and a friend. */
 export const addPayment = mutation({
   args: {
@@ -697,6 +735,8 @@ export const addPayment = mutation({
     note: v.optional(v.string()),
     date: v.string(),
     paymentMethod: paymentMethodArg,
+    // When you paid, by UPI: the bank account it came from.
+    bankAccountId: bankAccountArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -710,7 +750,7 @@ export const addPayment = mutation({
       paidBy: args.paidBy,
       note: input.optionalText(args.note, 'Note', 80),
       date: input.isoDate(args.date),
-      paymentMethod: input.paymentMethod(args.paymentMethod),
+      ...(await paymentFrom(ctx, me.userId, args)),
     })
     return null
   },
@@ -741,6 +781,7 @@ async function replaceEntry(
   const friend = await requireFriend(ctx, me.userId, entry.friendId)
   const now = Date.now()
   await ctx.db.replace('friendEntries', entry._id, next)
+  await moveBalances(ctx, { ...entry, owner: entry.userId }, { ...next, owner: next.userId })
   const balances = addToBalance(friend.balances, entry.currency, -friendDelta(entry))
   const nextSummary =
     friend.expenseSummary !== undefined && entry.kind === 'expense' && next.kind === 'expense'
@@ -771,8 +812,22 @@ async function replaceEntry(
     keepsTheirCard(nextTwin.paymentMethod)
     nextTwin.creditCardId = twin.creditCardId
   }
+  // The same for their bank account, which pays the new amount.
+  if (twin.paidBy === 'me' && nextTwin.paidBy === 'me') {
+    const { bankAccountId, bankCents } = await paidFrom(
+      ctx,
+      me.userId,
+      undefined,
+      nextTwin.paymentMethod,
+      nextTwin,
+      { payer: false, existing: twin, stillPaidBy: twin.userId },
+    )
+    nextTwin.bankAccountId = bankAccountId
+    nextTwin.bankCents = bankCents
+  }
   await ctx.db.replace('friendEntries', twin._id, nextTwin)
-  const theirs = addToBalance(theirFriend.balances, twin.currency, -friendDelta(twin))
+  await moveBalances(ctx, { ...twin, owner: twin.userId }, { ...nextTwin, owner: twin.userId })
+  const theirBalances = addToBalance(theirFriend.balances, twin.currency, -friendDelta(twin))
   const theirDelta = friendDelta(nextTwin)
   const theirSummary =
     theirFriend.expenseSummary !== undefined &&
@@ -785,7 +840,7 @@ async function replaceEntry(
         )
       : undefined
   await ctx.db.patch('friends', theirFriend._id, {
-    balances: addToBalance(theirs, nextTwin.currency, theirDelta),
+    balances: addToBalance(theirBalances, nextTwin.currency, theirDelta),
     ...(theirSummary !== undefined ? { expenseSummary: theirSummary } : {}),
     lastActivityAt: now,
   })
@@ -820,6 +875,7 @@ export const updateExpense = mutation({
     tags: v.optional(v.array(v.string())),
     paymentMethod: paymentMethodArg,
     creditCardId: creditCardArg,
+    bankAccountId: bankAccountArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -839,7 +895,7 @@ export const updateExpense = mutation({
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, entry.receiptId),
       tags: input.editedTags(args.tags, entry.tags),
       recurringId: entry.recurringId,
-      ...(await paidWith(ctx, me.userId, args, { payer: args.paidBy === 'me', existing: entry })),
+      ...(await paidWith(ctx, me.userId, args, args, { payer: args.paidBy === 'me', existing: entry })),
     })
     return null
   },
@@ -855,6 +911,8 @@ export const updatePayment = mutation({
     note: v.optional(v.string()),
     date: v.string(),
     paymentMethod: paymentMethodArg,
+    // When you paid, by UPI: the bank account it came from.
+    bankAccountId: bankAccountArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -880,17 +938,18 @@ export const updatePayment = mutation({
       mirrorId: entry.mirrorId,
       recordedBy: changed ? me.userId : entry.recordedBy,
       unconfirmed: changed ? (linked && args.paidBy === 'me') || undefined : entry.unconfirmed,
-      paymentMethod: input.paymentMethod(args.paymentMethod, entry.paymentMethod),
+      ...(await paymentFrom(ctx, me.userId, args, entry)),
     })
     return null
   },
 })
 
 // Deletes an entry and its twin in a linked friend's ledger, moving both
-// balances back. Receipts are left to the caller.
+// balances back, and returns the twin. Receipts are left to the caller.
 async function deleteEntryPair(ctx: MutationCtx, entry: Doc<'friendEntries'>) {
   const friend = await ctx.db.get('friends', entry.friendId)
   await ctx.db.delete('friendEntries', entry._id)
+  await moveBalances(ctx, { ...entry, owner: entry.userId }, null)
   if (friend) {
     await ctx.db.patch('friends', friend._id, {
       balances: addToBalance(friend.balances, entry.currency, -friendDelta(entry)),
@@ -903,6 +962,7 @@ async function deleteEntryPair(ctx: MutationCtx, entry: Doc<'friendEntries'>) {
   if (twin) {
     const theirFriend = await ctx.db.get('friends', twin.friendId)
     await ctx.db.delete('friendEntries', twin._id)
+    await moveBalances(ctx, { ...twin, owner: twin.userId }, null)
     if (theirFriend) {
       await ctx.db.patch('friends', theirFriend._id, {
         balances: addToBalance(theirFriend.balances, twin.currency, -friendDelta(twin)),
@@ -912,6 +972,7 @@ async function deleteEntryPair(ctx: MutationCtx, entry: Doc<'friendEntries'>) {
       })
     }
   }
+  return twin
 }
 
 /**
@@ -925,7 +986,7 @@ export const removeEntry = mutation({
     const { userId } = await requireUser(ctx)
     const entry = await requireEntry(ctx, userId, args.entryId)
     const friend = await requireFriend(ctx, userId, entry.friendId)
-    await deleteEntryPair(ctx, entry)
+    const twin = await deleteEntryPair(ctx, entry)
     if (entry.kind !== 'expense') return null
     return await ctx.db.insert('trash', {
       userId,
@@ -951,7 +1012,13 @@ export const removeEntry = mutation({
           recurringId: entry.recurringId,
           paymentMethod: entry.paymentMethod,
           creditCardId: entry.creditCardId,
+          bankAccountId: entry.bankAccountId,
+          bankCents: entry.bankCents,
         },
+        theirBank:
+          twin?.bankAccountId && twin.bankCents !== undefined
+            ? { bankAccountId: twin.bankAccountId, bankCents: twin.bankCents }
+            : undefined,
       },
     })
   },

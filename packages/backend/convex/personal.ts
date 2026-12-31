@@ -12,6 +12,7 @@ import { familyField, familyMemberArg, memberMap, type MemberTag } from './lib/f
 
 export { memberMap }
 import { attachReceipt } from './lib/receipts'
+import { bankAccountArg, moveBalances } from './lib/banks'
 import { creditCardArg, paidWith } from './lib/creditCards'
 import { category, currency, paymentMethodArg } from './lib/validators'
 
@@ -37,6 +38,7 @@ export function expenseView(e: Doc<'personalExpenses'>, members: Map<string, Mem
     familyMember: (e.familyMemberId && members.get(e.familyMemberId)) || null,
     paymentMethod: e.paymentMethod ?? null,
     creditCardId: e.creditCardId ?? null,
+    bankAccountId: e.bankAccountId ?? null,
   }
 }
 
@@ -131,6 +133,9 @@ const fields = {
   paymentMethod: paymentMethodArg,
   // One of your credit cards (makes it 'card'); null for none; left out keeps it.
   creditCardId: creditCardArg,
+  // One of your bank accounts (makes it 'upi', and comes off its balance);
+  // null for none; left out keeps it.
+  bankAccountId: bankAccountArg,
 }
 
 async function requireExpense(ctx: QueryCtx, userId: string, expenseId: Id<'personalExpenses'>) {
@@ -147,6 +152,7 @@ export const add = mutation({
     const { userId } = await requireUser(ctx)
     const description = input.text(args.description, 'Description', 80)
     const categories = await categoryFields(ctx, userId, args)
+    const paid = await paidWith(ctx, userId, args, args, { payer: true })
     const expenseId = await ctx.db.insert('personalExpenses', {
       userId,
       description,
@@ -157,8 +163,9 @@ export const add = mutation({
       receiptId: await attachReceipt(ctx, userId, args.receiptId),
       tags: input.tags(args.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId),
-      ...(await paidWith(ctx, userId, args, { payer: true })),
+      ...paid,
     })
+    await moveBalances(ctx, null, { ...paid, owner: userId })
     await rememberHabit(ctx, userId, habitTarget.personal, {
       description,
       category: categories.category,
@@ -178,6 +185,7 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const { userId } = await requireUser(ctx)
     const expense = await requireExpense(ctx, userId, args.expenseId)
+    const paid = await paidWith(ctx, userId, args, args, { payer: true, existing: expense })
     await ctx.db.patch('personalExpenses', expense._id, {
       description: input.text(args.description, 'Description', 80),
       amountCents: input.amount(args.amountCents),
@@ -187,8 +195,9 @@ export const update = mutation({
       receiptId: await attachReceipt(ctx, userId, args.receiptId, expense.receiptId),
       tags: input.editedTags(args.tags, expense.tags),
       familyMemberId: await familyField(ctx, userId, args.familyMemberId, expense.familyMemberId),
-      ...(await paidWith(ctx, userId, args, { payer: true, existing: expense })),
+      ...paid,
     })
+    await moveBalances(ctx, { ...expense, owner: userId }, { ...paid, owner: userId })
     return null
   },
 })
@@ -200,6 +209,7 @@ export const remove = mutation({
     const { userId } = await requireUser(ctx)
     const expense = await requireExpense(ctx, userId, args.expenseId)
     await ctx.db.delete('personalExpenses', expense._id)
+    await moveBalances(ctx, { ...expense, owner: userId }, null)
     return await ctx.db.insert('trash', {
       userId,
       description: expense.description,
@@ -220,6 +230,8 @@ export const remove = mutation({
           familyMemberId: expense.familyMemberId,
           paymentMethod: expense.paymentMethod,
           creditCardId: expense.creditCardId,
+          bankAccountId: expense.bankAccountId,
+          bankCents: expense.bankCents,
         },
       },
     })

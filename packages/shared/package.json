@@ -12,6 +12,7 @@
     "./share": "./src/share.ts",
     "./email": "./src/email.ts",
     "./cards": "./src/cards.ts",
+    "./banks": "./src/banks.ts",
     "./token": "./src/token.ts",
     "./pro": "./src/pro.ts",
     "./export": "./src/export.ts",

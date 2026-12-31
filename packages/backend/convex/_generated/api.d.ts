@@ -10,6 +10,7 @@
 
 import type * as assistant from "../assistant.js";
 import type * as auth from "../auth.js";
+import type * as banks from "../banks.js";
 import type * as billing from "../billing.js";
 import type * as bills from "../bills.js";
 import type * as budgets from "../budgets.js";
@@ -32,6 +33,7 @@ import type * as inbox from "../inbox.js";
 import type * as lib_activity from "../lib/activity.js";
 import type * as lib_assistantTools from "../lib/assistantTools.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_banks from "../lib/banks.js";
 import type * as lib_categories from "../lib/categories.js";
 import type * as lib_categoryFilter from "../lib/categoryFilter.js";
 import type * as lib_creditCards from "../lib/creditCards.js";
@@ -78,6 +80,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   assistant: typeof assistant;
   auth: typeof auth;
+  banks: typeof banks;
   billing: typeof billing;
   bills: typeof bills;
   budgets: typeof budgets;
@@ -100,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   "lib/activity": typeof lib_activity;
   "lib/assistantTools": typeof lib_assistantTools;
   "lib/auth": typeof lib_auth;
+  "lib/banks": typeof lib_banks;
   "lib/categories": typeof lib_categories;
   "lib/categoryFilter": typeof lib_categoryFilter;
   "lib/creditCards": typeof lib_creditCards;

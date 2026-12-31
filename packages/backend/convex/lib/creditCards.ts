@@ -4,6 +4,7 @@ import { MAX_CREDIT_CARDS } from '@settlr/shared/cards'
 import type { PaymentMethod } from '@settlr/shared/schemas'
 import type { Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
+import { paidFrom, type Charge, type FromBank } from './banks'
 import * as input from './input'
 
 // Credit cards (creditCards.ts) on expenses: `creditCardId` is the card of
@@ -22,7 +23,9 @@ const THEIR_CARD =
   'It’s on their credit card, so only whoever paid can change how it was paid.'
 
 /**
- * The `paymentMethod` and `creditCardId` to save. `payer` is whether the
+ * How it was paid, to save: the `paymentMethod`, and the credit card or the
+ * bank account (lib/banks.ts; `charge` is what came out of it, which the
+ * caller takes off its balance with `moveBalances`). `payer` is whether the
  * caller paid it; `stillPaidBy` the user who did when someone else edits it
  * without changing the payer (a group expense). If it's on that user's
  * card it stays there, and how it was paid can't be changed.
@@ -30,12 +33,41 @@ const THEIR_CARD =
 export async function paidWith(
   ctx: QueryCtx,
   userId: string,
-  args: { paymentMethod?: PaymentMethod | null; creditCardId?: Id<'creditCards'> | null },
+  args: PaidWithArgs,
+  charge: Charge,
   opts: {
     payer: boolean
-    existing?: { paymentMethod?: PaymentMethod; creditCardId?: Id<'creditCards'> }
+    existing?: { paymentMethod?: PaymentMethod; creditCardId?: Id<'creditCards'> } & FromBank
     stillPaidBy?: string
   },
+) {
+  if (args.creditCardId && args.bankAccountId) {
+    throw new ConvexError('Pick a credit card or a bank account, not both.')
+  }
+  const by = await onCard(
+    ctx,
+    userId,
+    args.bankAccountId ? { ...args, paymentMethod: 'upi' } : args,
+    opts,
+  )
+  return {
+    ...by,
+    ...(await paidFrom(ctx, userId, args.bankAccountId, by.paymentMethod, charge, opts)),
+  }
+}
+
+type PaidWithArgs = {
+  paymentMethod?: PaymentMethod | null
+  creditCardId?: Id<'creditCards'> | null
+  bankAccountId?: Id<'bankAccounts'> | null
+}
+
+// `paidWith` for the method and the card.
+async function onCard(
+  ctx: QueryCtx,
+  userId: string,
+  args: PaidWithArgs,
+  opts: Parameters<typeof paidWith>[4],
 ): Promise<{ paymentMethod: PaymentMethod | undefined; creditCardId: Id<'creditCards'> | undefined }> {
   const { existing } = opts
   if (args.creditCardId) {

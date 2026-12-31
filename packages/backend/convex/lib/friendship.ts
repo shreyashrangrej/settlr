@@ -27,7 +27,7 @@ export const MAX_LINK_HISTORY = 1000
 
 /** The entry as the other person sees it. */
 export function flip(entry: NewEntry | Entry, counterpart: Doc<'friends'>): NewEntry {
-  // A credit card is its owner's alone, so the twin doesn't get it.
+  // A credit card or bank account is its owner's alone, so the twin doesn't get it.
   const { _id, _creationTime, ...fields } = entry as Entry
   void _id
   void _creationTime
@@ -38,6 +38,8 @@ export function flip(entry: NewEntry | Entry, counterpart: Doc<'friends'>): NewE
     paidBy: entry.paidBy === 'me' ? 'friend' : 'me',
   } as NewEntry
   if (twin.kind === 'expense') delete twin.creditCardId
+  delete twin.bankAccountId
+  delete twin.bankCents
   return twin
 }
 

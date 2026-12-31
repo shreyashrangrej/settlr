@@ -238,6 +238,37 @@ describe('showing a new expense before the server answers', () => {
     }
   })
 
+  test('an expense paid from a bank account says so', async () => {
+    const t = setup()
+    const alice = as(t, 'Alice')
+    const bankAccountId = await alice.mutation(api.banks.create, { name: 'N26', currency: 'EUR', balanceCents: 0 })
+    const friendId = await alice.mutation(api.friends.create, { name: 'Bob' })
+    const groupId = await alice.mutation(api.groups.create, { name: 'Trip', currency: 'EUR', members: ['Cleo'] })
+    const everyone = (await alice.query(api.groups.get, { groupId }))!.members.map((m) => m.id)
+    const queries: Queries = [
+      [api.personal.month, { month: '2026-03' }],
+      [api.friends.entries, { friendId, ...list() }],
+      [api.groups.expenses, { groupId, ...list() }],
+      [api.expenses.month, month()],
+      [api.friends.list, {}],
+      [api.groups.get, { groupId }],
+    ]
+    const guess = await loaded(alice, queries)
+    const personal = { ...dinner, date: '2026-03-15', bankAccountId, currency: 'EUR' as const }
+    const friend = { ...personal, friendId, paidBy: 'me' as const, split: 'equal' as const }
+    const { currency: _, ...rest } = personal
+    const group = { ...rest, groupId, paidBy: everyone[0], splitAmong: everyone }
+    addPersonalExpense(guess.store, personal)
+    await alice.mutation(api.personal.add, personal)
+    addFriendExpense(guess.store, friend)
+    await alice.mutation(api.friends.addExpense, friend)
+    addGroupExpense(guess.store, group)
+    await alice.mutation(api.groups.addExpense, group)
+    const saved = await loaded(alice, queries)
+    for (const q of [0, 1, 2, 3]) expect(rowsOf(guess.get(q))).toEqual(rowsOf(saved.get(q)))
+    expect(rowsOf(saved.get(0))).toMatchObject([{ paymentMethod: 'upi', bankAccountId }])
+  })
+
   test('nothing is guessed about a group that isn’t loaded', async () => {
     const t = setup()
     const alice = as(t, 'Alice')

@@ -1,7 +1,7 @@
 import type { OptimisticLocalStore } from 'convex/browser'
 import type { FunctionArgs, FunctionReturnType } from 'convex/server'
 
-import { categoryKey, type Category } from '@settlr/shared/schemas'
+import { categoryKey, type Category, type PaymentMethod } from '@settlr/shared/schemas'
 import { computeSplit, equalSplit, itemisedSplit } from '@settlr/shared/split'
 import { api } from './convex/_generated/api'
 import { friendDelta, myFriendShare } from './convex/lib/ledger'
@@ -60,6 +60,15 @@ function categoryOf(store: OptimisticLocalStore, args: Saved) {
   }
 }
 
+/** How the server will save it was paid: picking a card or a bank account says how. */
+function methodOf(args: {
+  paymentMethod?: PaymentMethod | null
+  creditCardId?: string | null
+  bankAccountId?: string | null
+}) {
+  return args.creditCardId ? 'card' : args.bankAccountId ? 'upi' : (args.paymentMethod ?? null)
+}
+
 type MonthItem = FunctionReturnType<typeof api.expenses.month>['items'][number]
 type Pending<T> = Omit<T, 'id'> & { id: string }
 
@@ -106,8 +115,9 @@ export function addPersonalExpense(
     tags: args.tags ?? [],
     recurring: false,
     familyMember: members?.find((m) => m.id === args.familyMemberId) ?? null,
-    paymentMethod: args.creditCardId ? 'card' : (args.paymentMethod ?? null),
+    paymentMethod: methodOf(args),
     creditCardId: args.creditCardId ?? null,
+    bankAccountId: args.bankAccountId ?? null,
   }
   const month = args.date.slice(0, 7)
 
@@ -159,7 +169,7 @@ export function addFriendExpense(
     owedCents: args.split === 'exact' ? args.owedCents : undefined,
     date: args.date,
     tags: args.tags?.length ? args.tags : undefined,
-    paymentMethod: args.creditCardId ? ('card' as const) : (args.paymentMethod ?? null),
+    paymentMethod: methodOf(args),
   }
   const row = {
     ...expense,
@@ -168,6 +178,7 @@ export function addFriendExpense(
     id,
     customCategory: customCategory ?? undefined,
     creditCardId: args.creditCardId ?? undefined,
+    bankAccountId: args.bankAccountId ?? undefined,
     effectCents: friendDelta(expense as Parameters<typeof friendDelta>[0]),
     canConfirm: false,
     settled: false,
@@ -238,8 +249,9 @@ export function addGroupExpense(
     customCategory,
     date: args.date,
     receiptId: null,
-    paymentMethod: args.creditCardId ? 'card' : (args.paymentMethod ?? null),
+    paymentMethod: methodOf(args),
     creditCardId: args.creditCardId ?? null,
+    bankAccountId: args.bankAccountId ?? null,
     // Something new is never settled history.
     settled: false,
   }

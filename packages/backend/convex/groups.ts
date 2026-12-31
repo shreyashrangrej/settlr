@@ -30,6 +30,7 @@ import { categoryFields, customCategoryArg } from './lib/categories'
 import { habitTarget, rememberHabit } from './lib/habits'
 import { categoryFilterArg, splitCategoryFilter } from './lib/categoryFilter'
 import { category, currency, groupSplitInput, original, paymentMethodArg } from './lib/validators'
+import { bankAccountArg, moveBalances, ownBanks, paidFrom, type FromBank } from './lib/banks'
 import { creditCardArg, ownCards, paidWith } from './lib/creditCards'
 import { emailKey, looksLikeEmail, sameEmail } from './lib/emailKey'
 import { emailInvite } from './lib/inviteEmail'
@@ -295,7 +296,7 @@ export const expenses = query({
     const q = args.q.trim().slice(0, 100)
     const { builtIn, custom } = splitCategoryFilter(args.category)
     const page = async (rows: Array<Doc<'groupExpenses'>>, cut: SettledCut | null) => {
-      const cards = await ownCards(ctx, userId, rows)
+      const [cards, banks] = await Promise.all([ownCards(ctx, userId, rows), ownBanks(ctx, userId, rows)])
       return {
         items: rows.slice(0, limit).map((e) => ({
           id: e._id,
@@ -317,6 +318,7 @@ export const expenses = query({
           paymentMethod: e.paymentMethod ?? null,
           // Only its owner's to see.
           creditCardId: e.creditCardId && cards.has(e.creditCardId) ? e.creditCardId : null,
+          bankAccountId: e.bankAccountId && banks.has(e.bankAccountId) ? e.bankAccountId : null,
           settled: isSettled(e, cut),
         })),
         hasMore: rows.length > limit,
@@ -410,7 +412,10 @@ export const expense = query({
     const id = ctx.db.normalizeId('groupExpenses', args.expenseId)
     const expense = group && id ? await ctx.db.get('groupExpenses', id) : null
     if (!group || !expense || expense.groupId !== group._id) return null
-    const cards = await ownCards(ctx, userId, [expense])
+    const [cards, banks] = await Promise.all([
+      ownCards(ctx, userId, [expense]),
+      ownBanks(ctx, userId, [expense]),
+    ])
     return {
       id: expense._id,
       description: expense.description,
@@ -427,6 +432,7 @@ export const expense = query({
       receiptId: expense.receiptId ?? null,
       paymentMethod: expense.paymentMethod ?? null,
       creditCardId: expense.creditCardId && cards.has(expense.creditCardId) ? expense.creditCardId : null,
+      bankAccountId: expense.bankAccountId && banks.has(expense.bankAccountId) ? expense.bankAccountId : null,
     }
   },
 })
@@ -976,6 +982,8 @@ const expenseFields = {
   paymentMethod: paymentMethodArg,
   // When you paid: one of your credit cards; null for none; left out keeps it.
   creditCardId: creditCardArg,
+  // When you paid by UPI: the bank account it came from; null for none; left out keeps it.
+  bankAccountId: bankAccountArg,
 }
 
 type ExpenseInput = {
@@ -1048,6 +1056,14 @@ function isPartOf(expense: ExpenseEffect, memberId: string) {
   return expense.paidBy === memberId || expense.splitAmong.includes(memberId)
 }
 
+// What a group expense or payment took from the bank account of the member
+// who paid (`paidBy`), for `moveBalances`.
+const fromBankOf = (group: Doc<'groups'>, paidBy: string, row: FromBank) => ({
+  bankAccountId: row.bankAccountId,
+  bankCents: row.bankCents,
+  owner: payerUserId(group, paidBy),
+})
+
 type NewGroupExpense = Omit<Doc<'groupExpenses'>, '_id' | '_creationTime'>
 
 /**
@@ -1063,6 +1079,7 @@ export async function insertGroupExpense(
   { quiet = false, restored = false } = {},
 ) {
   const expenseId = await ctx.db.insert('groupExpenses', expense)
+  await moveBalances(ctx, null, fromBankOf(group, expense.paidBy, expense))
   await ctx.db.patch('groups', group._id, {
     ...applyGroupExpense(group, expense, 1),
     lastExpenseAt: Date.now(),
@@ -1107,7 +1124,7 @@ export const addExpense = mutation({
       ...checked,
       ...(await categoryFields(ctx, me.userId, args)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId),
-      ...(await paidWith(ctx, me.userId, args, {
+      ...(await paidWith(ctx, me.userId, args, { ...checked, currency: group.currency }, {
         payer: checked.paidBy === viewerMemberId(group, me.userId),
       })),
     }
@@ -1168,13 +1185,14 @@ export const updateExpense = mutation({
       ...(await categoryFields(ctx, me.userId, args, old)),
       receiptId: await attachReceipt(ctx, me.userId, args.receiptId, old.receiptId),
       recurringId: old.recurringId,
-      ...(await paidWith(ctx, me.userId, args, {
+      ...(await paidWith(ctx, me.userId, args, { ...checked, currency: group.currency }, {
         payer: checked.paidBy === viewerMemberId(group, me.userId),
         existing: old,
         stillPaidBy: checked.paidBy === old.paidBy ? payerUserId(group, old.paidBy) : undefined,
       })),
     }
     await ctx.db.replace('groupExpenses', old._id, next)
+    await moveBalances(ctx, fromBankOf(group, old.paidBy, old), fromBankOf(group, next.paidBy, next))
     const without = { ...group, ...applyGroupExpense(group, old, -1) }
     await ctx.db.patch('groups', group._id, applyGroupExpense(without, next, 1))
     await logActivity(ctx, {
@@ -1221,6 +1239,7 @@ export const removeExpense = mutation({
     const group = expense ? await findGroup(ctx, me.userId, expense.groupId) : null
     if (!expense || !group) throw new ConvexError('That expense doesn’t exist.')
     await ctx.db.delete('groupExpenses', expense._id)
+    await moveBalances(ctx, fromBankOf(group, expense.paidBy, expense), null)
     await ctx.db.patch('groups', group._id, applyGroupExpense(group, expense, -1))
     const comments = await ctx.db
       .query('comments')
@@ -1277,6 +1296,8 @@ export const removeExpense = mutation({
           recurringId: expense.recurringId,
           paymentMethod: expense.paymentMethod,
           creditCardId: expense.creditCardId,
+          bankAccountId: expense.bankAccountId,
+          bankCents: expense.bankCents,
         },
       },
     })
@@ -1296,6 +1317,8 @@ export const addPayment = mutation({
     amountCents: v.number(),
     date: v.string(),
     paymentMethod: paymentMethodArg,
+    // When you're the one paying, by UPI: the bank account it comes from.
+    bankAccountId: bankAccountArg,
   },
   handler: async (ctx, args) => {
     const me = await requireUser(ctx)
@@ -1314,6 +1337,7 @@ export async function insertGroupPayment(
     amountCents: number
     date: string
     paymentMethod?: Doc<'groupPayments'>['paymentMethod'] | null
+    bankAccountId?: Id<'bankAccounts'> | null
   },
 ) {
   const memberIds = new Set(group.members.map((m) => m.id))
@@ -1325,17 +1349,28 @@ export async function insertGroupPayment(
   }
   const recipient = group.members.find((m) => m.id === args.to)!
   const recipientUser = memberUserId(group, recipient)
+  const amountCents = input.amount(args.amountCents)
+  const paymentMethod = args.bankAccountId ? 'upi' : input.paymentMethod(args.paymentMethod)
   const payment = {
     groupId: group._id,
     from: args.from,
     to: args.to,
-    amountCents: input.amount(args.amountCents),
+    amountCents,
     date: input.isoDate(args.date),
     recordedBy: me.userId,
     unconfirmed: recipientUser !== undefined && recipientUser !== me.userId ? true : undefined,
-    paymentMethod: input.paymentMethod(args.paymentMethod),
+    paymentMethod,
+    ...(await paidFrom(
+      ctx,
+      me.userId,
+      args.bankAccountId,
+      paymentMethod,
+      { currency: group.currency, amountCents },
+      { payer: args.from === viewerMemberId(group, me.userId) },
+    )),
   }
   const paymentId = await ctx.db.insert('groupPayments', payment)
+  await moveBalances(ctx, null, fromBankOf(group, payment.from, payment))
   await ctx.db.patch('groups', group._id, applyGroupPayment(group, payment, 1))
 
   const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name ?? 'Someone'
@@ -1414,6 +1449,7 @@ export const removePayment = mutation({
       )
     }
     await ctx.db.delete('groupPayments', payment._id)
+    await moveBalances(ctx, fromBankOf(group, payment.from, payment), null)
     await ctx.db.patch('groups', group._id, applyGroupPayment(group, payment, -1))
     const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name ?? 'Someone'
     await logActivity(ctx, {
@@ -1462,6 +1498,7 @@ export const answerPayment = mutation({
       await ctx.db.patch('groupPayments', payment._id, { unconfirmed: undefined })
     } else {
       await ctx.db.delete('groupPayments', payment._id)
+      await moveBalances(ctx, fromBankOf(group, payment.from, payment), null)
       await ctx.db.patch('groups', group._id, applyGroupPayment(group, payment, -1))
     }
     await logActivity(ctx, {

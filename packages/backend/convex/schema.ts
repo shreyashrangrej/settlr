@@ -93,6 +93,10 @@ export default defineSchema({
         // When you paid: your credit card it went on. Never mirrored: each
         // twin keeps its own owner's card.
         creditCardId: v.optional(v.id('creditCards')),
+        // When you paid by UPI: your bank account it came from, and what it
+        // took off its balance (in the bank's currency). Never mirrored.
+        bankAccountId: v.optional(v.id('bankAccounts')),
+        bankCents: v.optional(v.number()),
       }),
       v.object({
         kind: v.literal('payment'),
@@ -112,6 +116,9 @@ export default defineSchema({
         // The Settlr user who recorded it.
         recordedBy: v.optional(v.string()),
         paymentMethod: v.optional(paymentMethod),
+        // When you paid by UPI, like an expense's.
+        bankAccountId: v.optional(v.id('bankAccounts')),
+        bankCents: v.optional(v.number()),
       }),
     ),
   )
@@ -126,6 +133,7 @@ export default defineSchema({
     // Every expense in one of your categories, to update when you rename it.
     .index('by_customCategory_id', ['customCategory.id'])
     .index('by_creditCardId_and_date', ['creditCardId', 'date'])
+    .index('by_bankAccountId_and_date', ['bankAccountId', 'date'])
     // What a recurring expense has added.
     .index('by_recurringId', ['recurringId'])
     // Only expenses have a description, so a text search finds no payments.
@@ -283,11 +291,16 @@ export default defineSchema({
     paymentMethod: v.optional(paymentMethod),
     // The payer's credit card it went on; only theirs to see and set.
     creditCardId: v.optional(v.id('creditCards')),
+    // The payer's bank account (paid by UPI) and what it took off its
+    // balance; only theirs too.
+    bankAccountId: v.optional(v.id('bankAccounts')),
+    bankCents: v.optional(v.number()),
   })
     .index('by_groupId_and_date', ['groupId', 'date'])
     // In the order they were recorded, for settled history (lib/settled.ts).
     .index('by_groupId', ['groupId'])
     .index('by_creditCardId_and_date', ['creditCardId', 'date'])
+    .index('by_bankAccountId_and_date', ['bankAccountId', 'date'])
     .index('by_recurringId', ['recurringId'])
     .index('by_groupId_and_amountCents', ['groupId', 'amountCents'])
     // The list's category and "paid by" filters, newest first.
@@ -314,8 +327,12 @@ export default defineSchema({
     recordedBy: v.optional(v.string()),
     unconfirmed: v.optional(v.boolean()),
     paymentMethod: v.optional(paymentMethod),
+    // The payer's bank account (paid by UPI), like an expense's.
+    bankAccountId: v.optional(v.id('bankAccounts')),
+    bankCents: v.optional(v.number()),
   })
     .index('by_groupId_and_date', ['groupId', 'date'])
+    .index('by_bankAccountId_and_date', ['bankAccountId', 'date'])
     // In the order they were recorded, for settled history (lib/settled.ts).
     .index('by_groupId', ['groupId']),
 
@@ -357,6 +374,17 @@ export default defineSchema({
     limitCents: v.optional(v.number()),
   }).index('by_userId', ['userId']),
 
+  // Your bank accounts (banks.ts). What you pay by UPI from one points at it
+  // (`bankAccountId`) and has come off `balanceCents` already (`bankCents`);
+  // below zero is overdrawn. The currency never changes.
+  bankAccounts: defineTable({
+    userId: v.string(),
+    name: v.string(),
+    last4: v.optional(v.string()),
+    currency,
+    balanceCents: v.number(),
+  }).index('by_userId', ['userId']),
+
   // People you pay for (Settlr Pro, see family.ts). Their expenses are
   // personal expenses with `familyMemberId`: yours, tagged, never split.
   familyMembers: defineTable({
@@ -391,11 +419,16 @@ export default defineSchema({
     paymentMethod: v.optional(paymentMethod),
     // The credit card it was paid with (paymentMethod 'card').
     creditCardId: v.optional(v.id('creditCards')),
+    // The bank account it came from (paymentMethod 'upi') and what it took
+    // off its balance, in the bank's currency.
+    bankAccountId: v.optional(v.id('bankAccounts')),
+    bankCents: v.optional(v.number()),
   })
     .index('by_userId_and_date', ['userId', 'date'])
     .index('by_customCategory_id', ['customCategory.id'])
     .index('by_familyMemberId_and_date', ['familyMemberId', 'date'])
     .index('by_creditCardId_and_date', ['creditCardId', 'date'])
+    .index('by_bankAccountId_and_date', ['bankAccountId', 'date'])
     .index('by_recurringId', ['recurringId'])
     .searchIndex('search_description', {
       searchField: 'description',
@@ -476,6 +509,8 @@ export default defineSchema({
           familyMemberId: v.optional(v.id('familyMembers')),
           paymentMethod: v.optional(paymentMethod),
           creditCardId: v.optional(v.id('creditCards')),
+          bankAccountId: v.optional(v.id('bankAccounts')),
+          bankCents: v.optional(v.number()),
         }),
       }),
       v.object({
@@ -496,6 +531,8 @@ export default defineSchema({
           recurringId: v.optional(v.id('recurring')),
           paymentMethod: v.optional(paymentMethod),
           creditCardId: v.optional(v.id('creditCards')),
+          bankAccountId: v.optional(v.id('bankAccounts')),
+          bankCents: v.optional(v.number()),
         }),
       }),
       v.object({
@@ -516,7 +553,14 @@ export default defineSchema({
           recurringId: v.optional(v.id('recurring')),
           paymentMethod: v.optional(paymentMethod),
           creditCardId: v.optional(v.id('creditCards')),
+          bankAccountId: v.optional(v.id('bankAccounts')),
+          bankCents: v.optional(v.number()),
         }),
+        // Paid by a linked friend from their bank: restoring takes it off
+        // their balance again.
+        theirBank: v.optional(
+          v.object({ bankAccountId: v.id('bankAccounts'), bankCents: v.number() }),
+        ),
       }),
     ),
   })
@@ -543,6 +587,8 @@ export default defineSchema({
     // Personal: who it's for, if not you.
     familyMemberId: v.optional(v.id('familyMembers')),
     paymentMethod: v.optional(paymentMethod),
+    // Your bank account each one comes from, when you pay it by UPI.
+    bankAccountId: v.optional(v.id('bankAccounts')),
     frequency,
     // The day of the month it was set up on, so a 31st survives February.
     anchorDay: v.number(),
