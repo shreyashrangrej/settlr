@@ -78,7 +78,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 
 - `convex/`: the Convex backend, where all app data lives. `schema.ts`
   (friends, friendEntries, groups, groupExpenses, groupPayments,
-  personalExpenses, familyMembers, creditCards, receipts, groupInvites, budgets, notifications, profiles, activity,
+  personalExpenses, familyMembers, creditCards, bankAccounts, receipts, groupInvites, budgets, notifications, profiles, activity,
   comments, trash, recurring, assistantChats/assistantMessages, inboxItems,
   usage),
   `friends.ts`, `groups.ts` (also invite/share links, members added by email
@@ -119,6 +119,11 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   for point at one with `creditCardId`, kept to the payer by `paidWith` in
   `lib/creditCards.ts`, and `overview`/`statement`/`nextBills` add up each bill; the
   cycle math is `packages/shared/src/cards.ts`),
+  `banks.ts` (bank accounts with a stored `balanceCents`; what you pay by
+  UPI from one comes off it: expenses and payments you paid carry
+  `bankAccountId` and `bankCents`, worked out by `paidFrom` in
+  `lib/banks.ts`, and every mutation that writes or deletes such a row calls
+  `moveBalances`),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
   `notifyEmail.ts` (emails; the digest's signed `/unsubscribe` link), `expenses.ts` (`month`: every expense you're part of in
@@ -190,7 +195,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   and the `family/new` sheet (Settlr Pro, from Spending's Family card; Add
   expense's For chip, `?for=<id>`), `cards/index`, `cards/[cardId]` and the
   `cards/new` sheet (credit cards and their bills, from Spending's Credit
-  cards card; Add expense's Paid with sheet, `?card=<id>`), `assistant` (`?prompt=` fills its
+  cards card; Add expense's Paid with sheet, `?card=<id>`), `banks/index`,
+  `banks/[bankId]` and the `banks/new` sheet (bank accounts, from Spending's
+  Bank accounts card; `?bank=<id>`; `useBankChoice` in
+  `components/bank-choice.tsx`), `assistant` (`?prompt=` fills its
   box), `search` (universal search, from the search button on each tab;
   recent searches in prefs, `lib/search.ts`); signed out:
   `welcome`, `sign-in`, `verify`. `src/theme/` the Tally tokens
@@ -310,6 +318,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   who-paid/sort bar, and `useListSearch`, which updates the URL shallowly via
   `window.history.replaceState(null, '', href)` so filter changes stay client-side
   without triggering a full App Router RSC round-trip),
+  `bank-accounts.tsx` (`AddBank`, `EditBank`, `BankBalance`, and
+  `useBankChoice`, which bank a UPI payment came from, for every form with a
+  `PaymentMethodChip`; the pages are `(app)/banks`),
   `personal-expenses.tsx` (the Personal page's stats, by-category card and
   rows, shared with each family member's page), `family.tsx`
   (`AddFamilyMember`, `EditFamilyMember`; the pages are `(app)/family`),

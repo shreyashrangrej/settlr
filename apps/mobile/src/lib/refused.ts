@@ -21,6 +21,7 @@ export type TypedExpense = {
   friendSplit: FriendSplit
   paymentMethod: PaymentMethod | null
   cardId: string | null
+  bankId: string | null
   forMember: { id: string; name: string } | null
   tags: Array<string>
   receipt: Receipt | null

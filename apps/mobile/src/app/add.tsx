@@ -11,6 +11,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AmountBox, PercentBox } from '@/components/amount-box'
+import { useBankChoice } from '@/components/bank-choice'
 import { Button } from '@/components/button'
 import { CategoriesSheet } from '@/components/categories-sheet'
 import { Checkbox, Chip, Segmented, StepButton } from '@/components/controls'
@@ -26,7 +27,8 @@ import { Row } from '@/components/surfaces'
 import { Label, Sub, Text, TextInput } from '@/components/text'
 import { Avatar, Badge, CategoryTile, GroupTile, Tile } from '@/components/tiles'
 import { errorText } from '@/lib/actions'
-import { cardDays, cardLabel, cardToSend, paidWithChip } from '@/lib/cards'
+import { balanceText, bankLabel, paidWith } from '@/lib/banks'
+import { cardDays, cardLabel, cardToSend } from '@/lib/cards'
 import { categoryLook, guessCategory } from '@/lib/category'
 import { isCurrent } from '@/lib/convex'
 import {
@@ -71,6 +73,8 @@ type Params = {
   for?: string
   /** Personal: the credit card it was paid with (from the card's page). */
   card?: string
+  /** Personal: the bank account it was paid from (from the account's page). */
+  bank?: string
   /** Opens the receipt sheet first (Replace, from the receipt viewer). */
   receipt?: string
   /** Starts as a repeating expense (from Recurring). */
@@ -160,8 +164,9 @@ function AddExpenseScreenForm() {
   const [paidIn, setPaidIn] = useState<PaidIn | null>(typedBefore?.paidIn ?? null)
   // Cash, UPI or card; null when not noted.
   const presetCard = !editing && params.card ? params.card : null
+  const presetBank = !editing && params.bank ? params.bank : null
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
-    typedBefore?.paymentMethod ?? (presetCard ? 'card' : null),
+    typedBefore?.paymentMethod ?? (presetCard ? 'card' : presetBank ? 'upi' : null),
   )
   // Which of your credit cards, when you paid by card (its bill adds it up).
   const cards = useQuery(api.creditCards.mine)
@@ -305,6 +310,7 @@ function AddExpenseScreenForm() {
     if (existing.kind === 'personal') setForMember(existing.familyMember ?? null)
     setPaymentMethod(existing.paymentMethod ?? null)
     setCardId(existing.creditCardId ?? null)
+    setBankId(existing.bankAccountId ?? null)
     setTags(existing.tags)
     if (existing.kind === 'group') setPaidIn(existing.original)
     if (existing.receiptId) setReceipt({ id: existing.receiptId, name: null, fresh: false, image: true })
@@ -327,6 +333,28 @@ function AddExpenseScreenForm() {
   const youPaid =
     target.kind === 'personal' ||
     (target.kind === 'friend' ? friendSplit.paidBy === 'me' : Boolean(groupSplit && meId && groupSplit.payer === meId))
+  // Or from their bank account, by UPI: its balance goes down.
+  const {
+    all: allBanks,
+    banks,
+    bank: shownBank,
+    bankId,
+    setBankId,
+    ...bankChoice
+  } = useBankChoice(typedBefore?.bankId ?? presetBank, {
+    method: paymentMethod,
+    youPaid,
+    // What it was really paid in: in another currency than the group's, either's.
+    currencies: foreign ? [currency, foreign.currency] : [currency],
+  })
+  // From an account's page: the expense starts in the account's currency.
+  const bankPreset = useRef(false)
+  useEffect(() => {
+    if (bankPreset.current || !presetBank || !allBanks) return
+    bankPreset.current = true
+    const bank = allBanks.find((b) => b.id === presetBank)
+    if (bank) setCurrency(bank.currency)
+  }, [allBanks, presetBank])
   const pickedCard = cardId ? (cards?.find((c) => c.id === cardId) ?? null) : null
   const shownCard = youPaid && paymentMethod === 'card' ? pickedCard : null
 
@@ -448,6 +476,7 @@ function AddExpenseScreenForm() {
       editing,
       loaded,
     }) as Id<'creditCards'> | null | undefined
+    const bankAccountId = editing && !loaded ? undefined : bankChoice.bankAccountId
     async function save() {
       if (repeat !== 'never') {
         const fields = {
@@ -457,6 +486,7 @@ function AddExpenseScreenForm() {
           currency,
           customCategoryId,
           paymentMethod,
+          bankAccountId,
           frequency: repeat,
           ...(target.kind === 'friend'
             ? { paidBy: friendSplit.paidBy, split: friendSplit.split === 'full' ? ('full' as const) : ('equal' as const) }
@@ -486,23 +516,23 @@ function AddExpenseScreenForm() {
       }
       if (target.kind === 'personal') {
         if (editing && existing?.kind === 'personal') {
-          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, ...extras, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, receiptId: editedReceiptId })
+          await updatePersonal({ expenseId: existing.id as Id<'personalExpenses'>, ...common, ...extras, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, bankAccountId, receiptId: editedReceiptId })
         } else {
-          await addPersonal({ ...common, tags, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, receiptId: receiptId ?? undefined })
+          await addPersonal({ ...common, tags, customCategoryId, familyMemberId, currency, paymentMethod: method, creditCardId, bankAccountId, receiptId: receiptId ?? undefined })
         }
       } else if (target.kind === 'friend') {
         const args = friendArgs({ ...common, currency }, friendSplit)
         if (editing && existing?.kind === 'friend') {
-          await updateFriend({ entryId: existing.id as Id<'friendEntries'>, ...args, ...extras, customCategoryId, paymentMethod: method, creditCardId, receiptId: editedReceiptId })
+          await updateFriend({ entryId: existing.id as Id<'friendEntries'>, ...args, ...extras, customCategoryId, paymentMethod: method, creditCardId, bankAccountId, receiptId: editedReceiptId })
         } else {
-          await addFriend({ friendId: target.id as Id<'friends'>, ...args, tags, customCategoryId, paymentMethod: method, creditCardId, receiptId: receiptId ?? undefined })
+          await addFriend({ friendId: target.id as Id<'friends'>, ...args, tags, customCategoryId, paymentMethod: method, creditCardId, bankAccountId, receiptId: receiptId ?? undefined })
         }
       } else if (groupSplit) {
         const args = groupArgs(common, groupSplit, order)
         if (editing && existing?.kind === 'group') {
-          await updateGroup({ expenseId: existing.id as Id<'groupExpenses'>, ...args, ...extras, original: loaded ? (original ?? null) : undefined, customCategoryId, paymentMethod: method, creditCardId, receiptId: editedReceiptId })
+          await updateGroup({ expenseId: existing.id as Id<'groupExpenses'>, ...args, ...extras, original: loaded ? (original ?? null) : undefined, customCategoryId, paymentMethod: method, creditCardId, bankAccountId, receiptId: editedReceiptId })
         } else {
-          await addGroup({ groupId: target.id as Id<'groups'>, ...args, tags, original, customCategoryId, paymentMethod: method, creditCardId, receiptId: receiptId ?? undefined })
+          await addGroup({ groupId: target.id as Id<'groups'>, ...args, tags, original, customCategoryId, paymentMethod: method, creditCardId, bankAccountId, receiptId: receiptId ?? undefined })
         }
       }
     }
@@ -546,7 +576,7 @@ function AddExpenseScreenForm() {
         // Opened over a sheet that's still closing, its Back would close it.
         await left.promise
         giveBack(
-          { target, amount, description, category, customCategory, date, currency, groupSplit, friendSplit, paymentMethod, cardId, forMember, tags, receipt, paidIn },
+          { target, amount, description, category, customCategory, date, currency, groupSplit, friendSplit, paymentMethod, cardId, bankId, forMember, tags, receipt, paidIn },
           errorText(err),
         )
         toast(`“${desc}” wasn’t added`, { tone: 'bad' })
@@ -806,15 +836,19 @@ function AddExpenseScreenForm() {
             </Chip>
           )}
           <Chip
-            icon={paymentMethod ? Icons[paymentMethod === 'upi' ? 'phone' : paymentMethod] : Icons.wallet}
+            icon={shownBank ? Icons.bank : paymentMethod ? Icons[paymentMethod === 'upi' ? 'phone' : paymentMethod] : Icons.wallet}
             tone={paymentMethod ? 'accent' : 'neutral'}
             iconRight={Icons.chevD}
             onPress={() => setSheet('method')}
             accessibilityLabel={
-              shownCard ? `Paid with: ${cardLabel(shownCard)}` : paymentMethod ? `Paid with: ${methodName(paymentMethod)}` : 'Paid with: not noted'
+              shownCard
+                ? `Paid with: ${cardLabel(shownCard)}`
+                : shownBank
+                  ? `Paid with: ${bankLabel(shownBank)}`
+                  : paymentMethod ? `Paid with: ${methodName(paymentMethod)}` : 'Paid with: not noted'
             }
           >
-            {paidWithChip(paymentMethod, shownCard)}
+            {paidWith(paymentMethod, shownCard, shownBank)}
           </Chip>
         </ScrollView>
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
@@ -1065,7 +1099,7 @@ function AddExpenseScreenForm() {
         </View>
       </Sheet>
       <Sheet open={sheet === 'method'} onClose={() => setSheet(null)} label="Paid with">
-        <SheetTitle kicker="Just a note: it doesn't change any balance">How was it paid?</SheetTitle>
+        <SheetTitle kicker={banks.length > 0 ? 'Pay from a bank and its balance goes down' : "Just a note: it doesn't change any balance"}>How was it paid?</SheetTitle>
         <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingVertical: 8 }}>
           {[...PAYMENT_METHODS, null].map((m) => {
             const MethodIcon = m ? Icons[m === 'upi' ? 'phone' : m] : Icons.x
@@ -1076,15 +1110,38 @@ function AddExpenseScreenForm() {
                 leading={<Tile size={40} radius={13} icon={MethodIcon} />}
                 title={m ? methodName(m) : 'Not noted'}
                 accessibilityLabel={m ? methodName(m) : 'Not noted'}
-                end={paymentMethod === m && !shownCard ? <Icons.check color={colors.accent} size={20} /> : null}
+                end={paymentMethod === m && !shownCard && !shownBank ? <Icons.check color={colors.accent} size={20} /> : null}
                 onPress={() => {
                   setPaymentMethod(m)
                   setCardId(null)
+                  setBankId(null)
                   setSheet(null)
                 }}
               />
             )
           })}
+          {banks.length > 0 ? (
+            <>
+              <Label style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 }}>UPI from your bank</Label>
+              {banks.map((b) => (
+                <Row
+                  key={b.id}
+                  minHeight={56}
+                  leading={<Tile hue="blue" size={40} radius={13} icon={Icons.bank} />}
+                  title={bankLabel(b)}
+                  subtitle={`Balance ${balanceText(b.balanceCents, b.currency)}`}
+                  accessibilityLabel={bankLabel(b)}
+                  end={shownBank?.id === b.id ? <Icons.check color={colors.accent} size={20} /> : null}
+                  onPress={() => {
+                    setPaymentMethod('upi')
+                    setCardId(null)
+                    setBankId(b.id)
+                    setSheet(null)
+                  }}
+                />
+              ))}
+            </>
+          ) : null}
           {youPaid && !editingRepeat && cards && cards.length > 0 ? (
             <>
               <Label style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 }}>Your cards</Label>
@@ -1100,6 +1157,7 @@ function AddExpenseScreenForm() {
                   onPress={() => {
                     setPaymentMethod('card')
                     setCardId(c.id)
+                    setBankId(null)
                     setSheet(null)
                   }}
                 />
@@ -1134,8 +1192,8 @@ type Existing = {
   /** Editing a recurring expense: how often. `date` is then its next one. */
   repeats?: Exclude<Repeat, 'never'>
 } & (
-  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; familyMember?: { id: string; name: string } | null; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
-  | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; split: FriendSplit; paymentMethod?: PaymentMethod | null; creditCardId?: string | null }
+  | { kind: 'personal'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; familyMember?: { id: string; name: string } | null; paymentMethod?: PaymentMethod | null; creditCardId?: string | null; bankAccountId?: string | null }
+  | { kind: 'friend'; id: string; amountCents: number; description: string; category: Category; customCategory?: CustomCategory | null; date: string; currency: Currency; receiptId: string | null; tags: Array<string>; split: FriendSplit; paymentMethod?: PaymentMethod | null; creditCardId?: string | null; bankAccountId?: string | null }
   | {
       kind: 'group'
       id: string
@@ -1151,6 +1209,7 @@ type Existing = {
       saved: Parameters<typeof splitFromSaved>[0]
       paymentMethod?: PaymentMethod | null
       creditCardId?: string | null
+      bankAccountId?: string | null
     }
 )
 
@@ -1184,6 +1243,7 @@ function useEditing(params: Params, editing: boolean): Existing | null {
       receiptId: null,
       tags: [],
       paymentMethod: r.paymentMethod,
+      bankAccountId: r.bankAccountId,
     }
     if (r.kind === 'personal') return { ...common, kind: 'personal', currency: r.currency, familyMember: r.familyMember }
     if (r.kind === 'friend') {
@@ -1212,6 +1272,7 @@ function useEditing(params: Params, editing: boolean): Existing | null {
       split: { paidBy: e.paidBy, split: e.split, owedCents: e.owedCents ?? 0 },
       paymentMethod: e.paymentMethod ?? null,
       creditCardId: e.creditCardId ?? null,
+      bankAccountId: e.bankAccountId ?? null,
     }
   }
   if (params.kind === 'group' && groupExpense) {
@@ -1228,6 +1289,7 @@ function useEditing(params: Params, editing: boolean): Existing | null {
       original: groupExpense.original,
       paymentMethod: groupExpense.paymentMethod,
       creditCardId: groupExpense.creditCardId,
+      bankAccountId: groupExpense.bankAccountId,
       saved: {
         paidBy: groupExpense.paidBy,
         splitAmong: groupExpense.splitAmong,

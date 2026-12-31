@@ -13,6 +13,7 @@ import { Icons } from '@/components/icons'
 import { confirm, toast } from '@/components/overlay'
 import { ripple } from '@/components/ripple'
 import { Screen, TopBar } from '@/components/screen'
+import { bankLabel } from '@/lib/banks'
 import { cardLabel } from '@/lib/cards'
 import { methodName, type PaymentMethod } from '@/lib/payment-method'
 import { Card, Empty, Rise, Row, RowEnd, Rows, Section, Skeleton } from '@/components/surfaces'
@@ -51,6 +52,8 @@ type Detail = {
   paymentMethod: PaymentMethod | null
   /** Paid with one of your credit cards (only ever yours). */
   creditCardId?: string | null
+  /** Paid from one of your bank accounts (only ever yours). */
+  bankAccountId?: string | null
 }
 
 /** One expense: what, who paid, how it's split, the receipt and comments. */
@@ -63,6 +66,13 @@ export default function ExpenseScreen() {
   const detail = useDetail(params)
   const cards = useQuery(api.creditCards.mine)
   const card = detail?.creditCardId ? cards?.find((c) => c.id === detail.creditCardId) : undefined
+  const banks = useQuery(api.banks.mine)
+  const bank = detail?.bankAccountId ? banks?.find((b) => b.id === detail.bankAccountId) : undefined
+  const from = card
+    ? { label: cardLabel(card), icon: Icons.card, open: () => router.push(`/cards/${card.id}`) }
+    : bank
+      ? { label: bankLabel(bank), icon: Icons.bank, open: () => router.push(`/banks/${bank.id}`) }
+      : null
   const receipt = useQuery(api.receipts.forExpense, detail?.hasReceipt ? { source: params.kind, expenseId: params.id } : 'skip')
   const removeGroup = useMutation(api.groups.removeExpense)
   const removeFriend = useMutation(api.friends.removeEntry)
@@ -189,17 +199,17 @@ export default function ExpenseScreen() {
                 {categoryLook(detail).name}
               </Badge>
               {detail.paymentMethod ? (
-                card ? (
+                from ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Paid with ${cardLabel(card)}`}
-                    onPress={() => router.push(`/cards/${card.id}`)}
+                    accessibilityLabel={`Paid with ${from.label}`}
+                    onPress={from.open}
                     hitSlop={11}
                     android_ripple={ripple(colors.accentInk)}
                     style={styles.cardBadge}
                   >
-                    <Badge size="md" tone="accent" icon={Icons.card}>
-                      {cardLabel(card)}
+                    <Badge size="md" tone="accent" icon={from.icon}>
+                      {from.label}
                     </Badge>
                   </Pressable>
                 ) : (
@@ -433,6 +443,7 @@ function useDetail(params: Params): Detail | null | undefined {
       original: groupExpense.original,
       paymentMethod: groupExpense.paymentMethod,
       creditCardId: groupExpense.creditCardId,
+      bankAccountId: groupExpense.bankAccountId,
     }
   }
   if (params.kind === 'friend') {
@@ -462,6 +473,7 @@ function useDetail(params: Params): Detail | null | undefined {
       original: null,
       paymentMethod: e.paymentMethod ?? null,
       creditCardId: e.creditCardId ?? null,
+      bankAccountId: e.bankAccountId ?? null,
     }
   }
   if (personal === undefined) return undefined
@@ -485,6 +497,7 @@ function useDetail(params: Params): Detail | null | undefined {
     forMember: e.familyMember ?? null,
     paymentMethod: e.paymentMethod,
     creditCardId: e.creditCardId,
+    bankAccountId: e.bankAccountId,
   }
 }
 

@@ -9,6 +9,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
+import { BankChips, useBankChoice } from '@/components/bank-choice'
 import { Button, IconButton } from '@/components/button'
 import { Chip } from '@/components/controls'
 import { CurrencySheet } from '@/components/currency-sheet'
@@ -104,7 +105,7 @@ function FriendSettle({ params, close }: { params: Params; close: (then?: () => 
         const after = balance + (youPay ? paid : -paid)
         return after
       }}
-      onRecord={async ({ cents, date, note, paymentMethod }) => {
+      onRecord={async ({ cents, date, note, paymentMethod, bankAccountId }) => {
         await addPayment({
           friendId: friend.id,
           amountCents: cents,
@@ -113,6 +114,7 @@ function FriendSettle({ params, close }: { params: Params; close: (then?: () => 
           note: note || undefined,
           date,
           paymentMethod,
+          bankAccountId,
         })
         const after = balance + (youPay ? cents : -cents)
         close(() =>
@@ -167,8 +169,8 @@ function GroupSettle({ params, close }: { params: Params; close: (then?: () => v
       onPickTo={setTo}
       kicker={group.name}
       afterLine={(paid) => (from === meId ? myNet + paid : to === meId ? myNet - paid : null)}
-      onRecord={async ({ cents, date, paymentMethod }) => {
-        await addPayment({ groupId: group.id as Id<'groups'>, from, to, amountCents: cents, date, paymentMethod })
+      onRecord={async ({ cents, date, paymentMethod, bankAccountId }) => {
+        await addPayment({ groupId: group.id as Id<'groups'>, from, to, amountCents: cents, date, paymentMethod, bankAccountId })
         const mine = from === meId || to === meId
         const other = from === meId ? party(to) : party(from)
         close(() =>
@@ -223,7 +225,14 @@ function SettleBody({
   onPickTo?: (id: string) => void
   kicker?: string
   afterLine: (paidCents: number) => number | null
-  onRecord: (payment: { cents: number; date: string; note: string; paymentMethod: PaymentMethod | null }) => Promise<void>
+  onRecord: (payment: {
+    cents: number
+    date: string
+    note: string
+    paymentMethod: PaymentMethod | null
+    /** When you pay by UPI: the bank account it came from. */
+    bankAccountId: Id<'bankAccounts'> | null | undefined
+  }) => Promise<void>
 }) {
   const colors = useColors()
   const today = localIsoDate()
@@ -236,6 +245,7 @@ function SettleBody({
   const [note, setNote] = useState('')
   // Cash, UPI or card; tapping the picked one again clears it.
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null)
+  const banks = useBankChoice(null, { method: paymentMethod, youPaid: from.me, currencies: [currency] })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const input = useRef<ComponentRef<typeof TextInput>>(null)
@@ -262,7 +272,7 @@ function SettleBody({
     setError(null)
     setBusy(true)
     try {
-      await onRecord({ cents, date, note: note.trim(), paymentMethod })
+      await onRecord({ cents, date, note: note.trim(), paymentMethod, bankAccountId: banks.bankAccountId })
       thud()
     } catch (err) {
       setError(errorText(err))
@@ -429,6 +439,11 @@ function SettleBody({
           </Chip>
         ))}
       </View>
+      {paymentMethod === 'upi' ? (
+        <View style={styles.banks}>
+          <BankChips banks={banks.banks} value={banks.bank} onChange={banks.setBankId} gutter={16} center />
+        </View>
+      ) : null}
 
       {after !== null && cents > 0 ? (
         <View style={styles.after}>
@@ -603,6 +618,7 @@ const styles = StyleSheet.create({
   amountEdit: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   amountInput: { minWidth: 120, fontFamily: fonts.display[800], fontSize: 54, padding: 0, textAlign: 'center' },
   modes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12, paddingHorizontal: 16 },
+  banks: { marginTop: 14, paddingHorizontal: 16 },
   details: { marginTop: 22, marginHorizontal: 16, borderRadius: 22 },
   detailRow: { paddingVertical: 10 },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 56, borderTopWidth: 1 },

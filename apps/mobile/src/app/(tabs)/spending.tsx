@@ -17,6 +17,7 @@ import { TabHeader } from '@/components/screen'
 import { Bar, Card, Empty, Rise, Row, Section, SkeletonRows } from '@/components/surfaces'
 import { Label, Sub, Text } from '@/components/text'
 import { CategoryTile, Tile } from '@/components/tiles'
+import { allBalances } from '@/lib/banks'
 import { categoryLook } from '@/lib/category'
 import { totalsText } from '@/lib/family'
 import { findArgs, findKey, isFiltered, NO_FIND, type Find, type Source } from '@/lib/find'
@@ -45,6 +46,7 @@ export default function SpendingScreen() {
   const budgets = useQuery(api.budgets.list)
   const family = useQuery(api.family.overview, { month })
   const bills = useQuery(api.creditCards.nextBills, { today })
+  const banks = useQuery(api.banks.mine)
   const repeating = useQuery(api.recurring.list)
   const inbox = useQuery(api.inbox.list)
   const { paidBy: _, ...args } = findArgs(find)
@@ -229,6 +231,25 @@ export default function SpendingScreen() {
                   : bills.totals.length === 0
                     ? `Nothing on your next ${bills.cards === 1 ? 'bill' : 'bills'} yet`
                     : `${totalsText(bills.totals)} on your next ${bills.cards === 1 ? 'bill' : 'bills'}`}
+              </Sub>
+            </View>
+            <Icons.chevR color={colors.faint} size={18} />
+          </Card>
+        </Rise>
+      ) : null}
+
+      {banks ? (
+        <Rise index={3}>
+          <Card onPress={() => router.push('/banks')} accessibilityLabel="Bank accounts" style={styles.family}>
+            <Tile hue="blue" size={40} radius={13} icon={Icons.bank} iconSize={18} />
+            <View style={styles.grow}>
+              <Text weight={700} size={15}>
+                Bank accounts
+              </Text>
+              <Sub numberOfLines={1}>
+                {banks.length === 0
+                  ? 'Keep your balances up to date as you pay by UPI'
+                  : `${allBalances(banks)} in ${banks.length === 1 ? banks[0]?.name : `${banks.length} accounts`}`}
               </Sub>
             </View>
             <Icons.chevR color={colors.faint} size={18} />

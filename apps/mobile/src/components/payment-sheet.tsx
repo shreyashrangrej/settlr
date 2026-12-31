@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 
 import { AmountBox } from '@/components/amount-box'
+import { BankChips, useBankChoice } from '@/components/bank-choice'
 import { Button } from '@/components/button'
 import { Chip, Field, Segmented } from '@/components/controls'
 import { DateField } from '@/components/date-field'
@@ -25,6 +26,8 @@ export type FriendPayment = {
   date: string
   note?: string
   paymentMethod?: PaymentMethod | null
+  /** The bank account of yours it came from. */
+  bankAccountId?: string | null
   unconfirmed?: boolean
 }
 
@@ -49,6 +52,11 @@ export function PaymentSheet({
   const [date, setDate] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [method, setMethod] = useState<PaymentMethod | null>(null)
+  const banks = useBankChoice(null, {
+    method,
+    youPaid: paidBy === 'me',
+    currencies: payment ? [payment.currency] : [],
+  })
   const [error, setError] = useState<string | null>(null)
   const first = firstName(friend.name)
 
@@ -59,6 +67,7 @@ export function PaymentSheet({
     setDate(payment.date)
     setNote(payment.note ?? '')
     setMethod(payment.paymentMethod ?? null)
+    banks.setBankId(payment.bankAccountId ?? null)
     setError(null)
     // Starts from what's saved each time it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -81,6 +90,7 @@ export function PaymentSheet({
         note: note.trim() || undefined,
         date,
         paymentMethod: method,
+        bankAccountId: banks.bankAccountId,
       })
       onClose()
     } catch (err) {
@@ -133,6 +143,7 @@ export function PaymentSheet({
             </Chip>
           ))}
         </View>
+        {method === 'upi' ? <BankChips banks={banks.banks} value={banks.bank} onChange={banks.setBankId} gutter={20} /> : null}
         <Field label="Note" value={note} onChangeText={setNote} placeholder="Bank transfer, for rent…" maxLength={80} />
         {payment.unconfirmed ? (
           <Badge tone="warn" icon={Icons.clock}>

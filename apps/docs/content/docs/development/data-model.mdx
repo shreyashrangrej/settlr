@@ -223,6 +223,39 @@ amount counts, not the caller's share. The cycle math (`billingCycle`,
 `dueDate`) is in `@settlr/shared/cards`. Removing a card takes it off its
 expenses in the background (`creditCards.unlink`); they stay `card`.
 
+### `bankAccounts`
+
+A user's bank accounts (`banks.ts`): `userId`, `name`, optional `last4`,
+`currency` (fixed once created) and `balanceCents` (below zero when
+overdrawn). Index: `by_userId`; at most 20 each. Free.
+
+`personalExpenses`, `friendEntries` and `groupExpenses`, and settle-up
+payments (`friendEntries`, `groupPayments`), carry an optional
+`bankAccountId` and `bankCents`, indexed `by_bankAccountId_and_date`:
+whose account it came out of (always the payer's, always with
+`paymentMethod` `upi`) and exactly what it took off the balance, in the
+account's currency. The balance is stored, not added up, so it moves in the
+same mutation that writes the row: `paidFrom` in `lib/banks.ts` works out the
+two fields, and `moveBalances(ctx, before, after)` puts back what the old row
+took and takes off what the new one does. Anything new that writes or deletes
+one of these rows has to call it.
+
+Mutations take `bankAccountId`: an id (which also makes the method `upi`),
+`null` for none, or left out (older Android releases, the assistant) to keep
+it. An account must be in the expense's currency, or in the currency a group
+expense was really paid in (`original`), and then that amount comes off. Only
+the payer can pick one; when someone else edits the expense it stays on the
+payer's account for the new amount, and they can't change the method. A friend
+entry's twin never gets it, and group views return it only to its owner
+(`ownBanks`).
+
+Deleting an expense or payment refunds it, and restoring one from the trash
+takes it off again (`theirBank` on a trashed friend expense is a linked
+friend's own). Deleting a whole friend or group doesn't refund, since the money
+was spent. `banks.mine` lists the accounts, `banks.activity({ bankId, limit })`
+is one with what was paid from it. Removing one takes it off its rows in the
+background (`banks.unlink`); they stay `upi`.
+
 ### `familyMembers`
 
 The people a user pays for (Settlr Pro, `family.ts`): `userId`, `name` and
@@ -289,6 +322,7 @@ into an expense on `nextDate`, as its owner, then moves `nextDate` on.
 | `kind`, `friendId?`, `groupId?` | `personal`, `friend` or `group`, and where it goes |
 | `description`, `amountCents`, `currency`, `category` | The expense to add |
 | `paidBy?`, `split?`, `splitAmong?` | `me`/`friend` and `equal`/`full` with a friend; a member id and the members sharing it in a group |
+| `paymentMethod?`, `bankAccountId?` | How each one is paid, and the bank account it comes off when it's added |
 | `frequency` | `weekly`, `monthly` or `yearly` |
 | `anchorDay` | The day of the month it was set up on, so one set up on the 31st lands on the last day of shorter months and goes back to the 31st after. Editing keeps it unless the next date is moved |
 | `nextDate`, `paused` | The next due date, and whether it's paused |
@@ -299,8 +333,8 @@ Indexes: `by_userId`, `by_paused_and_nextDate` (what the cron reads).
 on. It takes `nextDate` only when the date is being moved, so a form left
 open while the cron runs can't add the same date twice. A changed
 `paymentMethod` is also put on the expenses it already added (found by their
-`by_recurringId` index), except ones with another tag, a `creditCardId` or a
-different payer.
+`by_recurringId` index), except ones with another tag, a `creditCardId`, a
+`bankAccountId` or a different payer.
 
 ### `trash`
 

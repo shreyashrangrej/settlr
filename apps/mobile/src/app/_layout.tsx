@@ -139,6 +139,9 @@ export default function RootLayout() {
               <Stack.Screen name="cards/index" />
               <Stack.Screen name="cards/new" options={sheet} />
               <Stack.Screen name="cards/[cardId]" />
+              <Stack.Screen name="banks/index" />
+              <Stack.Screen name="banks/new" options={sheet} />
+              <Stack.Screen name="banks/[bankId]" />
               <Stack.Screen name="expense" />
               <Stack.Screen name="receipt" options={{ animation: 'fade' }} />
               <Stack.Screen name="recurring" />
