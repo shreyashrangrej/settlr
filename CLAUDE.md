@@ -263,7 +263,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   saved chats and undo are built on the web and in the
   Android app. `android-redesign/` holds the Android app's Tally boards
   (`*.dc.html`, `settlr.css`) and the mockups of the screens added later
-  (`missing-features.html`).
+  (`missing-features.html`, and `assets.html`, which the app doesn't have yet).
 - `src/app/`: the App Router. `layout.tsx` is the root document (reads the
   auth session, wraps with `<SessionProvider>`, and renders `<SignedInShell>`
   with `<Providers>` + `<AppShell>` when signed in, or `<SiteHeader>` +
