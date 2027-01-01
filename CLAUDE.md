@@ -78,7 +78,7 @@ Paths under `src/` below are in `apps/web`; `convex/` is
 
 - `convex/`: the Convex backend, where all app data lives. `schema.ts`
   (friends, friendEntries, groups, groupExpenses, groupPayments,
-  personalExpenses, familyMembers, creditCards, bankAccounts, receipts, groupInvites, budgets, notifications, profiles, activity,
+  personalExpenses, familyMembers, creditCards, bankAccounts, assets, assetValues, receipts, groupInvites, budgets, notifications, profiles, activity,
   comments, trash, recurring, assistantChats/assistantMessages, inboxItems,
   usage),
   `friends.ts`, `groups.ts` (also invite/share links, members added by email
@@ -124,6 +124,10 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `bankAccountId` and `bankCents`, worked out by `paidFrom` in
   `lib/banks.ts`, and every mutation that writes or deletes such a row calls
   `moveBalances`),
+  `assets.ts` (what you own, besides bank accounts, which its `overview`
+  includes: each has the value last set and may move by itself at a yearly
+  rate, worked out on read by `packages/shared/src/assets.ts`;
+  `assetValues` keeps one value a month for the charts; web only so far),
   `inbox.ts` (forwarded emails, `/inbound-email` in `http.ts`), `scan.ts`
   (receipt photo → form fields), `fx.ts` (exchange rates), `digest.ts` and
   `notifyEmail.ts` (emails; the digest's signed `/unsubscribe` link), `expenses.ts` (`month`: every expense you're part of in
@@ -321,6 +325,9 @@ Paths under `src/` below are in `apps/web`; `convex/` is
   `bank-accounts.tsx` (`AddBank`, `EditBank`, `BankBalance`, and
   `useBankChoice`, which bank a UPI payment came from, for every form with a
   `PaymentMethodChip`; the pages are `(app)/banks`),
+  `assets.tsx` (the dialogs that add, edit, revalue, top up and sell an
+  asset; the pages are `(app)/assets`), `value-chart.tsx` (`ValueChart`, a
+  value over time as one line, with a tooltip),
   `personal-expenses.tsx` (the Personal page's stats, by-category card and
   rows, shared with each family member's page), `family.tsx`
   (`AddFamilyMember`, `EditFamilyMember`; the pages are `(app)/family`),

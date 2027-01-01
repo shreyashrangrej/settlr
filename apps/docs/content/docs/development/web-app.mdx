@@ -73,6 +73,7 @@ export function FriendsView() {
 | `/family`, `/family/[memberId]` | server | Family members (Pro): `family.overview` / `family.member` are prefetched for the month (`?month=`); a member page has Personal's filters in the URL and `notFound()`s for a missing or foreign member |
 | `/cards`, `/cards/[cardId]` | server | Credit cards: `creditCards.overview` / `creditCards.statement` are prefetched with today's UTC date (`?bill=-1` for an earlier bill), and `useLocalToday` moves the view to the viewer's date if it's another day; a card page `notFound()`s for a missing or foreign card |
 | `/banks`, `/banks/[bankId]` | server | Bank accounts: `banks.mine` / `banks.activity` are prefetched; an account's page `notFound()`s for a missing or foreign one |
+| `/assets`, `/assets/[assetId]` | server | What you own: `assets.overview` and a year of `assets.history` (in the currency most of it is in), or `assets.get`, are prefetched with today's UTC date, and `useLocalToday` moves the view to the viewer's; an asset's page `notFound()`s for a missing or foreign one |
 | `/pro` | server | Settlr Pro: `billing.status` is prefetched; `?interval=month\|year` picks the billing period (yearly by default); the free AI meter (it depends on the clock) is in `<ClientOnly>` |
 | `/groups/[groupId]/activity` | browser | Times are shown in the viewer's time zone |
 | `/groups/import` | server shell | The Splitwise file is read in the browser |

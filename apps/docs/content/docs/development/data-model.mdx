@@ -256,6 +256,33 @@ was spent. `banks.mine` lists the accounts, `banks.activity({ bankId, limit })`
 is one with what was paid from it. Removing one takes it off its rows in the
 background (`banks.unlink`); they stay `upi`.
 
+### `assets` and `assetValues`
+
+What a user owns besides their bank accounts (`assets.ts`): `userId`, `name`,
+`kind` (`ASSET_KINDS` in `@settlr/shared/assets`), `currency` (fixed once
+created), and `valueCents` on `valuedOn`, the last value set. Optional:
+`units` and `unitPrice` (the value is then units × price), `investedCents` and
+`boughtOn`, `ratePercent` and `maturesOn`, `heldAt`, `note`, and `sold`
+(`date`, `amountCents`), which takes it out of the totals. Index: `by_userId`;
+at most 200 each. Free.
+
+With a `ratePercent` nothing is written as time passes: queries take the
+viewer's `today` and `grow` in `@settlr/shared/assets` carries the last value
+forward (quarterly compounding for a `deposit`, yearly for the rest, up to
+`maturesOn`).
+
+`assetValues` is the history behind the charts: one row per asset and `month`
+(`by_assetId_and_month`), holding the last value set in it, so it stays small
+however often someone updates. The row marked `bought` is what the asset cost
+on the day it was got; `keepCost` keeps it in step when those two fields are
+edited.
+
+`assets.overview({ today })` lists everything with the bank accounts,
+`assets.history({ today, currency, months })` totals each month end, and
+`assets.get` is one asset with its values. `setValues` sets one or many at
+once, `move` puts money in or takes it out (value and cost change together),
+and `sell`/`unsell` mark a sale.
+
 ### `familyMembers`
 
 The people a user pays for (Settlr Pro, `family.ts`): `userId`, `name` and
