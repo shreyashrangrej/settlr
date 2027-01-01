@@ -165,12 +165,20 @@ export function DatePicker({
   onChange,
   className,
   variant = 'field',
+  startYear = 2000,
+  yearsAhead = 5,
+  clearable = false,
   'aria-label': ariaLabel,
 }: {
   id?: string
   value: string
   onChange: (value: string) => void
   className?: string
+  /** The years the calendar goes back to, and on from this one. */
+  startYear?: number
+  yearsAhead?: number
+  /** For an optional date: adds a Clear button, which sends ''. */
+  clearable?: boolean
   /** `chip` is the expense dialog's compact property chip (Gr8r's form chips). */
   variant?: 'field' | 'chip'
   'aria-label'?: string
@@ -207,14 +215,30 @@ export function DatePicker({
             selected={selected}
             defaultMonth={selected}
             captionLayout="dropdown"
-            startMonth={new Date(2000, 0)}
-            endMonth={new Date(new Date().getFullYear() + 5, 11)}
+            startMonth={new Date(startYear, 0)}
+            endMonth={new Date(new Date().getFullYear() + yearsAhead, 11)}
             onSelect={(date) => {
               if (!date) return
               onChange(toIsoDate(date))
               setOpen(false)
             }}
           />
+        )}
+        {clearable && value && (
+          <div className="border-t border-divider p-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                onChange('')
+                setOpen(false)
+              }}
+            >
+              Clear date
+            </Button>
+          </div>
         )}
       </PopoverContent>
     </Popover>

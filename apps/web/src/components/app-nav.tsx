@@ -11,6 +11,7 @@ import {
   ReceiptText,
   User,
   Users,
+  Vault,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -75,6 +76,15 @@ export const APP_SECTIONS: ReadonlyArray<{
     label: 'Family',
     short: 'Family',
     icon: HeartHandshake,
+    exact: false,
+    mobile: false,
+    place: 'money',
+  },
+  {
+    to: '/assets',
+    label: 'Assets',
+    short: 'Assets',
+    icon: Vault,
     exact: false,
     mobile: false,
     place: 'money',

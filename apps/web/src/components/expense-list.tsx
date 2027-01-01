@@ -217,12 +217,14 @@ function middleColumns([third, fourth]: [string, string]): Array<ExpenseColumn> 
 export function ExpenseTable({
   columns: labels,
   first = 'Description',
+  date = 'Date',
   amount = 'Amount',
   actions = true,
   children,
 }: {
   columns: [string, string]
   first?: string
+  date?: string
   amount?: string
   actions?: boolean
   children: React.ReactNode
@@ -241,7 +243,7 @@ export function ExpenseTable({
               <TableHead>{first}</TableHead>
               {[DATE_COLUMN, ...layout.columns].map((column) => (
                 <TableHead key={column.label} className={cn(SHOW[column.from], column.width)}>
-                  {column.label}
+                  {column === DATE_COLUMN ? date : column.label}
                 </TableHead>
               ))}
               {/* Wide enough from `sm` for "Your share" and a six-figure amount
@@ -301,7 +303,8 @@ export function ExpenseRow({
   /** A `ReceiptLink`, beside the title. */
   receipt?: React.ReactNode
   subtitle: React.ReactNode
-  date: string
+  /** Null for a row without one. */
+  date: string | null
   /** The two middle columns' values. */
   cells: [ExpenseCell, ExpenseCell]
   /** The amount; a second line (e.g. a `SignedAmount`) goes under it. */
@@ -310,7 +313,7 @@ export function ExpenseRow({
 }) {
   const layout = use(LayoutContext)
   const folded = [
-    { from: DATE_COLUMN.from, value: formatDate(date) },
+    { from: DATE_COLUMN.from, value: date && formatDate(date) },
     ...layout.columns.map((column, i) => {
       const cell = cells[i]
       return { from: column.from, value: isSplitCell(cell) ? cell.folded : cell }
@@ -365,7 +368,7 @@ export function ExpenseRow({
         </span>
       </TableCell>
       <TableCell className={cn(SHOW[DATE_COLUMN.from], 'text-muted-foreground')}>
-        {formatDate(date)}
+        {date ? formatDate(date) : '—'}
       </TableCell>
       {layout.columns.map((column, i) => (
         <TableCell

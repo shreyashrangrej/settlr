@@ -37,7 +37,7 @@ import { SiteHeader } from '#/components/site-header'
 import { ThemeToggle } from '#/components/theme-toggle'
 import { Button, buttonVariants } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
-import { formatMoney, formatWholeMoney } from '@settlr/shared/format'
+import { formatMoney, formatWholeMoney, todayIsoDate } from '@settlr/shared/format'
 import { SIDEBAR_COOKIE } from '#/lib/sidebar'
 import { DOCS_URL } from '#/lib/site'
 import { cn } from '#/lib/utils'
@@ -508,6 +508,11 @@ function Breadcrumbs() {
   const { data: cards } = useQuery(convexQuery(api.creditCards.mine, inCard ? {} : 'skip'))
   const inBank = parts[0] === 'banks' && parts[1] !== undefined
   const { data: banks } = useQuery(convexQuery(api.banks.mine, inBank ? {} : 'skip'))
+  const inAsset = parts[0] === 'assets' && parts[1] !== undefined
+  // The same query as the page's (unless it's already tomorrow there).
+  const { data: asset } = useQuery(
+    convexQuery(api.assets.get, inAsset ? { assetId: parts[1], today: todayIsoDate() } : 'skip'),
+  )
 
   type Crumb = { label: React.ReactNode; href?: string }
   const crumbs: Array<Crumb> = []
@@ -545,6 +550,8 @@ function Breadcrumbs() {
     } else if (inBank) {
       const bank = banks?.find((b) => b.id === parts[1])
       crumbs.push({ label: bank?.name ?? 'Bank account' })
+    } else if (inAsset) {
+      crumbs.push({ label: asset?.asset.name ?? 'Asset' })
     }
   } else if (parts[0] === 'notifications') {
     crumbs.push({ label: 'Notifications' })
