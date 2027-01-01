@@ -1,5 +1,6 @@
 import { v, type Infer } from 'convex/values'
 
+import type { AssetKind } from '@settlr/shared/assets'
 import type { Category, Currency, FamilyRelation, PaymentMethod } from '@settlr/shared/schemas'
 
 // Convex validators for the enums in packages/shared/src/schemas.ts. The type checks
@@ -40,6 +41,21 @@ export const familyRelation = v.union(
   v.literal('other'),
 )
 
+// What an asset is (ASSET_KINDS in packages/shared/src/assets.ts).
+export const assetKind = v.union(
+  v.literal('cash'),
+  v.literal('deposit'),
+  v.literal('fund'),
+  v.literal('stocks'),
+  v.literal('retirement'),
+  v.literal('gold'),
+  v.literal('property'),
+  v.literal('vehicle'),
+  v.literal('crypto'),
+  v.literal('valuables'),
+  v.literal('other'),
+)
+
 // How an expense or payment was paid (PAYMENT_METHODS).
 export const paymentMethod = v.union(v.literal('cash'), v.literal('upi'), v.literal('card'))
 // What a mutation takes: a method, null to clear it, or left out to keep
@@ -65,6 +81,8 @@ void categoriesMatch
 const methodsMatch: Same<Infer<typeof paymentMethod>, PaymentMethod> = true
 void relationsMatch
 void methodsMatch
+const assetKindsMatch: Same<Infer<typeof assetKind>, AssetKind> = true
+void assetKindsMatch
 
 // A group expense split some other way than equally: what each member owes
 // (member id -> cents, adding up to the amount), plus what was typed into

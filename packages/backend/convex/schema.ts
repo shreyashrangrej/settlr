@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 
 import {
+  assetKind,
   category,
   currency,
   customCategory,
@@ -384,6 +385,46 @@ export default defineSchema({
     currency,
     balanceCents: v.number(),
   }).index('by_userId', ['userId']),
+
+  // What you own (assets.ts): `valueCents` is what it was worth on
+  // `valuedOn`, the latest of its `assetValues`. With a `ratePercent` it
+  // moves on from there by itself, worked out when it's read.
+  assets: defineTable({
+    userId: v.string(),
+    name: v.string(),
+    kind: assetKind,
+    currency,
+    valueCents: v.number(),
+    valuedOn: v.string(),
+    // Counted in units (shares, grams): `valueCents` is then units × price.
+    // The price is in whole money, since a fund's has four decimals.
+    units: v.optional(v.number()),
+    unitPrice: v.optional(v.number()),
+    // What you've put in, for the gain, and when you got it.
+    investedCents: v.optional(v.number()),
+    boughtOn: v.optional(v.string()),
+    // Percent a year (a deposit's interest, or below zero for a car), until
+    // `maturesOn` if it ends.
+    ratePercent: v.optional(v.number()),
+    maturesOn: v.optional(v.string()),
+    // Who holds it: a broker, a bank, a locker.
+    heldAt: v.optional(v.string()),
+    note: v.optional(v.string()),
+    // Sold: out of the totals, kept for what it made.
+    sold: v.optional(v.object({ date: v.string(), amountCents: v.number() })),
+  }).index('by_userId', ['userId']),
+
+  // What an asset was worth, for its history and the chart: one a month, the
+  // last one set in it. `bought` is what it cost on the day you got it,
+  // which editing either one moves.
+  assetValues: defineTable({
+    userId: v.string(),
+    assetId: v.id('assets'),
+    month: v.string(),
+    date: v.string(),
+    valueCents: v.number(),
+    bought: v.optional(v.boolean()),
+  }).index('by_assetId_and_month', ['assetId', 'month']),
 
   // People you pay for (Settlr Pro, see family.ts). Their expenses are
   // personal expenses with `familyMemberId`: yours, tagged, never split.

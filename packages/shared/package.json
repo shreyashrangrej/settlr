@@ -13,6 +13,7 @@
     "./email": "./src/email.ts",
     "./cards": "./src/cards.ts",
     "./banks": "./src/banks.ts",
+    "./assets": "./src/assets.ts",
     "./token": "./src/token.ts",
     "./pro": "./src/pro.ts",
     "./export": "./src/export.ts",
